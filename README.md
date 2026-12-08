@@ -1,0 +1,212 @@
+# BacklinkAZ SEO Tool v0.3.3
+
+Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
+
+PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng framework, không cần Composer. Cần các extension: `pdo_mysql`, `curl`, `dom`, `mbstring`, và `sodium` hoặc `openssl` (để mã hoá khoá Google).
+
+## Các module
+
+| Module | Làm gì | Trạng thái v0.3.3 |
+|---|---|---|
+| Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
+| Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
+| Index | Đọc robots.txt và sitemap, thu thập từng trang, kết luận trang có đủ điều kiện index không và vì sao (robots, noindex, canonical, lỗi HTTP, chuyển hướng) | Chạy được |
+| Audit | 24 mục kiểm tra, mỗi mục ghi rõ nguồn quy tắc (tài liệu Google hay thực hành ngành), mức độ và cách xử lý; điểm audit cho mỗi site; trang chi tiết từng URL | Chạy được |
+| Trạng thái xử lý | Mỗi nhóm lỗi hoặc từng URL đặt được Đang xử lý, Đã xử lý, Không xử lý kèm ghi chú. Lỗi Không xử lý phải có lý do, không tính vào điểm và hiện riêng trong báo cáo. Lỗi Đã xử lý được xác nhận ở lần quét sau | Chạy được |
+| Lịch sử quét | Mỗi lần quét toàn bộ được lưu: số liệu, chi tiết từng URL (30 lần gần nhất), so sánh với lần trước (lỗi đã hết, lỗi mới). Xuất Excel 5 sheet, in ra PDF, link báo cáo riêng cho từng lần quét | Chạy được |
+| Nạp index | Danh sách URL Google chưa index kèm lý do Google đưa ra, gửi lại sitemap qua Search Console API, mở sẵn URL Inspection cho từng URL, đánh dấu đã yêu cầu và tự hỏi lại Google mỗi ngày | Màn hình và thao tác đã chạy thử; **các lệnh gọi tới Google chưa chạy thử** trên máy thử nghiệm (không có mạng tới Google) |
+| Tiêu chí audit | Trang `/criteria` trong menu, xem được cả khi chưa đăng nhập: với từng mục ghi điều kiện công cụ báo lỗi, nguồn nói gì kèm link tài liệu gốc, cách xử lý, điều công cụ chưa thấy được, cách tính điểm | Chạy được |
+| Từ khóa | Nhập file xuất từ Google Ads Keyword Planner, đối chiếu từng từ khóa với title và H1 để tìm từ khóa chưa có trang | Chạy được |
+| Search Console | Màn hình riêng trong menu, ba bước: bật kết nối cho hệ thống, kết nối tài khoản Google, chọn property cho từng website. Chỉ đọc: trạng thái index thật của từng URL (2.000 URL/ngày/site), từ khóa đang hiển thị 28 ngày | Màn hình và luồng chuyển sang Google đã chạy thử; **phần nhận dữ liệu từ Google chưa chạy thử** vì chưa có khoá |
+| Cài đặt | Chỉ quản trị viên: nhập Client ID và Client secret của Google ngay trên giao diện (secret được mã hoá, không hiển thị lại), bật tắt việc tự đăng ký | Chạy được |
+| Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
+
+Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
+
+## Cấu trúc
+
+```
+public/            thư mục gốc của tên miền (index.php, assets/app.css, assets/app.js)
+app/bootstrap.php  cấu hình, CSDL (tự tạo bảng), phiên đăng nhập, mã hoá
+app/Http.php       tải trang, chặn truy cập vào mạng nội bộ
+app/Crawler.php    robots.txt, sitemap, phân tích trang
+app/Checks.php     danh mục lỗi và cách chấm
+app/Gsc.php        Google đăng nhập và Search Console
+app/Jobs.php       hàng đợi tác vụ nền: sitemap → crawl → gsc
+app/web.php        định tuyến và xử lý yêu cầu
+app/Marks.php      trạng thái xử lý của từng lỗi
+app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
+app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
+app/views.php      giao diện chung
+app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
+bin/cron.php       tác vụ nền, chạy bằng cron
+config.sample.php  mẫu cấu hình
+storage/           file khoá của cron (và SQLite nếu dùng)
+```
+
+## Cài đặt
+
+```bash
+unzip seotool-v0.3.3.zip -d /home/tool.backlinkaz.com/
+cd /home/tool.backlinkaz.com/seotool
+cp config.sample.php config.php
+php -r 'echo bin2hex(random_bytes(32)), "\n";'   # dán kết quả vào app_key
+```
+
+1. Tạo CSDL MySQL và điền `db_dsn`, `db_user`, `db_pass` trong `config.php`. Bảng tự được tạo ở lần chạy đầu.
+2. Trỏ thư mục gốc của tên miền vào `seotool/public`. Chỉ thư mục này được phép truy cập từ web; `config.php`, `app/`, `storage/` nằm ngoài.
+3. Nginx cần chuyển mọi địa chỉ không phải file về `index.php`: `try_files $uri /index.php?$query_string;`. Apache và LiteSpeed dùng file `.htaccess` có sẵn.
+4. Thêm cron chạy mỗi phút:
+   ```
+   * * * * * php /home/tool.backlinkaz.com/seotool/bin/cron.php >/dev/null 2>&1
+   ```
+5. Mở trang, tạo tài khoản đầu tiên (tài khoản quản trị), thêm website.
+
+## Kết nối Google
+
+Làm trên giao diện, không cần sửa file:
+
+1. Đăng nhập bằng tài khoản quản trị, vào **Cài đặt**. Trang này ghi sẵn ba bước tạo khoá trong Google Cloud Console và địa chỉ redirect cần dán (`https://tool.backlinkaz.com/google/callback`).
+2. Dán Client ID và Client secret, bấm Lưu cài đặt.
+3. Vào **Search Console**, bấm Kết nối tài khoản Google, rồi chọn property cho từng website.
+
+Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
+
+Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.3.3
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; bản này không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.3.3.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.3.3.zip
+chown -R www:www app bin public storage
+```
+
+## Thay đổi ở v0.3.3
+
+- Các bảng URL (Index, Audit, Nạp index) hiện cả phần tham số sau dấu `?`. Trước đây `/compare/?ids=64` và `/compare/?ids=65` đều hiện là `/compare/`, nên nhìn như một URL lặp lại nhiều lần.
+
+## Nâng cấp lên v0.3.2
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; bản này không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.3.2.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.3.2.zip
+chown -R www:www app bin public storage
+```
+
+## Thay đổi ở v0.3.2 (quét lại không còn bị kẹt sau việc hỏi Google)
+
+- Thấy trên brokerdossier.com ngày 23/11/2026: bấm Quét lại trong lúc công cụ đang hỏi Google về 214 URL thì tiến độ quét đứng yên nhiều phút, vì việc hỏi Google (mỗi URL mất nhiều giây) luôn được chạy trước.
+- Giờ việc quét luôn chạy trước. Trong lúc website đang quét, công cụ không hỏi Google (kết quả sắp đổi và sẽ phải hỏi lại); quét xong mới hỏi.
+- Mỗi lượt hỏi Google dừng sau khoảng 5 giây thay vì cố hỏi đủ 8 URL, nên mỗi lần gọi máy chủ trả về nhanh.
+
+## Nâng cấp lên v0.3.1
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; bản này không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.3.1.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.3.1.zip
+chown -R www:www app bin public storage
+```
+
+## Thay đổi ở v0.3.1 (sửa hiện tượng bấm bị chậm, đơ)
+
+- **Nguyên nhân**: trong lúc quét hoặc hỏi Google, trang gọi máy chủ liên tục để chạy từng mẻ việc, mỗi lần vài giây tới hơn mười giây. PHP chỉ cho một yêu cầu dùng phiên đăng nhập tại một thời điểm, nên mọi cú bấm khác của cùng người dùng phải xếp hàng chờ mẻ đó xong. Bấm “Quét lại” còn chạy luôn 8 giây quét rồi mới trả trang.
+- **Sửa**: mọi trang xem trả phiên đăng nhập ngay khi mở; lệnh chạy mẻ quét, gửi sitemap, hỏi lại Google và nhập file từ khóa trả phiên trước khi làm việc nặng. Bấm “Quét lại” chỉ xếp việc vào hàng đợi rồi trả trang ngay. Đo trên máy thử nghiệm: mở tab Audit trong lúc đang quét từ 6,5 giây còn dưới 0,1 giây; bấm Quét lại từ 10,9 giây còn dưới 0,1 giây.
+- Danh sách sitemap và danh sách property lấy từ Google được giữ lại 5 tới 10 phút, nên tab Nạp index và màn hình Search Console không gọi Google mỗi lần mở.
+- Quản trị viên thấy cảnh báo ở trang Website và Cài đặt khi cron không chạy trong 15 phút, kèm đúng lệnh cron cần thêm.
+
+## Nâng cấp lên v0.3.0
+
+Giữ nguyên `config.php`. Cơ sở dữ liệu tự nâng cấp ở lần mở trang đầu tiên (thêm 2 bảng và 8 cột, không xoá gì). Nên sao lưu CSDL trước trong aaPanel (Databases → Backup).
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.3.0.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.3.0.zip
+chown -R www:www app bin public storage
+```
+
+Sau khi nâng cấp: kết quả hiện có được ghi thành lần quét đầu tiên trong Lịch sử quét, nên lần quét lại kế tiếp so sánh được ngay.
+
+Muốn gửi sitemap từ công cụ: ở Google Cloud, vào Google Auth Platform → Data Access, thêm quyền `https://www.googleapis.com/auth/webmasters`; rồi trong công cụ mở tab Nạp index của website và bấm “Cấp quyền gửi sitemap”. Không cấp thì mọi phần khác vẫn chạy với quyền chỉ đọc.
+
+## Thay đổi ở v0.3.0
+
+- **Trạng thái xử lý cho từng lỗi** (tab Audit): Chưa xử lý, Đang xử lý, Đã xử lý, Không xử lý, kèm ghi chú; đặt cho cả nhóm lỗi hoặc tích từng URL. Tab Audit lọc theo trạng thái.
+- **Quét lại để kiểm tra**: nút Quét lại luôn bấm được (trước đây bị khoá trong lúc công cụ hỏi Google). Sau khi quét xong, lỗi “Đã xử lý” nếu còn thì chuyển thành “Vẫn còn sau khi quét lại”, nếu hết thì được ghi là đã xác nhận. Quét lại cũng hỏi lại Google trạng thái index của mọi URL.
+- **Lịch sử quét**: bảng các lần quét, trang chi tiết so với lần trước, xuất Excel (Tổng quan, Nhóm lỗi, Lỗi theo URL, URL, So với lần trước), in ra PDF, link báo cáo cho khách theo từng lần quét. Báo cáo khách có thêm bảng các lần quét và mục “Không xử lý, kèm lý do”.
+- **Nạp index**: xem mục Nạp index ở bảng module. Google không có API yêu cầu index cho trang thường (Indexing API chỉ dành cho trang tuyển dụng và livestream), nên công cụ dùng hai đường chính thức: gửi sitemap qua API, và mở URL Inspection để bấm Request indexing.
+- Quản trị viên đổi được giới hạn số URL của từng website ngay trên trang tổng quan (tối đa `max_urls_limit` trong `config.php`, mặc định 5000). Trang tổng quan báo khi website chạm giới hạn.
+- Tiến độ hỏi Google hiển thị riêng, không còn lẫn với tiến độ quét.
+
+## Nâng cấp lên v0.2.1
+
+Giữ nguyên `config.php` và cơ sở dữ liệu, không đổi cấu trúc bảng:
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.2.1.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.2.1.zip
+chown -R www:www app bin public storage
+```
+
+Sau khi nâng cấp, bấm **Quét lại** từng website để kết quả audit dùng quy tắc mới.
+
+## Thay đổi ở v0.2.1
+
+- Trang **Tiêu chí audit** trong menu; mỗi lỗi trong báo cáo và trang chi tiết URL có link tới tiêu chí tương ứng.
+- Đối chiếu lại từng tiêu chí với tài liệu Google Search Central (23/11/2026) và sửa:
+  - robots.txt: chỉ áp dụng nhóm `googlebot` nếu có, không thì nhóm `*` (trước đây gộp hai nhóm); xử lý đúng nhiều dòng User-agent liền nhau; giới hạn 500 KiB.
+  - noindex: đọc thêm thẻ meta `googlebot` và X-Robots-Tag có ghi tên bot; sửa lỗi coi nhầm `max-image-preview:none` là noindex.
+  - noindex, robots.txt chặn, canonical sang trang khác: mức Cao/Trung bình khi URL có trong sitemap, Thấp khi không (thường là cố ý), nên không còn kéo điểm audit xuống.
+  - Link nội bộ tới trang 4xx/5xx ngoài sitemap: mức Trung bình.
+  - Hạ mức: thiếu title (Cao → Trung bình), thiếu meta description, thiếu H1, nội dung dưới 300 từ (→ Thấp), vì Google không coi các mục này là yêu cầu bắt buộc.
+  - Thêm: canonical dùng http trên trang https, hreflang dùng địa chỉ không đầy đủ; nhận cả microdata schema.org; đi theo tối đa 10 lần chuyển hướng như Googlebot.
+  - Không báo “không có link nội bộ trỏ tới” khi website chạm giới hạn số URL, vì lúc đó chưa quét hết.
+- Trang Cài đặt ghi đúng tên menu mới của Google Cloud (Google Auth Platform).
+
+## Nâng cấp từ v0.1.0
+
+File `config.php` và cơ sở dữ liệu giữ nguyên; gói zip không chứa `config.php`. Với bản cài trên aaPanel (mã nguồn nằm thẳng trong thư mục website):
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o seotool-v0.2.0.zip
+cp -a seotool/. .
+rm -rf seotool seotool-v0.2.0.zip
+chown -R www:www app bin public storage
+```
+
+Không có thay đổi cấu trúc bảng. Nếu giao diện vẫn cũ, tải lại trang bằng Ctrl+F5.
+
+## Thay đổi ở v0.2.0
+
+- Giao diện mới: menu bên trái, thanh tỷ lệ index theo màu cho từng website, danh sách việc cần làm xếp theo mức độ, bảng URL có ô tìm kiếm, tiến độ quét cập nhật trực tiếp, dùng được trên điện thoại.
+- Màn hình Search Console và trang Cài đặt (xem trên).
+- Số liệu “index được” trong lúc đang quét lại chỉ tính các trang đã đọc trong lượt quét đó.
+- Trang đăng ký tự ẩn khi quản trị viên tắt đăng ký.
+
+## Trước khi mở cho người ngoài
+
+- Đặt `allow_private_hosts` và `debug` là `false` (mặc định trong file mẫu).
+- Bật HTTPS; cookie phiên tự chuyển sang chế độ chỉ gửi qua HTTPS khi `base_url` là https.
+- Bản này chưa có giới hạn số lần đăng nhập sai theo IP, xác minh email và đặt lại mật khẩu. Nên tắt “Cho phép người mới tự tạo tài khoản” ở trang Cài đặt sau khi tạo các tài khoản cần thiết, cho tới khi các phần đó được bổ sung.
+- Ứng dụng công khai xin quyền Search Console phải qua xét duyệt của Google khi vượt 100 người dùng.
+
+## Đã kiểm tra gì
+
+Chạy thử trên máy thử nghiệm với SQLite và một website WordPress cục bộ: đăng ký, thêm site, quét 79 URL, audit, nhập từ khóa từ file UTF-16, link báo cáo, người dùng khác không xem được site của nhau, bộ chặn truy cập mạng nội bộ, quy tắc robots.txt. Bản v0.2.0: mọi màn hình ở chiều rộng máy tính và điện thoại, lưu cài đặt (secret lưu ở dạng mã hoá), chuyển hướng sang trang đăng nhập Google với đúng tham số, tiến độ quét, quyền quản trị. Chưa chạy với Google thật vì chưa có khoá; MySQL không có trên máy thử nghiệm.

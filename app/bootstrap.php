@@ -1,0 +1,425 @@
+<?php
+/**
+ * BacklinkAZ SEO Tool: start-up, configuration, database, small helpers.
+ * Plain PHP 8.1+, no framework and no Composer packages, so it runs on any PHP hosting panel.
+ */
+declare(strict_types=1);
+
+const APP_VERSION = '0.3.3';
+const APP_SCHEMA  = 2;
+define('APP_ROOT', dirname(__DIR__));
+
+$configFile = APP_ROOT . '/config.php';
+if (!is_file($configFile)) {
+    http_response_code(500);
+    exit("Chua co config.php. Hay sao chep config.sample.php thanh config.php va dien thong tin.\n");
+}
+$GLOBALS['cfg'] = require $configFile;
+
+function cfg(string $key, mixed $default = null): mixed
+{
+    return $GLOBALS['cfg'][$key] ?? $default;
+}
+
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs'] as $f) {
+    require_once __DIR__ . '/' . $f . '.php';
+}
+
+date_default_timezone_set('UTC');
+mb_internal_encoding('UTF-8');
+
+/* ---------- database ---------- */
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO((string) cfg('db_dsn'), (string) cfg('db_user', ''), (string) cfg('db_pass', ''), [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        if (db_driver($pdo) === 'sqlite') {
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            $pdo->exec('PRAGMA journal_mode = WAL');
+            $pdo->exec('PRAGMA busy_timeout = 5000');
+        } else {
+            $pdo->exec("SET NAMES utf8mb4");
+        }
+        db_migrate($pdo);
+    }
+    return $pdo;
+}
+
+function db_driver(?PDO $pdo = null): string
+{
+    return (string) ($pdo ?? db())->getAttribute(PDO::ATTR_DRIVER_NAME);
+}
+
+/** Run a statement with parameters and return it. */
+function q(string $sql, array $params = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($params);
+    return $st;
+}
+
+function row(string $sql, array $params = []): ?array
+{
+    $r = q($sql, $params)->fetch();
+    return $r === false ? null : $r;
+}
+
+function rows(string $sql, array $params = []): array
+{
+    return q($sql, $params)->fetchAll();
+}
+
+function val(string $sql, array $params = []): mixed
+{
+    $v = q($sql, $params)->fetchColumn();
+    return $v === false ? null : $v;
+}
+
+function now(): string
+{
+    return gmdate('Y-m-d H:i:s');
+}
+
+/** Tables are created on first run and upgraded when APP_SCHEMA grows. */
+function db_migrate(PDO $pdo): void
+{
+    $mysql = db_driver($pdo) === 'mysql';
+    $pk    = $mysql ? 'BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $tail  = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS meta (k VARCHAR(64) NOT NULL PRIMARY KEY, v TEXT)$tail");
+    $have = (int) ($pdo->query("SELECT v FROM meta WHERE k = 'schema'")->fetchColumn() ?: 0);
+    if ($have >= APP_SCHEMA) {
+        return;
+    }
+    $tables = [
+        "CREATE TABLE IF NOT EXISTS users (
+            id $pk, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(120) NOT NULL DEFAULT '',
+            pass_hash VARCHAR(255) NOT NULL DEFAULT '', google_sub VARCHAR(64) NOT NULL DEFAULT '',
+            is_admin TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, last_login DATETIME NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS google_accounts (
+            id $pk, user_id BIGINT NOT NULL, email VARCHAR(190) NOT NULL, refresh_token TEXT NOT NULL,
+            access_token TEXT, expires_at DATETIME NULL, created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS sites (
+            id $pk, user_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, home_url VARCHAR(255) NOT NULL,
+            label VARCHAR(120) NOT NULL DEFAULT '', google_account_id BIGINT NULL, gsc_property VARCHAR(255) NOT NULL DEFAULT '',
+            report_token VARCHAR(64) NOT NULL DEFAULT '', max_urls INT NOT NULL DEFAULT 500,
+            last_sitemap_at DATETIME NULL, last_crawl_at DATETIME NULL, last_gsc_at DATETIME NULL, created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS urls (
+            id $pk, site_id BIGINT NOT NULL, url VARCHAR(700) NOT NULL, url_hash CHAR(40) NOT NULL,
+            in_sitemap TINYINT NOT NULL DEFAULT 0, depth INT NOT NULL DEFAULT 0,
+            http_status INT NULL, final_url VARCHAR(700) NOT NULL DEFAULT '', content_type VARCHAR(80) NOT NULL DEFAULT '',
+            indexable TINYINT NULL, index_reason VARCHAR(40) NOT NULL DEFAULT '',
+            title TEXT, description TEXT, h1 TEXT, h1_count INT NOT NULL DEFAULT 0, canonical VARCHAR(700) NOT NULL DEFAULT '',
+            robots_meta VARCHAR(190) NOT NULL DEFAULT '', lang VARCHAR(20) NOT NULL DEFAULT '', hreflang_count INT NOT NULL DEFAULT 0,
+            words INT NOT NULL DEFAULT 0, images INT NOT NULL DEFAULT 0, images_no_alt INT NOT NULL DEFAULT 0,
+            links_internal INT NOT NULL DEFAULT 0, links_external INT NOT NULL DEFAULT 0, inlinks INT NOT NULL DEFAULT 0,
+            schema_types VARCHAR(255) NOT NULL DEFAULT '', bytes INT NOT NULL DEFAULT 0, ms INT NOT NULL DEFAULT 0,
+            crawled_at DATETIME NULL,
+            gsc_verdict VARCHAR(20) NOT NULL DEFAULT '', gsc_coverage VARCHAR(190) NOT NULL DEFAULT '',
+            gsc_last_crawl DATETIME NULL, gsc_canonical VARCHAR(700) NOT NULL DEFAULT '', gsc_checked_at DATETIME NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS issues (
+            id $pk, site_id BIGINT NOT NULL, url_id BIGINT NOT NULL, code VARCHAR(40) NOT NULL,
+            severity TINYINT NOT NULL, detail VARCHAR(255) NOT NULL DEFAULT '')$tail",
+        "CREATE TABLE IF NOT EXISTS keywords (
+            id $pk, site_id BIGINT NOT NULL, keyword VARCHAR(255) NOT NULL, kw_hash CHAR(40) NOT NULL, source VARCHAR(20) NOT NULL,
+            volume INT NULL, clicks INT NULL, impressions INT NULL, position DECIMAL(6,2) NULL, ctr DECIMAL(6,4) NULL,
+            page VARCHAR(700) NOT NULL DEFAULT '', updated_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS jobs (
+            id $pk, site_id BIGINT NOT NULL, type VARCHAR(30) NOT NULL, status VARCHAR(12) NOT NULL DEFAULT 'queued',
+            run_after DATETIME NOT NULL, attempts INT NOT NULL DEFAULT 0, note VARCHAR(255) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL, finished_at DATETIME NULL)$tail",
+        // Schema 2: decisions about findings, and the history of scans.
+        "CREATE TABLE IF NOT EXISTS marks (
+            id $pk, site_id BIGINT NOT NULL, code VARCHAR(40) NOT NULL, url_id BIGINT NOT NULL DEFAULT 0,
+            status VARCHAR(10) NOT NULL, note VARCHAR(500) NOT NULL DEFAULT '', user_id BIGINT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS scans (
+            id $pk, site_id BIGINT NOT NULL, status VARCHAR(12) NOT NULL DEFAULT 'running', started_at DATETIME NOT NULL, finished_at DATETIME NULL,
+            urls_total INT NOT NULL DEFAULT 0, crawled INT NOT NULL DEFAULT 0, indexable INT NOT NULL DEFAULT 0, blocked INT NOT NULL DEFAULT 0,
+            score INT NULL, high INT NOT NULL DEFAULT 0, med INT NOT NULL DEFAULT 0, low INT NOT NULL DEFAULT 0,
+            gsc_checked INT NOT NULL DEFAULT 0, gsc_indexed INT NOT NULL DEFAULT 0, counts TEXT, snapshot " . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ")$tail",
+    ];
+    foreach ($tables as $sql) {
+        $pdo->exec($sql);
+    }
+    // Columns added after the first release. On a database that already has one, the statement fails and is skipped.
+    $columns = [
+        "ALTER TABLE google_accounts ADD COLUMN scope VARCHAR(500) NOT NULL DEFAULT ''",
+        "ALTER TABLE urls ADD COLUMN gsc_link VARCHAR(700) NOT NULL DEFAULT ''",
+        "ALTER TABLE urls ADD COLUMN gsc_fetch VARCHAR(40) NOT NULL DEFAULT ''",
+        "ALTER TABLE urls ADD COLUMN gsc_indexing VARCHAR(40) NOT NULL DEFAULT ''",
+        "ALTER TABLE urls ADD COLUMN gsc_robots VARCHAR(40) NOT NULL DEFAULT ''",
+        'ALTER TABLE urls ADD COLUMN idx_requested_at DATETIME NULL',
+        'ALTER TABLE sites ADD COLUMN sitemaps TEXT',
+        'ALTER TABLE sites ADD COLUMN gsc_sitemap_at DATETIME NULL',
+    ];
+    foreach ($columns as $sql) {
+        try {
+            $pdo->exec($sql);
+        } catch (PDOException $e) {
+            // The column is already there.
+        }
+    }
+    $indexes = [
+        'urls_site_hash' => 'CREATE UNIQUE INDEX urls_site_hash ON urls (site_id, url_hash)',
+        'urls_site_crawl' => 'CREATE INDEX urls_site_crawl ON urls (site_id, crawled_at)',
+        'issues_site' => 'CREATE INDEX issues_site ON issues (site_id, code)',
+        'issues_url' => 'CREATE INDEX issues_url ON issues (url_id)',
+        'kw_site_hash' => 'CREATE UNIQUE INDEX kw_site_hash ON keywords (site_id, kw_hash, source)',
+        'jobs_status' => 'CREATE INDEX jobs_status ON jobs (status, run_after)',
+        'sites_user' => 'CREATE INDEX sites_user ON sites (user_id)',
+        'marks_key' => 'CREATE UNIQUE INDEX marks_key ON marks (site_id, code, url_id)',
+        'scans_site' => 'CREATE INDEX scans_site ON scans (site_id, id)',
+    ];
+    foreach ($indexes as $sql) {
+        try {
+            $pdo->exec($sql);
+        } catch (PDOException $e) {
+            // The index is already there.
+        }
+    }
+    $pdo->prepare('DELETE FROM meta WHERE k = ?')->execute(['schema']);
+    $pdo->prepare('INSERT INTO meta (k, v) VALUES (?, ?)')->execute(['schema', (string) APP_SCHEMA]);
+}
+
+/* ---------- settings the admin edits in the tool (kept in the meta table) ---------- */
+
+function setting(string $key, string $default = ''): string
+{
+    static $cache = null;
+    if ($cache === null || $key === '__reset') {
+        $cache = [];
+        foreach (rows("SELECT k, v FROM meta WHERE k LIKE 'set:%'") as $r) {
+            $cache[substr($r['k'], 4)] = (string) $r['v'];
+        }
+    }
+    return $cache[$key] ?? $default;
+}
+
+function setting_save(string $key, string $value): void
+{
+    q('DELETE FROM meta WHERE k = ?', ['set:' . $key]);
+    q('INSERT INTO meta (k, v) VALUES (?, ?)', ['set:' . $key, $value]);
+    setting('__reset');
+}
+
+/** Google OAuth client: the values saved in Settings win over config.php. */
+function google_client_id(): string
+{
+    return setting('google_client_id') !== '' ? setting('google_client_id') : (string) cfg('google_client_id', '');
+}
+
+function google_client_secret(): string
+{
+    $saved = setting('google_client_secret');
+    return $saved !== '' ? secret_open($saved) : (string) cfg('google_client_secret', '');
+}
+
+function registration_open(): bool
+{
+    return setting('allow_register', cfg('allow_register', true) ? '1' : '0') === '1';
+}
+
+/**
+ * Short-lived store for answers from Google that are slow to fetch and change rarely (the list of
+ * sitemaps, the list of properties). Kept in the meta table; null when missing or older than $ttl seconds.
+ */
+function cache_get(string $key, int $ttl): mixed
+{
+    $raw = val('SELECT v FROM meta WHERE k = ?', ['c:' . $key]);
+    $box = $raw ? json_decode((string) $raw, true) : null;
+    return is_array($box) && ($box['t'] ?? 0) > time() - $ttl ? $box['v'] : null;
+}
+
+function cache_set(string $key, mixed $value): void
+{
+    q('DELETE FROM meta WHERE k = ?', ['c:' . $key]);
+    if ($value !== null) {
+        q('INSERT INTO meta (k, v) VALUES (?, ?)', ['c:' . $key, json_encode(['t' => time(), 'v' => $value])]);
+    }
+}
+
+/* ---------- output, URLs, session ---------- */
+
+function e(mixed $s): string
+{
+    return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function base_url(): string
+{
+    return rtrim((string) cfg('base_url', ''), '/');
+}
+
+function url(string $path = '/', array $query = []): string
+{
+    return base_url() . '/' . ltrim($path, '/') . ($query ? '?' . http_build_query($query) : '');
+}
+
+function redirect(string $path, array $query = []): never
+{
+    header('Location: ' . url($path, $query), true, 302);
+    exit;
+}
+
+function session_boot(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    session_name('bazseo');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => str_starts_with(base_url(), 'https://'),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+/**
+ * PHP lets only one request at a time use a person's session. A request that keeps the session open while
+ * it works (a scan batch takes several seconds) makes every other click of that person wait for it. So a
+ * request takes what it needs from the session and lets go before doing anything slow. What was read stays
+ * readable in $_SESSION; flash() opens the session again when it has something to store.
+ */
+function session_release(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(20));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
+}
+
+function csrf_check(): void
+{
+    if (!hash_equals((string) ($_SESSION['csrf'] ?? ''), (string) ($_POST['_csrf'] ?? ''))) {
+        http_response_code(400);
+        exit('Phiên làm việc đã hết hạn. Hãy tải lại trang và thử lại.');
+    }
+}
+
+function flash(?string $msg = null, string $type = 'ok'): ?array
+{
+    if ($msg !== null) {
+        session_boot(); // the session may have been released already
+        $_SESSION['flash'] = ['msg' => $msg, 'type' => $type];
+        return null;
+    }
+    // A page request takes the message out when it starts (see route()), before releasing the session.
+    if (array_key_exists('flash_taken', $GLOBALS)) {
+        $f                      = $GLOBALS['flash_taken'];
+        $GLOBALS['flash_taken'] = null;
+        return $f;
+    }
+    $f = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+    return $f;
+}
+
+function current_user(): ?array
+{
+    static $user = false;
+    if ($user === false) {
+        $id   = (int) ($_SESSION['uid'] ?? 0);
+        $user = $id ? row('SELECT * FROM users WHERE id = ?', [$id]) : null;
+    }
+    return $user;
+}
+
+function require_login(): array
+{
+    $u = current_user();
+    if (!$u) {
+        redirect('/login');
+    }
+    return $u;
+}
+
+/** A site the signed-in user owns, or a 404. Every site screen goes through this. */
+function own_site(int $id): array
+{
+    $u    = require_login();
+    $site = row('SELECT * FROM sites WHERE id = ? AND user_id = ?', [$id, $u['id']]);
+    if (!$site) {
+        http_response_code(404);
+        exit('Không tìm thấy website này trong tài khoản của bạn.');
+    }
+    return $site;
+}
+
+/* ---------- secrets ---------- */
+
+/** Secrets (Google tokens, the OAuth client secret) are stored encrypted with the app key from config.php. */
+function secret_box(string $plain): string
+{
+    $key = hash('sha256', (string) cfg('app_key'), true);
+    if (function_exists('sodium_crypto_secretbox')) {
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        return 's1:' . base64_encode($nonce . sodium_crypto_secretbox($plain, $nonce, $key));
+    }
+    $iv  = random_bytes(12);
+    $tag = '';
+    $ct  = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    return 'o1:' . base64_encode($iv . $tag . $ct);
+}
+
+function secret_open(string $boxed): string
+{
+    $key  = hash('sha256', (string) cfg('app_key'), true);
+    $kind = substr($boxed, 0, 3);
+    $raw  = base64_decode(in_array($kind, ['s1:', 'o1:'], true) ? substr($boxed, 3) : $boxed, true);
+    if ($raw === false || strlen($raw) < 29) {
+        return '';
+    }
+    if ($kind === 'o1:') {
+        $plain = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16));
+        return $plain === false ? '' : $plain;
+    }
+    if (!function_exists('sodium_crypto_secretbox_open')) {
+        return '';
+    }
+    $plain = sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
+    return $plain === false ? '' : $plain;
+}
+
+/* ---------- small text helpers ---------- */
+
+function norm_domain(string $input): string
+{
+    $input = strtolower(trim($input));
+    $host  = parse_url(str_contains($input, '://') ? $input : 'https://' . $input, PHP_URL_HOST);
+    $host  = is_string($host) ? preg_replace('/^www\./', '', $host) : '';
+    return (is_string($host) && preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$|^localhost$/', $host)) ? $host : '';
+}
+
+function short(string $s, int $n = 80): string
+{
+    return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1) . '…' : $s;
+}
+
+function fmt_date(?string $utc): string
+{
+    if (!$utc) {
+        return '—';
+    }
+    $t = strtotime($utc . ' UTC');
+    return $t ? gmdate('d/m/Y H:i', $t + 7 * 3600) : '—';
+}

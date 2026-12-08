@@ -1,0 +1,190 @@
+<?php
+/**
+ * Google sign-in and Search Console. Read-only, except for re-submitting a sitemap when the user grants that.
+ * Inactive until the OAuth client is saved in Settings (or set in config.php).
+ * Quotas (Google, per site): 2,000 URL inspections a day, 600 a minute.
+ */
+declare(strict_types=1);
+
+final class Gsc
+{
+    private const AUTH  = 'https://accounts.google.com/o/oauth2/v2/auth';
+    private const TOKEN = 'https://oauth2.googleapis.com/token';
+    private const SCOPE       = 'openid email https://www.googleapis.com/auth/webmasters.readonly';
+    // Needed for one thing only: asking Google to fetch a sitemap again. Requested when the user turns that on.
+    private const SCOPE_WRITE = 'openid email https://www.googleapis.com/auth/webmasters';
+
+    public static function enabled(): bool
+    {
+        return google_client_id() !== '' && google_client_secret() !== '';
+    }
+
+    public static function redirectUri(): string
+    {
+        return url('/google/callback');
+    }
+
+    public static function authUrl(string $state, bool $write = false): string
+    {
+        return self::AUTH . '?' . http_build_query([
+            'client_id'     => google_client_id(),
+            'redirect_uri'  => self::redirectUri(),
+            'response_type' => 'code',
+            'scope'         => $write ? self::SCOPE_WRITE : self::SCOPE,
+            'access_type'   => 'offline',
+            'prompt'        => 'consent',
+            'state'         => $state,
+        ]);
+    }
+
+    /** Exchange the code from Google for tokens and store the account for this user. */
+    public static function connect(int $userId, string $code): ?string
+    {
+        [$status, $tok] = Http::api('POST', self::TOKEN, ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
+            'code'          => $code,
+            'client_id'     => google_client_id(),
+            'client_secret' => google_client_secret(),
+            'redirect_uri'  => self::redirectUri(),
+            'grant_type'    => 'authorization_code',
+        ]));
+        if ($status !== 200 || empty($tok['access_token'])) {
+            return 'Google từ chối kết nối (' . ($tok['error'] ?? $status) . ').';
+        }
+        $email = '';
+        if (!empty($tok['id_token'])) {
+            $parts   = explode('.', $tok['id_token']);
+            $payload = json_decode((string) base64_decode(strtr($parts[1] ?? '', '-_', '+/')), true);
+            $email   = is_array($payload) ? (string) ($payload['email'] ?? '') : '';
+        }
+        if (empty($tok['refresh_token'])) {
+            return 'Google không trả về quyền truy cập lâu dài. Hãy gỡ ứng dụng trong tài khoản Google rồi kết nối lại.';
+        }
+        $existing = row('SELECT id FROM google_accounts WHERE user_id = ? AND email = ?', [$userId, $email]);
+        $expires  = gmdate('Y-m-d H:i:s', time() + (int) ($tok['expires_in'] ?? 3000));
+        $scope = short((string) ($tok['scope'] ?? ''), 480);
+        if ($existing) {
+            q('UPDATE google_accounts SET refresh_token = ?, access_token = ?, expires_at = ?, scope = ? WHERE id = ?', [secret_box($tok['refresh_token']), secret_box($tok['access_token']), $expires, $scope, $existing['id']]);
+        } else {
+            q('INSERT INTO google_accounts (user_id, email, refresh_token, access_token, expires_at, scope, created_at) VALUES (?,?,?,?,?,?,?)', [$userId, $email, secret_box($tok['refresh_token']), secret_box($tok['access_token']), $expires, $scope, now()]);
+        }
+        return null;
+    }
+
+    /** Did this Google account grant the permission to submit sitemaps (the non-read-only scope)? */
+    public static function canWrite(int $accountId): bool
+    {
+        return (bool) preg_match('#auth/webmasters(\s|$)#', (string) val('SELECT scope FROM google_accounts WHERE id = ?', [$accountId]));
+    }
+
+    /** A valid access token for a stored Google account, refreshed when it has expired. */
+    public static function token(int $accountId): string
+    {
+        $acc = row('SELECT * FROM google_accounts WHERE id = ?', [$accountId]);
+        if (!$acc) {
+            return '';
+        }
+        if ($acc['access_token'] && $acc['expires_at'] && strtotime($acc['expires_at'] . ' UTC') > time() + 120) {
+            return secret_open($acc['access_token']);
+        }
+        [$status, $tok] = Http::api('POST', self::TOKEN, ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
+            'refresh_token' => secret_open($acc['refresh_token']),
+            'client_id'     => google_client_id(),
+            'client_secret' => google_client_secret(),
+            'grant_type'    => 'refresh_token',
+        ]));
+        if ($status !== 200 || empty($tok['access_token'])) {
+            return '';
+        }
+        q('UPDATE google_accounts SET access_token = ?, expires_at = ? WHERE id = ?', [secret_box($tok['access_token']), gmdate('Y-m-d H:i:s', time() + (int) ($tok['expires_in'] ?? 3000)), $accountId]);
+        return $tok['access_token'];
+    }
+
+    private static function call(int $accountId, string $method, string $url, ?array $body = null, bool $emptyBody = false): array
+    {
+        $token = self::token($accountId);
+        if ($token === '') {
+            return [401, []];
+        }
+        // A PUT without content still has to say so (Content-Length: 0), hence the empty string.
+        return Http::api($method, $url, ['Authorization: Bearer ' . $token, 'Content-Type: application/json'], $body === null ? ($emptyBody ? '' : null) : json_encode($body));
+    }
+
+    /** Search Console properties this Google account can read: [siteUrl => permissionLevel]. */
+    public static function properties(int $accountId): array
+    {
+        [$status, $data] = self::call($accountId, 'GET', 'https://www.googleapis.com/webmasters/v3/sites');
+        $out             = [];
+        foreach ($data['siteEntry'] ?? [] as $s) {
+            if (($s['permissionLevel'] ?? '') !== 'siteUnverifiedUser') {
+                $out[$s['siteUrl']] = $s['permissionLevel'];
+            }
+        }
+        return $out;
+    }
+
+    /** The property that covers a domain: the domain property first, then a URL-prefix property. */
+    public static function matchProperty(array $properties, string $domain): string
+    {
+        foreach (['sc-domain:' . $domain, 'https://' . $domain . '/', 'https://www.' . $domain . '/', 'http://' . $domain . '/', 'http://www.' . $domain . '/'] as $candidate) {
+            if (isset($properties[$candidate])) {
+                return $candidate;
+            }
+        }
+        return '';
+    }
+
+    /** Index status of one URL as Google reports it. Null when the call failed (quota, permission). */
+    public static function inspect(int $accountId, string $property, string $url): ?array
+    {
+        [$status, $data] = self::call($accountId, 'POST', 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', ['inspectionUrl' => $url, 'siteUrl' => $property]);
+        $r               = $data['inspectionResult']['indexStatusResult'] ?? null;
+        if ($status !== 200 || !is_array($r)) {
+            return null;
+        }
+        return [
+            'verdict'    => (string) ($r['verdict'] ?? ''),
+            'coverage'   => (string) ($r['coverageState'] ?? ''),
+            'last_crawl' => isset($r['lastCrawlTime']) ? gmdate('Y-m-d H:i:s', (int) strtotime($r['lastCrawlTime'])) : null,
+            'canonical'  => (string) ($r['googleCanonical'] ?? ''),
+            'fetch'      => (string) ($r['pageFetchState'] ?? ''),
+            'indexing'   => (string) ($r['indexingState'] ?? ''),
+            'robots'     => (string) ($r['robotsTxtState'] ?? ''),
+            'link'       => (string) ($data['inspectionResult']['inspectionResultLink'] ?? ''),
+        ];
+    }
+
+    /** Store one inspection result on the page's row. */
+    public static function saveInspection(int $urlId, array $r): void
+    {
+        q('UPDATE urls SET gsc_verdict = ?, gsc_coverage = ?, gsc_last_crawl = ?, gsc_canonical = ?, gsc_fetch = ?, gsc_indexing = ?, gsc_robots = ?, gsc_link = ?, gsc_checked_at = ? WHERE id = ?', [$r['verdict'], short($r['coverage'], 190), $r['last_crawl'], short($r['canonical'], 690), substr($r['fetch'], 0, 40), substr($r['indexing'], 0, 40), substr($r['robots'], 0, 40), short($r['link'], 690), now(), $urlId]);
+    }
+
+    /** Sitemaps Google has on file for the property, as Search Console lists them. Null when the call failed. */
+    public static function sitemaps(int $accountId, string $property): ?array
+    {
+        [$status, $data] = self::call($accountId, 'GET', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/sitemaps');
+        return $status === 200 ? ($data['sitemap'] ?? []) : null;
+    }
+
+    /**
+     * Ask Google to fetch a sitemap (again). This is the only way the API offers to point Google at many URLs:
+     * there is no API call that requests indexing of an ordinary page. Returns [ok, HTTP status].
+     */
+    public static function submitSitemap(int $accountId, string $property, string $sitemapUrl): array
+    {
+        [$status] = self::call($accountId, 'PUT', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/sitemaps/' . rawurlencode($sitemapUrl), null, true);
+        return [$status >= 200 && $status < 300, $status];
+    }
+
+    /** Queries and their landing pages for the last 28 days. */
+    public static function queries(int $accountId, string $property, int $limit = 1000): array
+    {
+        [$status, $data] = self::call($accountId, 'POST', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/searchAnalytics/query', [
+            'startDate'  => gmdate('Y-m-d', time() - 30 * 86400),
+            'endDate'    => gmdate('Y-m-d', time() - 2 * 86400),
+            'dimensions' => ['query', 'page'],
+            'rowLimit'   => $limit,
+        ]);
+        return $status === 200 ? ($data['rows'] ?? []) : [];
+    }
+}

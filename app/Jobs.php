@@ -1,0 +1,195 @@
+<?php
+/**
+ * Background work. Each job does a small batch and puts itself back in the queue until the site is done,
+ * so one cron run never takes long and many sites share the time fairly.
+ *   sitemap → crawl → (gsc) ; keywords from Search Console come with the gsc job.
+ */
+declare(strict_types=1);
+
+final class Jobs
+{
+    public static function enqueue(int $siteId, string $type, int $delaySeconds = 0): void
+    {
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type = ? AND status IN ('queued','running')", [$siteId, $type])) {
+            return;
+        }
+        q('INSERT INTO jobs (site_id, type, status, run_after, created_at) VALUES (?,?,?,?,?)', [$siteId, $type, 'queued', gmdate('Y-m-d H:i:s', time() + $delaySeconds), now()]);
+    }
+
+    /** Work through the queue for at most $seconds. Returns the number of batches run. */
+    public static function run(int $seconds = 50, ?int $onlySite = null): int
+    {
+        $end  = microtime(true) + $seconds;
+        $done = 0;
+        // A job left "running" by a crashed request is picked up again after ten minutes.
+        q("UPDATE jobs SET status = 'queued' WHERE status = 'running' AND run_after < ?", [gmdate('Y-m-d H:i:s', time() - 600)]);
+        while (microtime(true) < $end) {
+            // The scan goes first: it is what someone is watching. Questions to Google wait their turn,
+            // otherwise a long round of them (seconds per page) would hold the scan back.
+            $job = $onlySite
+                ? row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? AND site_id = ? ORDER BY (type = 'gsc'), id LIMIT 1", [now(), $onlySite])
+                : row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? ORDER BY (type = 'gsc'), run_after, id LIMIT 1", [now()]);
+            if (!$job) {
+                break;
+            }
+            q("UPDATE jobs SET status = 'running', run_after = ?, attempts = attempts + 1 WHERE id = ? AND status = 'queued'", [now(), $job['id']]);
+            $site = row('SELECT * FROM sites WHERE id = ?', [$job['site_id']]);
+            try {
+                $result = $site ? self::{'job' . ucfirst($job['type'])}($site) : ['done', 'site removed'];
+            } catch (Throwable $e) {
+                $result = [(int) $job['attempts'] >= 5 ? 'failed' : 'again', short($e->getMessage(), 200)];
+            }
+            [$state, $note, $wait] = $result + [1 => '', 2 => 0];
+            if ($state === 'again') {
+                q("UPDATE jobs SET status = 'queued', run_after = ?, note = ? WHERE id = ?", [gmdate('Y-m-d H:i:s', time() + (int) $wait), short($note, 250), $job['id']]);
+            } else {
+                q('UPDATE jobs SET status = ?, note = ?, finished_at = ? WHERE id = ?', [$state === 'failed' ? 'failed' : 'done', short($note, 250), now(), $job['id']]);
+            }
+            $done++;
+        }
+        return $done;
+    }
+
+    private static function addUrl(int $siteId, string $url, bool $inSitemap, int $depth): ?int
+    {
+        $url = Http::clean($url);
+        if ($url === '' || strlen($url) > 690) {
+            return null;
+        }
+        $hash = sha1($url);
+        $id   = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, $hash]);
+        if ($id) {
+            if ($inSitemap) {
+                q('UPDATE urls SET in_sitemap = 1 WHERE id = ?', [$id]);
+            }
+            return (int) $id;
+        }
+        q('INSERT INTO urls (site_id, url, url_hash, in_sitemap, depth) VALUES (?,?,?,?,?)', [$siteId, $url, $hash, $inSitemap ? 1 : 0, $depth]);
+        return (int) db()->lastInsertId();
+    }
+
+    /** Step 1: read robots.txt and the sitemaps, and start a fresh crawl. */
+    private static function jobSitemap(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        $robots = Crawler::robots($site['home_url']);
+        $roots  = [];
+        $found  = Crawler::sitemapUrls($site['home_url'], $robots, (int) $site['max_urls'], $roots);
+        Scans::baseline($siteId);
+        Scans::start($siteId);
+        q('UPDATE sites SET sitemaps = ? WHERE id = ?', [json_encode(array_slice($roots, 0, 10)), $siteId]);
+        q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
+        q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
+        self::addUrl($siteId, $site['home_url'], false, 0);
+        foreach ($found as $u) {
+            self::addUrl($siteId, $u, true, 1);
+        }
+        q('UPDATE sites SET last_sitemap_at = ? WHERE id = ?', [now(), $siteId]);
+        self::enqueue($siteId, 'crawl');
+        return ['done', count($found) . ' URL trong sitemap' . ($robots['found'] ? '' : ', không có robots.txt')];
+    }
+
+    /** Step 2: fetch a batch of pages, record what they say about themselves, follow internal links. */
+    private static function jobCrawl(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        $batch  = rows('SELECT * FROM urls WHERE site_id = ? AND crawled_at IS NULL ORDER BY in_sitemap DESC, depth, id LIMIT ' . (int) cfg('crawl_batch', 12), [$siteId]);
+        if (!$batch) {
+            Checks::siteIssues($siteId);
+            q('UPDATE sites SET last_crawl_at = ? WHERE id = ?', [now(), $siteId]);
+            Scans::finish($siteId);
+            if ($site['google_account_id'] && $site['gsc_property'] !== '') {
+                self::enqueue($siteId, 'gsc');
+            }
+            return ['done', 'Thu thập xong'];
+        }
+        $robots  = Crawler::robots($site['home_url']);
+        $total   = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ?', [$siteId]);
+        $catalog = Checks::catalog();
+        foreach ($batch as $u) {
+            $p                    = Crawler::page($u['url'], $robots);
+            [$indexable, $reason] = Checks::indexability($p, $u['url']);
+            q(
+                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=? WHERE id=?',
+                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $u['id']]
+            );
+            q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
+            foreach (Checks::pageIssues($p, $u['url'], (bool) $u['in_sitemap'], $indexable, $reason) as $code => $found) {
+                [$detail, $sev] = is_array($found) ? $found : [$found, $catalog[$code][0]];
+                q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], $code, $sev, short($detail, 250)]);
+            }
+            foreach ($p['links'] as $link) {
+                if (Checks::same($link, $u['url'])) {
+                    continue;
+                }
+                $id = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($link))]);
+                if (!$id && $total < (int) $site['max_urls']) {
+                    $id = self::addUrl($siteId, $link, false, (int) $u['depth'] + 1);
+                    $total++;
+                }
+                if ($id) {
+                    q('UPDATE urls SET inlinks = inlinks + 1 WHERE id = ?', [$id]);
+                }
+            }
+            usleep((int) cfg('crawl_delay_ms', 250) * 1000);
+        }
+        $left = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND crawled_at IS NULL', [$siteId]);
+        return ['again', 'Còn ' . $left . ' URL'];
+    }
+
+    /** Step 3 (only with Search Console connected): Google's own index status, then the queries. */
+    private static function jobGsc(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        $acc    = (int) $site['google_account_id'];
+        if (!$acc || $site['gsc_property'] === '' || !Gsc::enabled()) {
+            return ['done', 'Chưa kết nối Search Console'];
+        }
+        // While the site is being scanned, Google's answers would be about pages whose result is about to
+        // change, and would be asked again once the scan ends. Wait for the scan instead.
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$siteId])) {
+            return ['again', 'Chờ quét xong', 30];
+        }
+        if (!$site['last_gsc_at'] || strtotime($site['last_gsc_at'] . ' UTC') < time() - 86400) {
+            foreach (Gsc::queries($acc, $site['gsc_property']) as $r) {
+                [$kw, $page] = [$r['keys'][0] ?? '', $r['keys'][1] ?? ''];
+                if ($kw === '') {
+                    continue;
+                }
+                $hash = sha1(mb_strtolower($kw) . '|' . $page);
+                q("DELETE FROM keywords WHERE site_id = ? AND kw_hash = ? AND source = 'gsc'", [$siteId, $hash]);
+                q("INSERT INTO keywords (site_id, keyword, kw_hash, source, clicks, impressions, position, ctr, page, updated_at) VALUES (?,?,?,'gsc',?,?,?,?,?,?)", [$siteId, short($kw, 250), $hash, (int) ($r['clicks'] ?? 0), (int) ($r['impressions'] ?? 0), round((float) ($r['position'] ?? 0), 2), round((float) ($r['ctr'] ?? 0), 4), short($page, 690), now()]);
+            }
+            q('UPDATE sites SET last_gsc_at = ? WHERE id = ?', [now(), $siteId]);
+        }
+        $today = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND gsc_checked_at >= ?', [$siteId, gmdate('Y-m-d 00:00:00')]);
+        $room  = max(0, (int) cfg('gsc_daily_limit', 1800) - $today);
+        // A page is asked about again when Google's answer is older than the latest scan (so a rescan verifies
+        // the index status too) or a week old; pages someone asked Google to index are re-checked daily.
+        $scan  = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$siteId]);
+        $stale = max(gmdate('Y-m-d H:i:s', time() - 7 * 86400), $scan);
+        $batch = rows(
+            "SELECT id, url FROM urls WHERE site_id = ? AND indexable = 1 AND (gsc_checked_at IS NULL OR gsc_checked_at < ? OR (idx_requested_at IS NOT NULL AND gsc_verdict <> 'PASS' AND gsc_checked_at < ?))
+             ORDER BY (idx_requested_at IS NOT NULL AND gsc_verdict <> 'PASS') DESC, (gsc_checked_at IS NOT NULL), gsc_checked_at, id LIMIT " . min(8, $room),
+            [$siteId, $stale, gmdate('Y-m-d H:i:s', time() - 86400)]
+        );
+        if (!$batch) {
+            Scans::refresh($siteId);
+            return ['done', $room === 0 ? 'Hết hạn mức kiểm tra hôm nay' : 'Đã kiểm tra index xong'];
+        }
+        // One answer takes one to several seconds. A round stops after about five seconds so the request
+        // that runs it returns promptly; the rest is asked in the next round.
+        $start = microtime(true);
+        foreach ($batch as $u) {
+            $r = Gsc::inspect($acc, $site['gsc_property'], $u['url']);
+            if ($r === null) {
+                return ['done', 'Google từ chối yêu cầu (hạn mức hoặc quyền truy cập)'];
+            }
+            Gsc::saveInspection((int) $u['id'], $r);
+            if (microtime(true) - $start > 5) {
+                break;
+            }
+        }
+        return ['again', 'Đang kiểm tra index'];
+    }
+}

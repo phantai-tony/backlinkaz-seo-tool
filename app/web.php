@@ -1,0 +1,537 @@
+<?php
+/** Routes and request handlers. Pages are rendered by app/views.php. */
+declare(strict_types=1);
+
+require_once __DIR__ . '/views.php';
+require_once __DIR__ . '/views_audit.php';
+
+function route(): void
+{
+    session_boot();
+    $path   = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
+    $base   = (string) parse_url(base_url(), PHP_URL_PATH);
+    if ($base !== '' && $base !== '/' && str_starts_with($path, $base)) {
+        $path = '/' . ltrim(substr($path, strlen($base)), '/');
+    }
+    $post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+    if ($post) {
+        csrf_check();
+    } elseif (!str_starts_with($path, '/google/')) {
+        // Viewing a page changes nothing in the session, so the session is released at once. Otherwise a slow
+        // page, or the progress call running a scan batch, would hold up every other click of the same person.
+        csrf_token();
+        if (!str_starts_with($path, '/r/')) {
+            $GLOBALS['flash_taken'] = flash();
+        }
+        session_release();
+    }
+    $m = [];
+    match (true) {
+        $path === '/' => current_user() ? page_dashboard() : page_home(),
+        $path === '/login' => $post ? do_login() : page_auth('login'),
+        $path === '/register' => $post ? do_register() : page_auth('register'),
+        $path === '/logout' && $post => do_logout(),
+        $path === '/google' => page_google(),
+        $path === '/criteria' => page_criteria(),
+        $path === '/settings' => $post ? do_settings() : page_settings(),
+        $path === '/google/connect' => do_google_connect(),
+        $path === '/google/callback' => do_google_callback(),
+        $path === '/sites/add' && $post => do_site_add(),
+        $path === '/cron' => do_web_cron(),
+        (bool) preg_match('#^/r/([a-f0-9]{32})$#', $path, $m) => page_report($m[1]),
+        (bool) preg_match('#^/r/([a-f0-9]{32})/s/(\d+)$#', $path, $m) => page_report($m[1], (int) $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/scans$#', $path, $m) => page_scans((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/scans/(\d+)$#', $path, $m) => page_scan((int) $m[1], (int) $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/scans/(\d+)/export$#', $path, $m) => do_scan_export((int) $m[1], (int) $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/indexing$#', $path, $m) => $post ? do_indexing((int) $m[1]) : page_indexing((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)$#', $path, $m) => page_site((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/urls$#', $path, $m) => page_urls((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/url/(\d+)$#', $path, $m) => page_url((int) $m[1], (int) $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/issues$#', $path, $m) => page_issues((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
+        default => not_found(),
+    };
+}
+
+function not_found(): never
+{
+    http_response_code(404);
+    render('Không tìm thấy trang', '<section class="panel empty"><h2>Địa chỉ này không có trang nào</h2><p>Có thể website đã bị xoá hoặc đường dẫn gõ sai.</p><p><a class="btn quiet" href="' . e(url('/')) . '">Về danh sách website</a></p></section>');
+    exit;
+}
+
+/* ---------- accounts ---------- */
+
+function do_login(): never
+{
+    $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $user  = row('SELECT * FROM users WHERE email = ?', [$email]);
+    if (!$user || $user['pass_hash'] === '' || !password_verify((string) ($_POST['password'] ?? ''), $user['pass_hash'])) {
+        sleep(1);
+        flash('Email hoặc mật khẩu không đúng.', 'err');
+        redirect('/login');
+    }
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int) $user['id'];
+    q('UPDATE users SET last_login = ? WHERE id = ?', [now(), $user['id']]);
+    redirect('/');
+}
+
+function do_register(): never
+{
+    if (!registration_open() && (int) val('SELECT COUNT(*) FROM users') > 0) {
+        flash('Hiện chưa mở đăng ký.', 'err');
+        redirect('/login');
+    }
+    $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $pass  = (string) ($_POST['password'] ?? '');
+    $name  = trim((string) ($_POST['name'] ?? ''));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($pass) < 10) {
+        flash('Cần email hợp lệ và mật khẩu từ 10 ký tự.', 'err');
+        redirect('/register');
+    }
+    if (val('SELECT id FROM users WHERE email = ?', [$email])) {
+        flash('Email này đã có tài khoản.', 'err');
+        redirect('/login');
+    }
+    $first = (int) val('SELECT COUNT(*) FROM users') === 0;
+    q('INSERT INTO users (email, name, pass_hash, is_admin, created_at) VALUES (?,?,?,?,?)', [$email, short($name, 110), password_hash($pass, PASSWORD_DEFAULT), $first ? 1 : 0, now()]);
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int) db()->lastInsertId();
+    redirect('/');
+}
+
+function do_logout(): never
+{
+    $_SESSION = [];
+    session_destroy();
+    redirect('/');
+}
+
+/* ---------- Google ---------- */
+
+function do_google_connect(): never
+{
+    require_login();
+    if (!Gsc::enabled()) {
+        flash('Hệ thống chưa bật kết nối Google. Quản trị viên cần nhập khoá ở trang Cài đặt.', 'err');
+        redirect('/google');
+    }
+    $_SESSION['g_state'] = bin2hex(random_bytes(16));
+    // "write" adds the one permission that is not read-only: submitting a sitemap. "site" is where to return to.
+    $_SESSION['g_back']  = (int) ($_GET['site'] ?? 0);
+    header('Location: ' . Gsc::authUrl($_SESSION['g_state'], !empty($_GET['write'])));
+    exit;
+}
+
+function do_google_callback(): never
+{
+    $user = require_login();
+    if (!hash_equals((string) ($_SESSION['g_state'] ?? ''), (string) ($_GET['state'] ?? '')) || empty($_GET['code'])) {
+        flash('Kết nối Google bị huỷ hoặc không hợp lệ.', 'err');
+        redirect('/google');
+    }
+    unset($_SESSION['g_state']);
+    $err  = Gsc::connect((int) $user['id'], (string) $_GET['code']);
+    foreach (rows('SELECT id FROM google_accounts WHERE user_id = ?', [$user['id']]) as $a) {
+        cache_set('pr:' . $a['id'], null);
+    }
+    $back = (int) ($_SESSION['g_back'] ?? 0);
+    unset($_SESSION['g_back']);
+    if ($back && !$err && val('SELECT id FROM sites WHERE id = ? AND user_id = ?', [$back, $user['id']])) {
+        flash('Đã cập nhật quyền của tài khoản Google.');
+        redirect('/sites/' . $back . '/indexing');
+    }
+    flash($err ?? 'Đã kết nối tài khoản Google. Chọn property cho từng website ở bước 3.', $err ? 'err' : 'ok');
+    redirect('/google');
+}
+
+/** Admin only: the Google OAuth client and whether new people may register. */
+function do_settings(): never
+{
+    $user = require_login();
+    if (!$user['is_admin']) {
+        http_response_code(403);
+        exit('Chỉ quản trị viên được đổi cài đặt.');
+    }
+    setting_save('allow_register', empty($_POST['allow_register']) ? '0' : '1');
+    $id = trim((string) ($_POST['google_client_id'] ?? ''));
+    if ($id !== '' && !preg_match('/^[A-Za-z0-9._-]{20,200}$/', $id)) {
+        flash('Client ID không đúng định dạng. Hãy chép nguyên chuỗi kết thúc bằng .apps.googleusercontent.com.', 'err');
+        redirect('/settings');
+    }
+    setting_save('google_client_id', $id);
+    $secret = trim((string) ($_POST['google_client_secret'] ?? ''));
+    if ($secret !== '') {
+        setting_save('google_client_secret', secret_box($secret));
+    } elseif (!empty($_POST['clear_secret']) || $id === '') {
+        setting_save('google_client_secret', '');
+    }
+    flash('Đã lưu cài đặt.');
+    redirect('/settings');
+}
+
+/* ---------- sites ---------- */
+
+function do_site_add(): never
+{
+    $user   = require_login();
+    $domain = norm_domain((string) ($_POST['domain'] ?? ''));
+    if ($domain === '') {
+        flash('Tên miền không hợp lệ.', 'err');
+        redirect('/');
+    }
+    if (!$user['is_admin'] && (int) val('SELECT COUNT(*) FROM sites WHERE user_id = ?', [$user['id']]) >= (int) cfg('max_sites_per_user', 20)) {
+        flash('Tài khoản đã đạt số website tối đa.', 'err');
+        redirect('/');
+    }
+    if ($id = val('SELECT id FROM sites WHERE user_id = ? AND domain = ?', [$user['id'], $domain])) {
+        redirect('/sites/' . $id);
+    }
+    $scheme = cfg('allow_private_hosts', false) && !empty($_POST['http']) ? 'http' : 'https';
+    $port   = (int) parse_url('x://' . trim((string) $_POST['domain']), PHP_URL_PORT);
+    $home   = $scheme . '://' . $domain . ($port && cfg('allow_private_hosts', false) ? ':' . $port : '') . '/';
+    if (!Http::allowed($home)) {
+        flash('Không kết nối được tới tên miền này.', 'err');
+        redirect('/');
+    }
+    q('INSERT INTO sites (user_id, domain, home_url, label, report_token, max_urls, created_at) VALUES (?,?,?,?,?,?,?)', [$user['id'], $domain, $home, short(trim((string) ($_POST['label'] ?? '')), 110), bin2hex(random_bytes(16)), (int) cfg('max_urls_per_site', 500), now()]);
+    $id = (int) db()->lastInsertId();
+    Jobs::enqueue($id, 'sitemap');
+    flash('Đã thêm website. Hệ thống đang đọc sitemap và thu thập trang.');
+    redirect('/sites/' . $id);
+}
+
+function do_site_action(int $id, string $action): never
+{
+    $site = own_site($id);
+    if ($action === 'scan') {
+        // Only queued here: the page that opens next drives the scan and shows its progress.
+        Jobs::enqueue($id, 'sitemap');
+        flash('Đã bắt đầu quét lại toàn bộ website. Khi xong, mục Lịch sử quét cho biết lỗi nào đã hết so với lần trước.');
+    } elseif ($action === 'run') {
+        session_release(); // a batch takes seconds; other clicks must not wait for it
+        Jobs::run(isset($_POST['ajax']) ? 6 : 20, $id);
+        if (isset($_POST['ajax'])) {
+            $st = site_stats($id);
+            header('Content-Type: application/json');
+            echo json_encode(['busy' => $st['busy'], 'crawled' => $st['crawled'], 'total' => $st['total'], 'note' => $st['job']['note'] ?? '', 'gsc_busy' => $st['gsc_busy'], 'gsc_checked' => $st['gsc_fresh'], 'gsc_total' => $st['indexable']]);
+            exit;
+        }
+    } elseif ($action === 'mark') {
+        // One decision for a whole issue type (no pages ticked) or for the ticked pages.
+        $code   = (string) ($_POST['code'] ?? '');
+        $status = (string) ($_POST['status'] ?? '');
+        $note   = (string) ($_POST['note'] ?? '');
+        $ids    = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+        if (!isset(Checks::catalog()[$code]) || !in_array($status, ['open', 'doing', 'done', 'skip', 'inherit'], true)) {
+            flash('Chưa chọn trạng thái.', 'err');
+        } elseif ($status === 'skip' && trim($note) === '') {
+            flash('Hãy ghi lý do khi chọn “Không xử lý”, để người đọc báo cáo hiểu vì sao.', 'err');
+        } elseif (($_POST['scope'] ?? '') === 'urls') {
+            if (!$ids) {
+                flash('Chưa tích URL nào.', 'err');
+            } else {
+                $mine = array_map('intval', array_column(rows('SELECT id FROM urls WHERE site_id = ? AND id IN (' . implode(',', $ids) . ')', [$id]), 'id'));
+                foreach ($mine as $urlId) {
+                    Marks::set($id, $code, $urlId, $status === 'inherit' ? '' : $status, $note, (int) $site['user_id']);
+                }
+                flash('Đã cập nhật ' . count($mine) . ' URL.');
+            }
+        } else {
+            Marks::set($id, $code, 0, $status === 'inherit' ? 'open' : $status, $note, (int) $site['user_id']);
+            flash('Đã cập nhật trạng thái.');
+        }
+        redirect('/sites/' . $id . '/issues', array_filter(['code' => ($_POST['back'] ?? '') === 'code' ? $code : null, 'f' => (string) ($_POST['f'] ?? '') ?: null]));
+    } elseif ($action === 'limit') {
+        $user = current_user();
+        $max  = max(50, min((int) cfg('max_urls_limit', 5000), (int) ($_POST['max_urls'] ?? 0)));
+        if (!$user['is_admin']) {
+            flash('Chỉ quản trị viên đổi được giới hạn URL.', 'err');
+        } else {
+            q('UPDATE sites SET max_urls = ? WHERE id = ?', [$max, $id]);
+            flash('Giới hạn mới là ' . $max . ' URL, áp dụng từ lần quét tới.');
+        }
+    } elseif ($action === 'token') {
+        q('UPDATE sites SET report_token = ? WHERE id = ?', [bin2hex(random_bytes(16)), $id]);
+        flash('Đã tạo link báo cáo mới. Link cũ không còn dùng được.');
+    } elseif ($action === 'gsc') {
+        // The select sends "accountId|property" in one value.
+        [$acc, $prop] = array_pad(explode('|', (string) ($_POST['pick'] ?? ''), 2), 2, '');
+        $acc          = (int) $acc;
+        $mine = $acc ? row('SELECT id FROM google_accounts WHERE id = ? AND user_id = ?', [$acc, $site['user_id']]) : null;
+        if ($mine && $prop !== '' && isset(Gsc::properties($acc)[$prop])) {
+            q('UPDATE sites SET google_account_id = ?, gsc_property = ? WHERE id = ?', [$acc, short($prop, 250), $id]);
+            Jobs::enqueue($id, 'gsc');
+            flash('Đã gắn Search Console cho website này.');
+        } else {
+            q("UPDATE sites SET google_account_id = NULL, gsc_property = '' WHERE id = ?", [$id]);
+            flash('Đã gỡ kết nối Search Console của website này.');
+        }
+    } elseif ($action === 'delete') {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans'] as $t) {
+            q("DELETE FROM $t WHERE site_id = ?", [$id]);
+        }
+        q('DELETE FROM sites WHERE id = ?', [$id]);
+        flash('Đã xoá website và toàn bộ dữ liệu của nó.');
+        redirect('/');
+    }
+    redirect(match ((string) ($_POST['back'] ?? '')) {
+        'google' => '/google',
+        'issues' => '/sites/' . $id . '/issues',
+        'scans'  => '/sites/' . $id . '/scans',
+        default  => '/sites/' . $id,
+    });
+}
+
+/* ---------- indexing: pages Google has not indexed ---------- */
+
+function do_indexing(int $id): never
+{
+    $site   = own_site($id);
+    $action = (string) ($_POST['action'] ?? '');
+    $ids    = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+    $in     = $ids ? implode(',', $ids) : '0';
+    $acc    = (int) $site['google_account_id'];
+    if ($action === 'sitemap') {
+        $roots = json_decode((string) $site['sitemaps'], true) ?: [];
+        if (!$acc || $site['gsc_property'] === '') {
+            flash('Website chưa gắn Search Console.', 'err');
+        } elseif (!Gsc::canWrite($acc)) {
+            flash('Tài khoản Google chưa cấp quyền gửi sitemap.', 'err');
+        } elseif (!$roots) {
+            flash('Công cụ chưa tìm thấy sitemap của website. Hãy quét lại trước.', 'err');
+        } else {
+            session_release();
+            $ok = $fail = [];
+            foreach (array_slice($roots, 0, 5) as $sm) {
+                [$done, $status] = Gsc::submitSitemap($acc, $site['gsc_property'], $sm);
+                $done ? $ok[] = $sm : $fail[] = $sm . ' (HTTP ' . $status . ')';
+            }
+            if ($ok) {
+                q('UPDATE sites SET gsc_sitemap_at = ? WHERE id = ?', [now(), $id]);
+                cache_set('sm:' . $id, null);
+            }
+            flash(($ok ? 'Đã gửi lại ' . count($ok) . ' sitemap cho Google. ' : '') . ($fail ? 'Không gửi được: ' . implode(', ', $fail) . '. Mã 403 nghĩa là tài khoản Google chưa có quyền Owner hoặc Full với property này.' : ''), $fail && !$ok ? 'err' : 'ok');
+        }
+    } elseif ($action === 'requested' || $action === 'clear') {
+        if (!$ids) {
+            flash('Chưa tích URL nào.', 'err');
+        } else {
+            q('UPDATE urls SET idx_requested_at = ? WHERE site_id = ? AND id IN (' . $in . ')', [$action === 'requested' ? now() : null, $id]);
+            flash($action === 'requested' ? 'Đã ghi nhận ' . count($ids) . ' URL đã yêu cầu index. Công cụ sẽ hỏi lại Google mỗi ngày cho tới khi các URL này được index.' : 'Đã bỏ đánh dấu.');
+        }
+    } elseif ($action === 'recheck') {
+        if (!$acc || $site['gsc_property'] === '' || !$ids) {
+            flash($ids ? 'Website chưa gắn Search Console.' : 'Chưa tích URL nào.', 'err');
+        } else {
+            session_release();
+            set_time_limit(180);
+            $n = $indexed = 0;
+            foreach (rows('SELECT id, url FROM urls WHERE site_id = ? AND id IN (' . $in . ') LIMIT 10', [$id]) as $u) {
+                $r = Gsc::inspect($acc, $site['gsc_property'], $u['url']);
+                if ($r === null) {
+                    break;
+                }
+                Gsc::saveInspection((int) $u['id'], $r);
+                $n++;
+                $indexed += $r['verdict'] === 'PASS' ? 1 : 0;
+            }
+            flash($n ? 'Đã hỏi lại Google về ' . $n . ' URL: ' . $indexed . ' đã index.' . (count($ids) > 10 ? ' Mỗi lần kiểm tra tối đa 10 URL.' : '') : 'Google không trả lời (hết hạn mức hoặc mất quyền truy cập).', $n ? 'ok' : 'err');
+        }
+    }
+    redirect('/sites/' . $id . '/indexing');
+}
+
+/* ---------- export of one scan ---------- */
+
+/** Rows of a scan for a spreadsheet: summary, findings, pages, and the changes since the scan before. */
+function scan_sheets(array $site, array $scan, array $data, ?array $diff): array
+{
+    $cat   = Checks::catalog();
+    $sev   = [1 => 'Thấp', 2 => 'Trung bình', 3 => 'Cao'];
+    $src   = ['google' => 'Theo tài liệu Google', 'practice' => 'Thực hành ngành'];
+    $title = fn(array $i): string => issue_title($i['code'], (int) $i['severity']);
+    $sum   = [['Mục', 'Giá trị'], ['Website', $site['domain']], ['Thời gian quét (giờ Việt Nam)', fmt_date($scan['finished_at'])], ['URL đã quét', (int) $scan['crawled']], ['Index được', (int) $scan['indexable']], ['Không index được', (int) $scan['blocked']], ['Điểm audit', $scan['score'] === null ? '' : (int) $scan['score']], ['Lỗi mức cao', (int) $scan['high']], ['Lỗi mức trung bình', (int) $scan['med']], ['Lỗi mức thấp', (int) $scan['low']]];
+    if ((int) $scan['gsc_checked'] > 0) {
+        $sum[] = ['Google đã index / đã kiểm tra', (int) $scan['gsc_indexed'] . '/' . (int) $scan['gsc_checked']];
+    }
+    if ($diff) {
+        $sum[] = ['Lỗi đã hết so với lần trước', count($diff['fixed'])];
+        $sum[] = ['Lỗi mới so với lần trước', count($diff['new'])];
+    }
+    $byCode = [];
+    foreach ($data['issues'] as $i) {
+        $k = $i['code'] . '|' . $i['severity'] . '|' . $i['status'];
+        $byCode[$k] ??= [$title($i), $sev[(int) $i['severity']], Marks::LABELS[$i['status']] ?? '', 0, $src[$cat[$i['code']][1] ?? 'practice'], $cat[$i['code']][3] ?? ''];
+        $byCode[$k][3]++;
+    }
+    $groups = array_merge([['Vấn đề', 'Mức độ', 'Trạng thái xử lý', 'Số trang', 'Nguồn quy tắc', 'Cách xử lý']], array_values($byCode));
+    $issues = [['URL', 'Vấn đề', 'Mức độ', 'Chi tiết', 'Trạng thái xử lý', 'Ghi chú', 'Nguồn quy tắc', 'Cách xử lý']];
+    foreach ($data['issues'] as $i) {
+        $issues[] = [$i['url'], $title($i), $sev[(int) $i['severity']], $i['detail'], Marks::LABELS[$i['status']] ?? '', $i['note'], $src[$cat[$i['code']][1] ?? 'practice'], $cat[$i['code']][3] ?? ''];
+    }
+    $urls = [['URL', 'HTTP', 'Khả năng index', 'Trong sitemap', 'Title', 'Độ dài title', 'Meta description', 'Độ dài description', 'Số từ', 'Link nội bộ trỏ tới', 'Google', 'Google nói']];
+    foreach ($data['urls'] as $u) {
+        $urls[] = [$u['url'], $u['http'] ?: '', $u['indexable'] === null ? 'Chưa quét' : ($u['indexable'] ? 'Index được' : reason_label((string) $u['reason'])), $u['in_sitemap'] ? 'Có' : 'Không', $u['title'], mb_strlen($u['title']), $u['description'], mb_strlen($u['description']), (int) $u['words'], (int) $u['inlinks'], $u['gsc'] === '' ? 'Chưa kiểm tra' : ($u['gsc'] === 'PASS' ? 'Đã index' : 'Chưa index'), $u['gsc_coverage']];
+    }
+    $sheets = ['Tổng quan' => [$sum, [34, 40]], 'Nhóm lỗi' => [$groups, [48, 14, 22, 10, 22, 80]], 'Lỗi theo URL' => [$issues, [60, 44, 12, 30, 20, 40, 22, 80]], 'URL' => [$urls, [60, 8, 22, 12, 50, 10, 60, 10, 8, 10, 14, 34]]];
+    if ($diff) {
+        $chg = [['Thay đổi', 'URL', 'Vấn đề', 'Mức độ']];
+        foreach (['fixed' => 'Đã hết', 'new' => 'Mới'] as $kind => $label) {
+            foreach ($diff[$kind] as $i) {
+                $chg[] = [$label, $i['url'], $title($i), $sev[(int) $i['severity']]];
+            }
+        }
+        foreach (['gained' => 'Thành index được', 'lost' => 'Không còn index được'] as $kind => $label) {
+            foreach ($diff[$kind] as $u) {
+                $chg[] = [$label, $u, '', ''];
+            }
+        }
+        $sheets['So với lần trước'] = [$chg, [22, 60, 44, 12]];
+    }
+    return $sheets;
+}
+
+function do_scan_export(int $id, int $scanId): never
+{
+    $site = own_site($id);
+    $scan = row("SELECT * FROM scans WHERE id = ? AND site_id = ? AND status = 'done'", [$scanId, $id]);
+    $data = $scan ? Scans::data($scan) : null;
+    if (!$data) {
+        flash('Lần quét này không còn dữ liệu chi tiết để xuất.', 'err');
+        redirect('/sites/' . $id . '/scans');
+    }
+    $prev   = Scans::previous($scan);
+    $pdata  = $prev ? Scans::data($prev) : null;
+    $sheets = scan_sheets($site, $scan, $data, $pdata ? Scans::compare($pdata, $data) : null);
+    $name   = 'audit-' . preg_replace('/[^a-z0-9.-]/', '-', $site['domain']) . '-' . gmdate('Ymd-Hi', strtotime($scan['finished_at'] . ' UTC') + 7 * 3600);
+    if (($_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
+        $bytes = Xlsx::build($sheets);
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
+        header('Content-Length: ' . strlen($bytes));
+        echo $bytes;
+        exit;
+    }
+    // Without the zip extension: the findings as CSV, with a byte-order mark so Excel reads the Vietnamese text.
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $name . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    foreach ($sheets['Lỗi theo URL'][0] as $r) {
+        // A cell starting with = + - @ would be run as a formula by a spreadsheet; a leading quote keeps it text.
+        fputcsv($out, array_map(fn($v) => is_string($v) && preg_match('/^[=+\-@]/', $v) ? "'" . $v : $v, $r), ',', '"', '');
+    }
+    exit;
+}
+
+/** For hosting without a command-line cron: call /cron?key=… every few minutes. */
+function do_web_cron(): never
+{
+    if (!hash_equals((string) cfg('cron_key', ''), (string) ($_GET['key'] ?? '')) || cfg('cron_key', '') === '') {
+        http_response_code(403);
+        exit('forbidden');
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    setting_save('cron_at', (string) time());
+    echo 'batches: ' . Jobs::run(25) . "\n";
+    exit;
+}
+
+/* ---------- keywords ---------- */
+
+/** Import a Keyword Planner export (UTF-16 tab-separated or plain CSV) and match each keyword to a page. */
+function do_keywords_import(int $id): never
+{
+    $site = own_site($id);
+    $file = $_FILES['file'] ?? null;
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5_000_000) {
+        flash('Không đọc được file (tối đa 5 MB).', 'err');
+        redirect('/sites/' . $id . '/keywords');
+    }
+    session_release();
+    $raw = (string) file_get_contents($file['tmp_name']);
+    if (str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF")) {
+        $raw = mb_convert_encoding($raw, 'UTF-8', 'UTF-16');
+    }
+    $raw   = preg_replace('/^\xEF\xBB\xBF/', '', $raw);
+    $lines = preg_split('/\R/', $raw, -1, PREG_SPLIT_NO_EMPTY);
+    $kwCol = $volCol = -1;
+    $delim = ',';
+    $count = 0;
+    $pages = rows('SELECT url, title, h1 FROM urls WHERE site_id = ? AND indexable = 1', [$id]);
+    foreach ($lines as $line) {
+        if ($kwCol < 0) {
+            $delim = substr_count($line, "\t") > substr_count($line, ',') ? "\t" : ',';
+            $head  = array_map(fn($c) => mb_strtolower(trim($c)), str_getcsv($line, $delim, '"', ''));
+            foreach ($head as $i => $c) {
+                if ($kwCol < 0 && in_array($c, ['keyword', 'từ khóa', 'từ khoá', 'search term'], true)) {
+                    $kwCol = $i;
+                }
+                if ($volCol < 0 && preg_match('/avg\. monthly searches|volume|lượt tìm kiếm/u', $c)) {
+                    $volCol = $i;
+                }
+            }
+            continue;
+        }
+        $cells = str_getcsv($line, $delim, '"', '');
+        $kw    = mb_strtolower(trim((string) ($cells[$kwCol] ?? '')));
+        if ($kw === '' || mb_strlen($kw) > 250) {
+            continue;
+        }
+        $vol  = $volCol >= 0 ? (int) preg_replace('/[^\d]/', '', (string) ($cells[$volCol] ?? '')) : null;
+        $page = keyword_page($kw, $pages);
+        $hash = sha1($kw);
+        q("DELETE FROM keywords WHERE site_id = ? AND kw_hash = ? AND source = 'planner'", [$id, $hash]);
+        q("INSERT INTO keywords (site_id, keyword, kw_hash, source, volume, page, updated_at) VALUES (?,?,?,'planner',?,?,?)", [$id, $kw, $hash, $vol, $page, now()]);
+        if (++$count >= 5000) {
+            break;
+        }
+    }
+    flash($kwCol < 0 ? 'Không tìm thấy cột “Keyword” trong file.' : 'Đã nhập ' . $count . ' từ khóa.', $kwCol < 0 ? 'err' : 'ok');
+    redirect('/sites/' . $id . '/keywords', ['src' => 'planner']);
+}
+
+/** The page whose title or H1 contains every word of the keyword; empty when the site has none. */
+function keyword_page(string $kw, array $pages): string
+{
+    $words = array_filter(preg_split('/\s+/u', $kw), fn($w) => mb_strlen($w) > 1);
+    if (!$words) {
+        return '';
+    }
+    foreach ($pages as $p) {
+        $hay = mb_strtolower($p['title'] . ' ' . $p['h1']);
+        foreach ($words as $w) {
+            if (!str_contains($hay, $w)) {
+                continue 2;
+            }
+        }
+        return $p['url'];
+    }
+    return '';
+}
+
+/* ---------- numbers shared by the site page and the report ---------- */
+
+function site_stats(int $id): array
+{
+    $s            = Scans::numbers($id);
+    // Pages waiting for a rescan still hold their old result, so only pages read in this scan are counted.
+    $s['reasons'] = rows("SELECT index_reason AS reason, COUNT(*) AS c FROM urls WHERE site_id = ? AND crawled_at IS NOT NULL AND indexable = 0 GROUP BY index_reason ORDER BY c DESC", [$id]);
+    $s['groups']  = Marks::groups($id);
+    // "issues" is what still needs someone: findings left as they are or fixed-and-waiting are not in it.
+    $s['issues']   = array_values(array_filter(array_map(fn($g) => ['code' => $g['code'], 'severity' => $g['severity'], 'c' => $g['todo'], 'doing' => $g['doing'], 'redo' => $g['redo']], $s['groups']), fn($g) => $g['c'] > 0));
+    $s['accepted'] = array_sum(array_column($s['groups'], 'skip'));
+    $s['waiting']  = array_sum(array_column($s['groups'], 'done'));
+    $s['score']    = Checks::score($id);
+    $s['job']      = row("SELECT type, status, note FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') ORDER BY id DESC LIMIT 1", [$id]);
+    $s['busy']     = (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$id]);
+    // Pages whose index status Google confirmed since the latest scan began.
+    $since          = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$id]);
+    $s['gsc_fresh'] = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_checked_at >= ?', [$id, $since === '' ? '1970-01-01' : $since]);
+    // The Google job is queued every minute by cron; it only counts as work in progress while pages are left to ask about.
+    $s['gsc_busy']  = $s['gsc_fresh'] < $s['indexable'] && (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type = 'gsc' AND status IN ('queued','running')", [$id]);
+    return $s;
+}

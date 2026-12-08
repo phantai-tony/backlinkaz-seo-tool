@@ -1,0 +1,19 @@
+# Bí mật và dữ liệu riêng của máy chủ: KHÔNG đưa lên GitHub
+config.php
+storage/
+*.sqlite
+*.sqlite-*
+*.log
+
+# File do aaPanel tạo trong thư mục site
+.user.ini
+public/.user.ini
+/.htaccess
+/.well-known/
+/404.html
+/502.html
+/index.html
+
+# Gói cập nhật và thư mục tạm khi cài
+*.zip
+/seotool/

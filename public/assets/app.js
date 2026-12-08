@@ -1,0 +1,77 @@
+/* Small helpers: copy buttons, confirmations, and live progress while a site is being scanned. */
+(function () {
+  'use strict';
+
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var field = document.getElementById(btn.getAttribute('data-copy'));
+      if (!field) { return; }
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = 'Đã chép';
+        setTimeout(function () { btn.textContent = old; }, 1600);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(field.value).then(done, function () { field.select(); });
+      } else {
+        field.select();
+        try { document.execCommand('copy'); done(); } catch (e) { /* the field stays selected for a manual copy */ }
+      }
+    });
+  });
+
+  document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (ev) {
+      if (!window.confirm(form.getAttribute('data-confirm'))) { ev.preventDefault(); }
+    });
+  });
+
+  // Tick or untick every row of the table a "select all" box sits in.
+  document.querySelectorAll('[data-checkall]').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var table = box.closest('table');
+      if (!table) { return; }
+      table.querySelectorAll('tbody input[type=checkbox]').forEach(function (c) { c.checked = box.checked; });
+    });
+  });
+
+  // Folded lists are opened for printing, so a printed report shows every URL.
+  var folded = [];
+  window.addEventListener('beforeprint', function () {
+    folded = Array.prototype.slice.call(document.querySelectorAll('details.difflist:not([open])'));
+    folded.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { folded.forEach(function (d) { d.open = false; }); });
+
+  // Each call lets the server work on this site for a few seconds, then reports how far it got.
+  // First the crawl ("crawl"), then Google's answers about each page ("gsc").
+  var scan = document.getElementById('scan');
+  if (scan && window.fetch) {
+    var text = document.getElementById('scan-text');
+    var bar = document.getElementById('scan-bar');
+    var mode = scan.getAttribute('data-mode') || 'crawl';
+    var fails = 0;
+    var show = function (done, all, note) {
+      if (text) { text.textContent = done + '/' + all + ' URL' + (note ? ', ' + note : ''); }
+      if (bar && all) { bar.style.width = Math.min(100, Math.round(100 * done / all)) + '%'; }
+    };
+    var tick = function () {
+      var body = new URLSearchParams();
+      body.set('_csrf', scan.getAttribute('data-csrf'));
+      body.set('ajax', '1');
+      fetch(scan.getAttribute('data-run'), { method: 'POST', body: body, credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
+        .then(function (d) {
+          fails = 0;
+          if (mode === 'crawl' && d.busy) { show(d.crawled, d.total, d.note); return setTimeout(tick, 1200); }
+          if (mode === 'gsc' && !d.busy && d.gsc_busy) { show(Math.min(d.gsc_checked, d.gsc_total), d.gsc_total, ''); return setTimeout(tick, 2500); }
+          window.location.reload();
+        })
+        .catch(function () {
+          fails += 1;
+          if (fails < 4) { setTimeout(tick, 5000); } else if (text) { text.textContent = 'Mất kết nối. Tải lại trang để xem tiến độ.'; }
+        });
+    };
+    setTimeout(tick, 800);
+  }
+})();
