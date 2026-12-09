@@ -321,16 +321,24 @@ function dc_whois(string $domain, string $tld): ?array
         $r['note']  = 'Máy chủ WHOIS ' . $server . ' không trả lời';
         return $r;
     }
-    if (preg_match('/(limit exceeded|too many|quota|try again later|rate limit)/i', $text)) {
-        $r['retry'] = true;
-        $r['note']  = 'Máy chủ WHOIS ' . $server . ' giới hạn số lần hỏi';
-        return $r;
-    }
     foreach (DC_WHOIS_FREE as $re) {
         if (preg_match($re, $text)) {
             $r['found'] = false;
             return $r;
         }
+    }
+    // Chỉ coi là bị giới hạn khi máy chủ không trả bản ghi nào: phần điều khoản ở cuối bản ghi thật
+    // (ví dụ của .io, .org) cũng có chữ "rate limit", "quota"… nên không được dựa vào đó.
+    $hasData = preg_match('/^[ \t]*(domain name|domain|registry domain id|creation date|registrar|name server|nserver)[ \t]*:/mi', $text);
+    if (!$hasData && preg_match('/^.*(limit exceeded|too many|quota|try again later|rate limit|exceeded).*$/mi', $text, $lm)) {
+        $r['retry'] = true;
+        $r['note']  = 'Máy chủ WHOIS ' . $server . ' giới hạn số lần hỏi (trả lời: “' . short(trim($lm[0]), 90) . '”)';
+        return $r;
+    }
+    if (!$hasData) {
+        $r['retry'] = true;
+        $r['note']  = 'Máy chủ WHOIS ' . $server . ' trả lời không có bản ghi: “' . short(trim((string) strtok(trim($text), "\n")), 90) . '”';
+        return $r;
     }
     $r['found'] = true;
     $pick       = function (array $labels) use ($text): ?string {
@@ -376,7 +384,12 @@ function dc_dns(string $domain): array
 /** Tra một tên miền theo thứ tự RDAP → WHOIS → DNS. */
 function dc_lookup(string $domain, string $tld): array
 {
-    return dc_rdap($domain, $tld) ?? dc_whois($domain, $tld) ?? dc_dns($domain);
+    $r = dc_rdap($domain, $tld) ?? dc_whois($domain, $tld) ?? dc_dns($domain);
+    if ($r['retry']) {
+        // Máy chủ chính bận hoặc giới hạn: hỏi DNS để ít nhất biết đã có người đăng ký hay chưa
+        $r['dns'] = dc_dns($domain);
+    }
+    return $r;
 }
 
 /** Kết luận từ kết quả tra cứu. */
@@ -447,6 +460,19 @@ function dc_run(array $items, int $seconds = 20): int
             $tries = (int) $it['tries'] + 1;
             // Giữ kết quả cũ nếu đã có; thử lại sau 2, 5, 15 phút, rồi thôi
             $next = $tries < 4 ? gmdate('Y-m-d H:i:s', time() + [1 => 120, 2 => 300, 3 => 900][$tries]) : null;
+            $dns  = $r['dns'] ?? null;
+            if (!$next && $dns && !$it['checked_at']) {
+                // Hết lượt thử: ghi kết luận theo DNS (không có ngày) thay vì để "Không kiểm tra được"
+                q('UPDATE dc_items SET verdict = ?, source = ?, nameservers = ?, note = ?, tries = ?, checked_at = ?, next_check_at = NULL, lock_token = NULL, locked_at = NULL WHERE id = ?', [
+                    dc_verdict($dns), 'dns', $dns['ns'] ? short(implode(', ', array_slice($dns['ns'], 0, 6)), 480) : null,
+                    short($r['note'] . '. Đã thử ' . $tries . ' lần, kết luận theo DNS nên không có ngày; bấm "tra tay" để xem ngày', 480), $tries, now(), $it['id'],
+                ]);
+                $done++;
+                continue;
+            }
+            if ($dns) {
+                $r['note'] .= $dns['found'] ? '. Theo DNS: đã có người đăng ký' : '. Theo DNS: chưa thấy ai dùng tên này';
+            }
             q('UPDATE dc_items SET verdict = ?, note = ?, tries = ?, next_check_at = ?, lock_token = NULL, locked_at = NULL WHERE id = ?', [
                 $it['checked_at'] ? $it['verdict'] : 'error', short($r['note'] . ($next ? '. Tự thử lại sau' : ''), 480), $tries, $next, $it['id'],
             ]);

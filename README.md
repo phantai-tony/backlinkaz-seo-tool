@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.6.1
+# BacklinkAZ SEO Tool v0.6.2
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.6.1 |
+| Module | Làm gì | Trạng thái v0.6.2 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -83,6 +83,23 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.6.2
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.6.2.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.6.2.zip
+chown -R www:www app bin public storage
+```
+
+## Thay đổi ở v0.6.2 (Check tên miền: đọc WHOIS chắc hơn)
+
+- Không còn báo nhầm "giới hạn số lần hỏi" khi bản ghi WHOIS thật có phần điều khoản nhắc tới "rate limit", "quota"… (gặp ở .io). Chỉ coi là bị giới hạn khi máy chủ không trả bản ghi nào; câu trả lời của máy chủ được ghi kèm để dễ kiểm tra.
+- Khi RDAP / WHOIS bận hoặc giới hạn, tool hỏi thêm DNS và ghi "Theo DNS: đã có người đăng ký / chưa thấy ai dùng tên này". Thử lại 3 lần vẫn không được thì kết luận theo DNS (Đã đăng ký / Có thể còn trống, không có ngày) thay vì để "Không kiểm tra được".
 
 ## Nâng cấp lên v0.6.1
 

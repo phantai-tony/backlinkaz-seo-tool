@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.6.2 (09/12/2026)
+
+- Sửa báo nhầm "giới hạn số lần hỏi" do chữ trong điều khoản WHOIS (gặp ở .io).
+- Khi RDAP/WHOIS lỗi thì hỏi thêm DNS; hết lượt thử thì kết luận theo DNS.
+
 ## v0.6.1 (09/12/2026)
 
 - Số ngày còn lại tính theo ngày lịch Việt Nam (hết lệch 1 ngày).
