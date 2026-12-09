@@ -41,7 +41,7 @@ function render(string $title, string $body, array|bool $opts = []): void
     echo '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="' . e(url('/assets/app.css')) . '?v=' . APP_VERSION . '"></head>';
     $flashHtml = $flash ? '<div class="flash ' . e($flash['type']) . '" role="status">' . e($flash['msg']) . '</div>' : '';
     if (!$user) {
-        echo '<body class="plain"><header class="plainbar"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ <small>SEO Tool</small></span></a>' . '<nav><a href="' . e(url('/criteria')) . '">Tiêu chí audit</a>' . ($public ? '' : '<a href="' . e(url('/login')) . '">Đăng nhập</a>') . '</nav>' . '</header><main class="plainmain">' . $flashHtml . $body . '</main>';
+        echo '<body class="plain"><header class="plainbar"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ <small>SEO Tool</small></span></a>' . '<nav><a href="' . e(url('/criteria')) . '">Tiêu chí audit</a>' . ($public ? '' : '<a href="' . e(url('/login')) . '">Đăng nhập</a>') . '</nav>' . '</header><main class="plainmain">' . $flashHtml . $body . '</main><footer class="plainfoot">BacklinkAZ SEO Tool · phiên bản ' . e(APP_VERSION) . '</footer>';
     } else {
         $nav = (string) ($opts['nav'] ?? 'home');
         $nav = $nav === 'google' ? 'gsc' : $nav;
@@ -56,7 +56,8 @@ function render(string $title, string $body, array|bool $opts = []): void
         }
         $tool = (string) ($opts['tool'] ?? '');
         $chip = $tool !== '' && isset(Catalog::tools()[$tool]) ? Catalog::chip($tool, Catalog::tools()[$tool]['group'], 44) : '';
-        echo '<main id="main" class="main">' . $crumbs . '<div class="pagehead"><div class="pagetitle">' . $chip . '<div><h1>' . e($title) . '</h1>' . ($opts['sub'] ?? '') . '</div></div><div class="actions">' . ($opts['actions'] ?? '') . '</div></div>' . $flashHtml . $body . '</main></div></div>';
+        echo '<main id="main" class="main">' . $crumbs . '<div class="pagehead"><div class="pagetitle">' . $chip . '<div><h1>' . e($title) . '</h1>' . ($opts['sub'] ?? '') . '</div></div><div class="actions">' . ($opts['actions'] ?? '') . '</div></div>' . $flashHtml . $body
+            . '<footer class="appfoot"><span>BacklinkAZ SEO Tool · Phiên bản <b>' . e(APP_VERSION) . '</b></span><a href="' . e(url('/changelog')) . '">Nhật ký phiên bản</a></footer></main></div></div>';
     }
     echo '<script src="' . e(url('/assets/app.js')) . '?v=' . APP_VERSION . '" defer></script>';
     if (!empty($opts['js']) && preg_match('/^[a-z0-9_-]+\.js$/', (string) $opts['js'])) {
@@ -575,4 +576,37 @@ function page_criteria(): void
 
     $sub = '<p class="sub">Công cụ kiểm tra những gì, theo quy tắc nào, và quy tắc đó lấy từ đâu.</p>';
     render('Tiêu chí audit', $h, $user ? ['nav' => 'criteria', 'sub' => $sub] : ['public' => true]);
+}
+
+/* ---------- Nhật ký phiên bản ---------- */
+
+/** Markdown đơn giản của CHANGELOG.md: tiêu đề ##, gạch đầu dòng, **đậm**, `mã`. */
+function md_inline(string $t): string
+{
+    $t = e($t);
+    $t = preg_replace('/\*\*(.+?)\*\*/', '<b>$1</b>', $t);
+    return preg_replace('/`([^`]+)`/', '<code>$1</code>', $t);
+}
+
+function page_changelog(): void
+{
+    require_login();
+    $file = APP_ROOT . '/CHANGELOG.md';
+    $md   = is_file($file) ? (string) file_get_contents($file) : '';
+    $h    = '<p class="hint">Phiên bản đang chạy: <b>' . e(APP_VERSION) . '</b>. Mỗi phiên bản được lưu thành một commit có tag trên GitHub.</p>';
+    if ($md === '') {
+        $h .= '<section class="panel empty"><h2>Chưa có file CHANGELOG.md</h2><p>File nằm ở thư mục gốc của tool, có từ gói cập nhật 0.8.2.</p></section>';
+    } else {
+        $open = false;
+        foreach (preg_split('/\R/', $md) as $line) {
+            if (preg_match('/^##\s+(.+)$/', $line, $m)) {
+                $h   .= ($open ? '</ul></section>' : '') . '<section class="panel changelog' . (str_starts_with($m[1], 'v' . APP_VERSION . ' ') ? ' current' : '') . '"><h2>' . md_inline($m[1]) . (str_starts_with($m[1], 'v' . APP_VERSION . ' ') ? ' <span class="chip ok">Đang chạy</span>' : '') . '</h2><ul>';
+                $open = true;
+            } elseif ($open && preg_match('/^-\s+(.+)$/', $line, $m)) {
+                $h .= '<li>' . md_inline($m[1]) . '</li>';
+            }
+        }
+        $h .= $open ? '</ul></section>' : '';
+    }
+    render('Nhật ký phiên bản', $h, ['nav' => 'changelog', 'sub' => '<p class="sub">Các thay đổi của BacklinkAZ SEO Tool qua từng phiên bản, mới nhất ở trên.</p>']);
 }

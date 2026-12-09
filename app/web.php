@@ -50,6 +50,7 @@ function route(): void
         $path === '/logout' && $post => do_logout(),
         $path === '/google' => page_google(),
         $path === '/criteria' => page_criteria(),
+        $path === '/changelog' => page_changelog(),
         $path === '/settings' => $post ? do_settings() : page_settings(),
         $path === '/google/connect' => do_google_connect(),
         $path === '/google/callback' => do_google_callback(),

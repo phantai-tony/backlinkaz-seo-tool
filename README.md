@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.8.1
+# BacklinkAZ SEO Tool v0.8.2
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.8.1 |
+| Module | Làm gì | Trạng thái v0.8.2 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -88,6 +88,33 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.8.2
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.8.2.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.8.2.zip
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
+```
+
+Đã nối thư mục site với GitHub thì ghi lại phiên bản:
+
+```bash
+git add -A
+git status
+git commit -m "v0.8.2: hiện phiên bản ở chân trang, trang Nhật ký phiên bản"
+git tag -a v0.8.2 -m "v0.8.2"
+git push origin main --follow-tags
+```
+
+## Thay đổi ở v0.8.2
+
+- Chân trang mọi trang hiện phiên bản đang chạy, kèm link "Nhật ký phiên bản" (`/changelog`, cần đăng nhập) đọc từ `CHANGELOG.md`; trang đăng nhập và báo cáo khách hiện dòng phiên bản nhỏ.
+- Mã nguồn có thêm `CHANGELOG.md` (nhật ký, mới nhất ở trên) và `.gitignore` (không đưa `config.php`, `storage/`, file aaPanel, file zip lên GitHub).
 
 ## Nâng cấp lên v0.8.1
 
