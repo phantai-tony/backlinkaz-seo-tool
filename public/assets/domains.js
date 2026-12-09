@@ -98,7 +98,8 @@
     var out = document.getElementById(ta.getAttribute('data-dc-count')), base = out ? out.textContent : '';
     ta.addEventListener('input', function () {
       var n = ta.value.split(/[\s,;]+/).filter(Boolean).length;
-      if (out) { out.textContent = n ? fmt(n) + ' dòng · khoảng ' + fmt(Math.max(1, Math.ceil(n * 1.3 / 60))) + ' phút để check hết · miễn phí. Tên trùng tự bỏ.' : base; }
+      var rate = +ta.getAttribute('data-dc-rate') || 1.3;
+      if (out) { out.textContent = n ? fmt(n) + ' dòng · khoảng ' + fmt(Math.max(1, Math.ceil(n * rate / 60))) + ' phút để chạy hết · miễn phí. Dòng trùng tự bỏ.' : base; }
     });
   }
 })();

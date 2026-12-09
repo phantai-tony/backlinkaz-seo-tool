@@ -474,7 +474,9 @@ function page_google(): void
 
     $b2 = '';
     foreach ($accs as $a) {
-        $b2 .= '<p><span class="chip ok">' . icon('check') . e($a['email']) . '</span></p>';
+        $used = array_filter($sites, fn($s) => (int) $s['google_account_id'] === (int) $a['id']);
+        $b2  .= '<div class="gacc"><span class="chip ok">' . icon('check') . e($a['email']) . '</span><span class="hint">' . ($used ? 'Đang dùng cho ' . count($used) . ' website' : 'Chưa gắn website nào') . ' · kết nối ' . e(lc_dt($a['created_at'], 'd/m/Y')) . '</span>'
+            . '<form method="post" action="' . e(url('/google/' . $a['id'] . '/disconnect')) . '" data-confirm="Ngắt kết nối ' . e($a['email']) . '?' . ($used ? ' ' . count($used) . ' website đang dùng tài khoản này sẽ bị gỡ Search Console.' : '') . ' Dữ liệu đã lấy về vẫn giữ.">' . csrf_field() . '<button class="textbtn danger">Ngắt kết nối</button></form></div>';
     }
     $b2 .= $on ? '<p>' . ($accs ? 'Thêm tài khoản khác nếu website nằm ở tài khoản Google khác.' : 'Đăng nhập bằng tài khoản Google có quyền xem Search Console của website. Công cụ chỉ xin quyền đọc.') . '</p><p><a class="btn' . ($accs ? ' quiet' : '') . '" href="' . e(url('/google/connect')) . '">' . icon('link') . 'Kết nối tài khoản Google</a></p><p class="hint">Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console, không cần xác minh lại.</p>' : '<p class="muted">Làm được sau khi xong bước 1.</p>';
 
@@ -501,7 +503,8 @@ function page_google(): void
                     }
                 }
             }
-            $b3 .= '<tr><td><b>' . e($s['domain']) . '</b></td><td>' . ($opts === '' ? '<span class="muted">Các tài khoản Google đã kết nối không có quyền xem website này.</span>' : '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="propform">' . csrf_field() . '<input type="hidden" name="back" value="google"><select name="pick" aria-label="Property cho ' . e($s['domain']) . '"><option value="">Không kết nối</option>' . $opts . '</select><button class="btn quiet">Lưu</button></form>') . '</td><td>' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Đã nối</span>' : '') . '</td></tr>';
+            $b3 .= '<tr><td><b>' . e($s['domain']) . '</b></td><td>' . ($opts === '' ? '<span class="muted">Các tài khoản Google đã kết nối không có quyền xem website này.</span>' : '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="propform">' . csrf_field() . '<input type="hidden" name="back" value="google"><select name="pick" aria-label="Property cho ' . e($s['domain']) . '"><option value="">Không kết nối</option>' . $opts . '</select><button class="btn quiet">Lưu</button></form>') . '</td><td class="nowrap">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Đã nối</span>'
+                . '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="inline" data-confirm="Gỡ Search Console khỏi ' . e($s['domain']) . '? Dữ liệu đã lấy về vẫn giữ.">' . csrf_field() . '<input type="hidden" name="back" value="google"><input type="hidden" name="pick" value=""><button class="textbtn danger">Gỡ</button></form>' : '') . '</td></tr>';
         }
         $b3 .= '</tbody></table>';
     }

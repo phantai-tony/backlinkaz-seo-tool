@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.8.0 (09/12/2026)
+
+- Search Console: nút **Ngắt kết nối** tài khoản Google (thu hồi quyền) và nút **Gỡ** từng website.
+- Thêm **Tìm email website** (nhóm menu Khách hàng): email, điện thoại, Facebook/Zalo công khai ở footer và trang liên hệ / giới thiệu. Schema 6.
+
 ## v0.7.0 (09/12/2026)
 
 - Thêm **Quét domain từ website** (website đang chạy và/hoặc bản lưu Wayback Machine) và **Nhập file backlink** (Ahrefs, Semrush, Majestic, Search Console).

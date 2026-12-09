@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.7.0
+# BacklinkAZ SEO Tool v0.8.0
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.7.0 |
+| Module | Làm gì | Trạng thái v0.8.0 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -24,6 +24,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 1.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đi theo link nội bộ, theo robots.txt, tối đa 5.000 trang) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
+| Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -48,6 +49,8 @@ app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, b�
 app/DomainCheck.php  Check tên miền hết hạn: RDAP, WHOIS, DNS, hàng đợi, kết luận
 app/views_domains.php  giao diện Check tên miền hết hạn
 app/DomainHarvest.php  quét domain từ website / Wayback, nhập file backlink, lịch sử Wayback
+app/EmailFinder.php  tìm email, điện thoại, Facebook / Zalo trên website
+app/views_emails.php  giao diện Tìm email website
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -85,6 +88,27 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.8.0
+
+Giữ nguyên `config.php` và cơ sở dữ liệu. Bản này thêm 2 bảng `em_batches`, `em_items`; tự tạo ở lần mở trang đầu tiên. Đã gồm toàn bộ v0.7.0.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.8.0.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.8.0.zip
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
+```
+
+## Thay đổi ở v0.8.0
+
+- **Search Console: ngắt kết nối.** Mỗi tài khoản Google đã kết nối có nút "Ngắt kết nối": thu hồi quyền ở phía Google (`oauth2.googleapis.com/revoke`), gỡ khỏi mọi website đang dùng, xoá token đã lưu; dữ liệu index và từ khoá đã lấy vẫn giữ. Mỗi website đã nối có thêm nút "Gỡ".
+- **Tìm email website** (`/email-finder`, nhóm menu mới **Khách hàng**): nhập danh sách website; với mỗi website mở trang chủ và tối đa 4 trang liên hệ / giới thiệu tìm qua link (lien-he, contact, about, gioi-thieu, ve-chung-toi, ho-tro…), không có link thì thử `/lien-he`, `/contact`…; theo robots.txt, cách 0,7 giây mỗi trang của cùng website.
+  - Lấy email từ mailto, chữ trên trang, mã HTML (`&#64;`), Cloudflare Email Protection (`data-cfemail`), dạng che "ten [at] mien [dot] com"; bỏ email rác (logo@2x.png, sentry, wixpress, example…). Email cùng tên miền website xếp trước, in đậm.
+  - Lấy thêm số điện thoại Việt Nam (di động, cố định 02x, 1900 / 1800) và link Facebook / Zalo / Messenger / LinkedIn / TikTok.
+  - Kết quả: Có email, Chỉ có điện thoại, Không thấy email, Không mở được (thử lại 1 lần sau 10 phút). Nút "Chép N email" (bỏ trùng). Xuất Excel 2 trang: Website (mỗi website một dòng) và Email (mỗi email một dòng, kèm trang thấy email); CSV theo website.
+  - Cron chạy thêm hàng tìm email (tối đa 20 giây mỗi phút).
 
 ## Nâng cấp lên v0.7.0
 

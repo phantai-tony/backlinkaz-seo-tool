@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.7.0';
-const APP_SCHEMA  = 5;
+const APP_VERSION = '0.8.0';
+const APP_SCHEMA  = 6;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -149,6 +149,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dc_schema($pk, $tail));
     // Schema 5: quét tên miền từ website / Wayback, nhập file backlink (app/DomainHarvest.php).
     $tables = array_merge($tables, dh_schema($pk, $tail));
+    // Schema 6: Tìm email website (app/EmailFinder.php).
+    $tables = array_merge($tables, em_schema($pk, $tail));
     foreach ($tables as $sql) {
         $pdo->exec($sql);
     }
@@ -181,7 +183,7 @@ function db_migrate(PDO $pdo): void
         'sites_user' => 'CREATE INDEX sites_user ON sites (user_id)',
         'marks_key' => 'CREATE UNIQUE INDEX marks_key ON marks (site_id, code, url_id)',
         'scans_site' => 'CREATE INDEX scans_site ON scans (site_id, id)',
-    ] + lc_indexes() + dc_indexes() + dh_indexes();
+    ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

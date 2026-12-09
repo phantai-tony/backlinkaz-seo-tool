@@ -7,6 +7,7 @@ require_once __DIR__ . '/views_audit.php';
 require_once __DIR__ . '/views_links.php';
 require_once __DIR__ . '/views_home.php';
 require_once __DIR__ . '/views_domains.php';
+require_once __DIR__ . '/views_emails.php';
 
 function route(): void
 {
@@ -40,6 +41,10 @@ function route(): void
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
+        $path === '/email-finder' => $post ? do_em_create() : page_em_list(),
+        (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
+        (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),
+        (bool) preg_match('#^/emails/(\d+)/(tick|recheck|remove|add|update|delete)$#', $path, $m) && $post => ('do_em_' . $m[2])((int) $m[1]),
         $path === '/login' => $post ? do_login() : page_auth('login'),
         $path === '/register' => $post ? do_register() : page_auth('register'),
         $path === '/logout' && $post => do_logout(),
@@ -48,6 +53,7 @@ function route(): void
         $path === '/settings' => $post ? do_settings() : page_settings(),
         $path === '/google/connect' => do_google_connect(),
         $path === '/google/callback' => do_google_callback(),
+        (bool) preg_match('#^/google/(\d+)/disconnect$#', $path, $m) && $post => do_google_disconnect((int) $m[1]),
         $path === '/sites/add' && $post => do_site_add(),
         $path === '/cron' => do_web_cron(),
         $path === '/index-check' => $post ? do_lc_create('index') : page_lc_list('index'),
@@ -163,6 +169,23 @@ function do_google_callback(): never
         redirect('/sites/' . $back . '/indexing');
     }
     flash($err ?? 'Đã kết nối tài khoản Google. Chọn property cho từng website ở bước 3.', $err ? 'err' : 'ok');
+    redirect('/google');
+}
+
+/** Ngắt một tài khoản Google đã kết nối. */
+function do_google_disconnect(int $accountId): never
+{
+    $user = require_login();
+    $acc  = row('SELECT email FROM google_accounts WHERE id = ? AND user_id = ?', [$accountId, $user['id']]);
+    $res  = $acc ? Gsc::disconnect((int) $user['id'], $accountId) : null;
+    if (!$res) {
+        flash('Không tìm thấy tài khoản Google này.', 'err');
+        redirect('/google');
+    }
+    [$sites, $revoked] = $res;
+    flash('Đã ngắt kết nối ' . $acc['email'] . ($sites ? ', gỡ khỏi ' . $sites . ' website' : '') . '. '
+        . ($revoked ? 'Google đã thu hồi quyền của công cụ.' : 'Google không nhận lệnh thu hồi (quyền có thể đã hết hạn); nếu muốn chắc chắn, vào myaccount.google.com/permissions gỡ ứng dụng.')
+        . ' Dữ liệu index và từ khoá đã lấy trước đó vẫn giữ.');
     redirect('/google');
 }
 

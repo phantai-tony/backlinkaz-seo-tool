@@ -30,6 +30,7 @@ final class Catalog
         'kw'      => ['#6d28d9', '#f1ebfd'],
         'content' => ['#b45309', '#fdf1dc'],
         'domain'  => ['#0f766e', '#e0f2f1'],
+        'customer'=> ['#be185d', '#fce7f3'],
         'report'  => ['#334766', '#eef1f6'],
     ];
 
@@ -52,6 +53,7 @@ final class Catalog
         'domaincheck'=> 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9',
         'domainharvest' => 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M6.5 10.5h8M10.5 6.5c1.3 1.1 2 2.5 2 4s-.7 2.9-2 4M10.5 6.5c-1.3 1.1-2 2.5-2 4s.7 2.9 2 4',
         'backlinkimport'=> 'M12 15V4M8 8l4-4 4 4M5 14v5h14v-5',
+        'emailfinder'   => 'M4 6h16v12H4zM4 7l8 6 8-6',
         'settings'   => 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
         'help'       => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
         'criteria'   => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
@@ -68,6 +70,7 @@ final class Catalog
             'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
             'content' => ['name' => ['vi' => 'Content', 'en' => 'Content'], 'desc' => ['vi' => 'Viết và tối ưu bài theo từ khóa']],
             'domain'  => ['name' => ['vi' => 'Tên miền', 'en' => 'Domains'], 'desc' => ['vi' => 'Tìm tên miền hết hạn để đăng ký']],
+            'customer'=> ['name' => ['vi' => 'Khách hàng', 'en' => 'Customers'], 'desc' => ['vi' => 'Tìm thông tin liên hệ để chăm sóc khách hàng']],
             'report'  => ['name' => ['vi' => 'Báo cáo', 'en' => 'Reports'], 'desc' => ['vi' => 'Gửi kết quả cho khách']],
         ];
     }
@@ -107,6 +110,8 @@ final class Catalog
                 'desc' => ['vi' => 'Quét một website (hoặc bản lưu Wayback khi website đã chết), gom mọi tên miền nó trỏ link ra rồi check hết hạn.']],
             'backlinkimport'=> ['group' => 'domain', 'status' => 'live', 'path' => '/domain-check?new=import', 'name' => ['vi' => 'Nhập file backlink', 'en' => 'Backlink file import'],
                 'desc' => ['vi' => 'Tải file backlink xuất từ Ahrefs, Semrush, Majestic, Search Console: lấy các tên miền trỏ link và check hết hạn.']],
+            'emailfinder' => ['group' => 'customer', 'status' => 'live', 'path' => '/email-finder', 'name' => ['vi' => 'Tìm email website', 'en' => 'Website email finder'],
+                'desc' => ['vi' => 'Nhập danh sách website, tìm email, số điện thoại, Facebook / Zalo công khai ở footer và trang liên hệ, giới thiệu.']],
             'reports'    => ['group' => 'report', 'status' => 'live', 'path' => '/reports', 'name' => ['vi' => 'Báo cáo gửi khách', 'en' => 'Client reports'],
                 'desc' => ['vi' => 'Link chỉ xem cho audit và các lô check index, khách tải được Excel hoặc in PDF, không cần đăng nhập.']],
         ];

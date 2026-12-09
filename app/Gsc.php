@@ -70,6 +70,30 @@ final class Gsc
         return null;
     }
 
+    /**
+     * Ngắt một tài khoản Google: thu hồi quyền ở phía Google (nếu Google còn nhận), gỡ khỏi mọi website đang dùng nó,
+     * rồi xoá token đã lưu. Dữ liệu đã lấy về trước đó (trạng thái index, từ khoá) vẫn giữ.
+     * Trả về [số website bị gỡ, Google đã thu hồi được hay không].
+     */
+    public static function disconnect(int $userId, int $accountId): ?array
+    {
+        $acc = row('SELECT * FROM google_accounts WHERE id = ? AND user_id = ?', [$accountId, $userId]);
+        if (!$acc) {
+            return null;
+        }
+        $revoked = false;
+        $token   = secret_open((string) $acc['refresh_token']);
+        if ($token !== '') {
+            // Thu hồi refresh token là thu hồi luôn quyền đã cấp cho ứng dụng (Google trả 200; token đã hết hạn thì 400).
+            [$status] = Http::api('POST', 'https://oauth2.googleapis.com/revoke', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['token' => $token]));
+            $revoked  = $status === 200;
+        }
+        $sites = q("UPDATE sites SET google_account_id = NULL, gsc_property = '' WHERE google_account_id = ? AND user_id = ?", [$accountId, $userId])->rowCount();
+        q('DELETE FROM google_accounts WHERE id = ?', [$accountId]);
+        cache_set('pr:' . $accountId, null);
+        return [$sites, $revoked];
+    }
+
     /** Did this Google account grant the permission to submit sitemaps (the non-read-only scope)? */
     public static function canWrite(int $accountId): bool
     {

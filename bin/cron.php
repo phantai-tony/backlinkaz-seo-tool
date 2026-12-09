@@ -53,6 +53,11 @@ if ($dn) {
     echo 'domains: ' . $dn . "\n";
 }
 $wb = dh_wb_run(min(15, max(0, $budget - (time() - $started) - 10)));
+// Tìm email website (app/EmailFinder.php)
+$em = em_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
+if ($em) {
+    echo 'email sites: ' . $em . "\n";
+}
 if ($hp || $wb) {
     echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
 }
