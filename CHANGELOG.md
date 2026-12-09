@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.5.0 (09/12/2026)
+
+- Giao diện mới để thương mại hoá: menu nhóm theo danh mục công cụ, thanh trên (tìm kiếm Ctrl K, Tạo mới, VI/EN, tài khoản).
+- Trang Tổng quan, Tất cả công cụ + "Báo tôi khi có", Tìm kiếm không dấu, Báo cáo gửi khách, menu điện thoại.
+- Danh sách website chuyển sang `/sites`.
+
 ## v0.4.0 (09/12/2026)
 
 - Thêm **Check index** và **Check link** (chuyển từ CRM quantri.backlinkaz.com 1.74, chạy độc lập).

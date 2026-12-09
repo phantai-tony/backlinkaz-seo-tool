@@ -20,9 +20,11 @@ function icon(string $name): string
 }
 
 /**
- * Page frame. Signed-in pages get the sidebar; sign-in pages and the client report get a plain frame.
- * $opts: public (bool), nav ('sites'|'indexcheck'|'linkcheck'|'google'|'settings'), actions (HTML shown beside the title), sub (HTML under the title),
- *        js (one more script file in /assets, e.g. 'links.js').
+ * Page frame. Signed-in pages get the app shell: grouped tool menu (from app/catalog.php), top bar with search,
+ * "Tạo mới", language switch and account menu. Sign-in pages and client reports get a plain frame.
+ * $opts: public (bool); nav (menu key: home, tools, sites, indexing, gsc, indexcheck, linkcheck, keywords, reports, settings,
+ *        criteria, search; 'google' is read as gsc); tool (catalog key: icon beside the title); crumbs ([[label, path|null], …]);
+ *        actions (HTML beside the title); sub (HTML under the title); js (one more script in /assets, e.g. 'links.js').
  */
 function render(string $title, string $body, array|bool $opts = []): void
 {
@@ -34,37 +36,88 @@ function render(string $title, string $body, array|bool $opts = []): void
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
-    echo '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">';
+    echo '<!doctype html><html lang="' . lang() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">';
     echo '<title>' . e($title) . ' | BacklinkAZ SEO Tool</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
     echo '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="' . e(url('/assets/app.css')) . '?v=' . APP_VERSION . '"></head>';
     $flashHtml = $flash ? '<div class="flash ' . e($flash['type']) . '" role="status">' . e($flash['msg']) . '</div>' : '';
     if (!$user) {
-        echo '<body class="plain"><header class="plainbar"><a class="brand" href="' . e(url('/')) . '"><span class="mark"></span>BacklinkAZ SEO Tool</a>' . '<nav><a href="' . e(url('/criteria')) . '">Tiêu chí audit</a>' . ($public ? '' : '<a href="' . e(url('/login')) . '">Đăng nhập</a>') . '</nav>' . '</header><main class="plainmain">' . $flashHtml . $body . '</main>';
+        echo '<body class="plain"><header class="plainbar"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ <small>SEO Tool</small></span></a>' . '<nav><a href="' . e(url('/criteria')) . '">Tiêu chí audit</a>' . ($public ? '' : '<a href="' . e(url('/login')) . '">Đăng nhập</a>') . '</nav>' . '</header><main class="plainmain">' . $flashHtml . $body . '</main>';
     } else {
-        $nav   = $opts['nav'] ?? 'sites';
-        $items = ['sites' => ['/', 'Website']] + (lc_allowed($user) ? ['indexcheck' => ['/index-check', 'Check index'], 'linkcheck' => ['/link-check', 'Check link']] : [])
-            + ['google' => ['/google', 'Search Console'], 'criteria' => ['/criteria', 'Tiêu chí audit']] + ($user['is_admin'] ? ['settings' => ['/settings', 'Cài đặt']] : []);
-        echo '<body><a class="skip" href="#main">Tới nội dung</a><aside class="side"><a class="brand" href="' . e(url('/')) . '"><span class="mark"></span>BacklinkAZ<small>SEO Tool</small></a><nav class="mainnav">';
-        foreach ($items as $key => [$path, $label]) {
-            echo '<a href="' . e(url($path)) . '"' . ($nav === $key ? ' class="on" aria-current="page"' : '') . '>' . icon($key) . $label . '</a>';
-        }
-        echo '</nav>';
-        $sites = rows('SELECT id, domain FROM sites WHERE user_id = ? ORDER BY domain LIMIT 15', [$user['id']]);
-        if ($sites) {
-            echo '<p class="sidehead">Website của bạn</p><nav class="sitenav">';
-            foreach ($sites as $s) {
-                echo '<a href="' . e(url('/sites/' . $s['id'])) . '"' . ((int) ($opts['site'] ?? 0) === (int) $s['id'] ? ' class="on"' : '') . '>' . e($s['domain']) . '</a>';
+        $nav = (string) ($opts['nav'] ?? 'home');
+        $nav = $nav === 'google' ? 'gsc' : $nav;
+        echo '<body class="app"><a class="skip" href="#main">Tới nội dung</a><div class="shell">' . app_sidebar($user, $nav) . '<div class="appmain">' . app_topbar($user);
+        $crumbs = '';
+        if (!empty($opts['crumbs'])) {
+            $crumbs = '<nav class="crumbs" aria-label="Vị trí">';
+            foreach ($opts['crumbs'] as [$label, $path]) {
+                $crumbs .= ($path !== null ? '<a href="' . e(url($path)) . '">' . e($label) . '</a>' : '<span>' . e($label) . '</span>') . '<span aria-hidden="true">/</span>';
             }
-            echo '</nav>';
+            $crumbs .= '<span aria-current="page">' . e($title) . '</span></nav>';
         }
-        echo '<form method="post" action="' . e(url('/logout')) . '" class="who">' . csrf_field() . '<span title="' . e($user['email']) . '">' . e(short($user['email'], 26)) . '</span><button class="textbtn">Đăng xuất</button></form></aside>';
-        echo '<main id="main" class="main"><div class="pagehead"><div><h1>' . e($title) . '</h1>' . ($opts['sub'] ?? '') . '</div><div class="actions">' . ($opts['actions'] ?? '') . '</div></div>' . $flashHtml . $body . '</main>';
+        $tool = (string) ($opts['tool'] ?? '');
+        $chip = $tool !== '' && isset(Catalog::tools()[$tool]) ? Catalog::chip($tool, Catalog::tools()[$tool]['group'], 44) : '';
+        echo '<main id="main" class="main">' . $crumbs . '<div class="pagehead"><div class="pagetitle">' . $chip . '<div><h1>' . e($title) . '</h1>' . ($opts['sub'] ?? '') . '</div></div><div class="actions">' . ($opts['actions'] ?? '') . '</div></div>' . $flashHtml . $body . '</main></div></div>';
     }
     echo '<script src="' . e(url('/assets/app.js')) . '?v=' . APP_VERSION . '" defer></script>';
     if (!empty($opts['js']) && preg_match('/^[a-z0-9_-]+\.js$/', (string) $opts['js'])) {
         echo '<script src="' . e(url('/assets/' . $opts['js'])) . '?v=' . APP_VERSION . '" defer></script>';
     }
     echo '</body></html>';
+}
+
+function brand_mark(): string
+{
+    return '<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></span>';
+}
+
+/** Menu bên trái: Tổng quan, Tất cả công cụ, rồi từng nhóm công cụ của danh mục; công cụ chưa ra mắt dẫn tới thẻ của nó ở trang Tất cả công cụ. */
+function app_sidebar(array $user, string $nav): string
+{
+    $link = function (string $key, string $label, string $path, string $extra = '', bool $soon = false) use ($nav): string {
+        $on = $key === $nav;
+        return '<a href="' . e(url($path)) . '" class="' . ($on ? 'on' : '') . ($soon ? ' soon' : '') . '"' . ($on ? ' aria-current="page"' : '') . '>' . svg_icon($key) . '<span>' . e($label) . '</span>' . $extra . '</a>';
+    };
+    $h = '<aside class="side" id="side"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ<small>SEO Tool</small></span></a><nav class="mainnav" aria-label="Menu chính">';
+    $h .= $link('home', 'Tổng quan', '/') . $link('tools', 'Tất cả công cụ', '/tools');
+    $tools = Catalog::visible($user);
+    foreach (Catalog::groups() as $g => $group) {
+        $items = array_filter($tools, fn($t) => $t['group'] === $g);
+        if (!$items) {
+            continue;
+        }
+        $h .= '<p class="navhead">' . e(t($group['name'])) . '</p>';
+        foreach ($items as $key => $t) {
+            $soon = $t['status'] === 'soon';
+            $h   .= $link($key, t($t['name']), $soon ? '/tools#tool-' . $key : $t['path'], $soon ? '<span class="soonpill">Sắp có</span>' : '', $soon);
+        }
+    }
+    $h .= '</nav><div class="sidefoot">';
+    if (lc_allowed($user)) {
+        $month = (int) val('SELECT COUNT(*) FROM lc_checks c JOIN lc_links l ON l.id = c.link_id JOIN lc_batches b ON b.id = l.batch_id WHERE b.user_id = ? AND c.checked_at >= ?', [$user['id'], gmdate('Y-m-01 00:00:00', time() + 7 * 3600)]);
+        $h .= '<div class="planbox"><div class="planhead"><b>Gói Nội bộ</b><span>Không giới hạn</span></div><p>Lượt check link tháng này</p><div class="planbar" aria-hidden="true"><span style="width:' . min(100, (int) round($month / 50)) . '%"></span></div><p class="plannum">' . lc_n($month) . ' lượt</p></div>';
+    }
+    if ($user['is_admin']) {
+        $h .= $link('settings', 'Cài đặt', '/settings');
+    }
+    $h .= $link('criteria', 'Hướng dẫn & tiêu chí', '/criteria');
+    return $h . '</div></aside>';
+}
+
+/** Thanh trên cùng: nút mở menu (điện thoại), tìm kiếm, Tạo mới, ngôn ngữ, tài khoản. */
+function app_topbar(array $user): string
+{
+    $q   = (string) ($_GET['q'] ?? '');
+    $new = '<a href="' . e(url('/sites', ['add' => 1])) . '#add">' . svg_icon('sites') . 'Thêm website để audit</a>';
+    if (lc_allowed($user)) {
+        $new .= '<a href="' . e(url('/index-check')) . '#new">' . svg_icon('indexcheck') . 'Lô check index</a><a href="' . e(url('/link-check')) . '#new">' . svg_icon('linkcheck') . 'Lô check link</a>';
+    }
+    return '<header class="topbar"><button type="button" class="menubtn" aria-controls="side" aria-expanded="false" aria-label="Mở menu">' . svg_icon('menu', 20) . '</button>'
+        . '<form class="topsearch" role="search" method="get" action="' . e(url('/search')) . '">' . svg_icon('search') . '<label for="topq" class="sr-only">Tìm kiếm</label><input id="topq" type="search" name="q" value="' . e($q) . '" placeholder="Tìm công cụ, website, lô check…" autocomplete="off"><kbd>Ctrl K</kbd></form>'
+        . '<div class="topacts"><details class="dropdown"><summary class="btn">' . svg_icon('plus', 16, 2.2) . 'Tạo mới</summary><div class="menu">' . $new . '</div></details>'
+        . '<div class="langsw" role="group" aria-label="Ngôn ngữ"><span aria-current="true">VI</span><span class="off" title="Bản tiếng Anh sắp có">EN</span></div>'
+        . '<details class="dropdown usermenu"><summary aria-label="Tài khoản"><span class="avatar" aria-hidden="true">' . e(mb_strtoupper(mb_substr($user['email'], 0, 1))) . '</span><span class="who">' . e(short($user['email'], 28)) . '</span></summary><div class="menu right"><p class="menuhint">' . e($user['email']) . ($user['is_admin'] ? '<br>Quản trị viên' : '') . '</p>'
+        . ($user['is_admin'] ? '<a href="' . e(url('/settings')) . '">' . svg_icon('settings') . 'Cài đặt</a>' : '')
+        . '<form method="post" action="' . e(url('/logout')) . '">' . csrf_field() . '<button class="menuitem">Đăng xuất</button></form></div></details></div></header>';
 }
 
 function reason_label(string $r): string
@@ -150,8 +203,10 @@ function site_tabs(array $site, string $active): string
 
 function site_frame(array $site, string $active, string $body, string $actions = ''): void
 {
-    $sub = '<p class="sub">' . ($site['label'] !== '' ? e($site['label']) . ', ' : '') . 'quét gần nhất ' . fmt_date($site['last_crawl_at']) . '</p>';
-    render($site['domain'], site_tabs($site, $active) . $body, ['nav' => 'sites', 'site' => $site['id'], 'sub' => $sub, 'actions' => $actions]);
+    $sub  = '<p class="sub">' . ($site['label'] !== '' ? e($site['label']) . ', ' : '') . 'quét gần nhất ' . fmt_date($site['last_crawl_at']) . '</p>';
+    $tool = ['/indexing' => 'indexing', '/keywords' => 'keywords'][$active] ?? 'sites';
+    render($site['domain'], site_tabs($site, $active) . $body, ['nav' => $tool, 'tool' => $tool, 'site' => $site['id'], 'sub' => $sub, 'actions' => $actions,
+        'crumbs' => [['Website & audit', '/sites']]]);
 }
 
 /**
@@ -194,12 +249,24 @@ function page_auth(string $mode): void
 
 /* ---------- websites ---------- */
 
+/**
+ * Website & audit: danh sách website và ô thêm website. ?go=indexing|keywords: người dùng mở Nạp index hoặc Kế hoạch từ khóa
+ * từ menu, nên mỗi dòng dẫn thẳng tới mục đó của website (chỉ có một website thì chuyển luôn).
+ */
 function page_dashboard(): void
 {
     $user  = require_login();
     $sites = rows('SELECT * FROM sites WHERE user_id = ? ORDER BY domain', [$user['id']]);
-    $form  = '<form method="post" action="' . e(url('/sites/add')) . '" class="addsite">' . csrf_field() . '<input name="domain" placeholder="tenmien.com" required aria-label="Tên miền"><input name="label" placeholder="Ghi chú: tên khách, dự án" maxlength="100" aria-label="Ghi chú">' . (cfg('allow_private_hosts', false) ? '<label class="chk"><input type="checkbox" name="http" value="1"> http</label>' : '') . '<button class="btn">' . icon('plus') . 'Thêm website</button></form>';
-    $h     = cron_note() . '<div class="panel">' . $form . '</div>';
+    $go    = in_array($_GET['go'] ?? '', ['indexing', 'keywords'], true) ? (string) $_GET['go'] : '';
+    if ($go !== '' && count($sites) === 1) {
+        redirect('/sites/' . $sites[0]['id'] . '/' . $go, $go === 'keywords' ? ['src' => 'planner'] : []);
+    }
+    $form  = '<form method="post" action="' . e(url('/sites/add')) . '" class="addsite" id="add">' . csrf_field() . '<input name="domain" placeholder="tenmien.com" required aria-label="Tên miền"' . (!empty($_GET['add']) ? ' autofocus' : '') . '><input name="label" placeholder="Ghi chú: tên khách, dự án" maxlength="100" aria-label="Ghi chú">' . (cfg('allow_private_hosts', false) ? '<label class="chk"><input type="checkbox" name="http" value="1"> http</label>' : '') . '<button class="btn">' . icon('plus') . 'Thêm website</button></form>';
+    $h     = cron_note();
+    if ($go !== '') {
+        $h .= '<div class="flash warn" role="status">Chọn website để mở <b>' . ($go === 'indexing' ? 'Nạp index' : 'Kế hoạch từ khóa') . '</b>.</div>';
+    }
+    $h .= '<div class="panel">' . $form . '</div>';
     if (!$sites) {
         $h .= '<div class="panel empty"><h2>Chưa có website nào</h2><p>Nhập tên miền ở trên. Công cụ sẽ đọc sitemap và quét từng trang; một website vài trăm trang mất khoảng vài phút.</p></div>';
     } else {
@@ -207,11 +274,14 @@ function page_dashboard(): void
         foreach ($sites as $s) {
             $st   = site_stats((int) $s['id']);
             $high = array_sum(array_map(fn($i) => (int) $i['severity'] === 3 ? (int) $i['c'] : 0, $st['issues']));
-            $h   .= '<a class="siterow" href="' . e(url('/sites/' . $s['id'])) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . '</b><span>lỗi mức cao</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
+            $to   = url('/sites/' . $s['id'] . ($go !== '' ? '/' . $go : ''), $go === 'keywords' ? ['src' => 'planner'] : []);
+            $h   .= '<a class="siterow" href="' . e($to) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . '</b><span>lỗi mức cao</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
         }
         $h .= '</div>';
     }
-    render('Website', $h, ['nav' => 'sites']);
+    $tool = $go !== '' ? $go : 'sites';
+    render($go === 'indexing' ? 'Nạp index' : ($go === 'keywords' ? 'Kế hoạch từ khóa' : 'Website & audit'), $h, ['nav' => $tool, 'tool' => $tool, 'crumbs' => $go !== '' ? [[$go === 'keywords' ? 'Từ khóa' : 'Website & audit', null]] : [],
+        'sub' => '<p class="sub">' . count($sites) . ' website. Mỗi website được quét lại hằng tuần.</p>']);
 }
 
 function page_site(int $id): void
@@ -412,7 +482,7 @@ function page_google(): void
     if (!$accs) {
         $b3 = '<p class="muted">Làm được sau khi xong bước 2.</p>';
     } elseif (!$sites) {
-        $b3 = '<p class="muted">Bạn chưa thêm website nào. <a href="' . e(url('/')) . '">Thêm website</a></p>';
+        $b3 = '<p class="muted">Bạn chưa thêm website nào. <a href="' . e(url('/sites')) . '">Thêm website</a></p>';
     } else {
         $props = [];
         foreach ($accs as $a) {
@@ -438,7 +508,7 @@ function page_google(): void
     $linked = (bool) array_filter($sites, fn($s) => $s['gsc_property'] !== '');
     $h      = '<ol class="steps">' . $step(1, $on, 'Bật kết nối Google cho hệ thống', $b1) . $step(2, (bool) $accs, 'Kết nối tài khoản Google của bạn', $b2) . $step(3, $linked, 'Chọn property cho từng website', $b3) . '</ol>';
     $h     .= '<section class="panel"><h2>Kết nối xong thì có thêm gì</h2><ul class="plain"><li>Trạng thái index thật của từng URL do Google trả lời, tối đa 2.000 URL mỗi ngày cho mỗi website.</li><li>Từ khóa website đang hiển thị trong 28 ngày: lượt hiển thị, lượt nhấp, vị trí trung bình.</li><li>Hai mục này tự xuất hiện trong báo cáo gửi khách.</li></ul></section>';
-    render('Search Console', $h, ['nav' => 'google', 'sub' => '<p class="sub">Ba bước, làm theo thứ tự. Quyền truy cập chỉ đọc.</p>']);
+    render('Search Console', $h, ['nav' => 'gsc', 'tool' => 'gsc', 'crumbs' => [['Website & audit', '/tools']], 'sub' => '<p class="sub">Ba bước, làm theo thứ tự. Quyền truy cập chỉ đọc.</p>']);
 }
 
 function page_settings(): void

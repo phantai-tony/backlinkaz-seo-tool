@@ -1,0 +1,127 @@
+<?php
+/**
+ * Danh mục công cụ: nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn.
+ * Menu bên trái, trang Tất cả công cụ, ô tìm kiếm và trang Tổng quan đều đọc từ đây:
+ * thêm một công cụ mới = thêm một dòng vào tools(), đặt status 'soon' cho tới khi làm xong.
+ *
+ * Ngôn ngữ: chữ hiển thị lấy qua t(['vi' => …, 'en' => …]). Hiện chỉ bật tiếng Việt (lang()); khi có bản tiếng Anh,
+ * điền 'en' và mở nút EN ở thanh trên cùng.
+ */
+declare(strict_types=1);
+
+/** Ngôn ngữ giao diện. Chỉ 'vi' cho tới khi bản tiếng Anh xong. */
+function lang(): string
+{
+    return 'vi';
+}
+
+/** Chữ theo ngôn ngữ đang dùng; thiếu bản dịch thì dùng tiếng Việt. */
+function t(array|string $s): string
+{
+    return is_string($s) ? $s : (string) ($s[lang()] ?? $s['vi'] ?? '');
+}
+
+final class Catalog
+{
+    /** Màu của nhóm: [chữ / biểu tượng, nền nhạt]. */
+    public const COLORS = [
+        'audit'   => ['#1e40af', '#e6edfd'],
+        'index'   => ['#15803d', '#e7f4ec'],
+        'kw'      => ['#6d28d9', '#f1ebfd'],
+        'content' => ['#b45309', '#fdf1dc'],
+        'report'  => ['#334766', '#eef1f6'],
+    ];
+
+    /** Đường vẽ của biểu tượng (SVG 24×24, nét). */
+    public const ICONS = [
+        'home'       => 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+        'tools'      => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+        'sites'      => 'M3 5h18v14H3zM3 9h18M8 5v4',
+        'indexing'   => 'M12 4v12M7 11l5 5 5-5M5 20h14',
+        'gsc'        => 'M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3',
+        'indexcheck' => 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M8 10.5l1.8 1.8 3.2-3.4',
+        'linkcheck'  => 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+        'textlink'   => 'M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4',
+        'keywords'   => 'M4 7h10M4 12h16M4 17h8M18 5v4M16 7h4',
+        'rank'       => 'M4 18l5-6 4 3 7-9M15 6h5v5',
+        'brief'      => 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
+        'optimize'   => 'M4 20l4-1 10-10-3-3L5 16zM13 7l3 3',
+        'score'      => 'M12 3a9 9 0 1 0 9 9M12 12l6-6M15 3h6v6',
+        'reports'    => 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+        'settings'   => 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
+        'help'       => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
+        'criteria'   => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
+        'search'     => 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5',
+        'plus'       => 'M12 5v14M5 12h14',
+        'menu'       => 'M4 7h16M4 12h16M4 17h16',
+    ];
+
+    public static function groups(): array
+    {
+        return [
+            'audit'   => ['name' => ['vi' => 'Website & audit', 'en' => 'Website & audit'], 'desc' => ['vi' => 'Website của bạn có đủ điều kiện lên Google không, và vì sao']],
+            'index'   => ['name' => ['vi' => 'Index & backlink', 'en' => 'Index & backlinks'], 'desc' => ['vi' => 'Backlink đã bàn giao có sống và lên Google chưa']],
+            'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
+            'content' => ['name' => ['vi' => 'Content', 'en' => 'Content'], 'desc' => ['vi' => 'Viết và tối ưu bài theo từ khóa']],
+            'report'  => ['name' => ['vi' => 'Báo cáo', 'en' => 'Reports'], 'desc' => ['vi' => 'Gửi kết quả cho khách']],
+        ];
+    }
+
+    /**
+     * Mọi công cụ, theo thứ tự hiện trong menu. status: live (dùng được), beta, soon (sắp ra mắt).
+     * path: trang mở công cụ ('' khi chưa có). needs: 'lc' = cần quyền Check index / Check link (lc_allowed).
+     */
+    public static function tools(): array
+    {
+        return [
+            'sites'      => ['group' => 'audit', 'status' => 'live', 'path' => '/sites', 'name' => ['vi' => 'Website & audit', 'en' => 'Site audit'],
+                'desc' => ['vi' => 'Quét toàn bộ website theo sitemap, 24 tiêu chí theo tài liệu Google, điểm audit, theo dõi lỗi đã xử lý.']],
+            'indexing'   => ['group' => 'audit', 'status' => 'beta', 'path' => '/sites?go=indexing', 'name' => ['vi' => 'Nạp index', 'en' => 'Indexing'],
+                'desc' => ['vi' => 'Danh sách URL Google chưa index kèm lý do, gửi lại sitemap, mở URL Inspection cho từng trang.']],
+            'gsc'        => ['group' => 'audit', 'status' => 'beta', 'path' => '/google', 'name' => ['vi' => 'Search Console', 'en' => 'Search Console'],
+                'desc' => ['vi' => 'Trạng thái index thật của từng URL và từ khóa website đang hiển thị trong 28 ngày.']],
+            'indexcheck' => ['group' => 'index', 'status' => 'live', 'path' => '/index-check', 'needs' => 'lc', 'name' => ['vi' => 'Check index', 'en' => 'Index checker'],
+                'desc' => ['vi' => 'Dán danh sách link, hỏi Google từng link qua Serper, tách link chết, chuyển hướng, noindex; link báo cáo gửi khách.']],
+            'linkcheck'  => ['group' => 'index', 'status' => 'live', 'path' => '/link-check', 'needs' => 'lc', 'name' => ['vi' => 'Check link', 'en' => 'Link checker'],
+                'desc' => ['vi' => 'Mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng của từng link, có hoặc không hỏi Google.']],
+            'textlink'   => ['group' => 'index', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Check textlink', 'en' => 'Text link checker'],
+                'desc' => ['vi' => 'Bài báo còn chứa link đúng URL của khách không, đúng anchor và dofollow không.']],
+            'keywords'   => ['group' => 'kw', 'status' => 'live', 'path' => '/sites?go=keywords', 'name' => ['vi' => 'Kế hoạch từ khóa', 'en' => 'Keyword plan'],
+                'desc' => ['vi' => 'Nhập file Google Ads Keyword Planner, đối chiếu với title và H1 để tìm từ khóa chưa có trang.']],
+            'rank'       => ['group' => 'kw', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Theo dõi thứ hạng', 'en' => 'Rank tracker'],
+                'desc' => ['vi' => 'Vị trí của từ khóa trên Google theo ngày, cho website của bạn và đối thủ.']],
+            'brief'      => ['group' => 'content', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Dàn ý bài SEO', 'en' => 'SEO brief'],
+                'desc' => ['vi' => 'Dàn ý theo từ khóa chính và ý định tìm kiếm, gồm các ý mà trang đứng đầu đang có.']],
+            'optimize'   => ['group' => 'content', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Tối ưu content', 'en' => 'Content optimizer'],
+                'desc' => ['vi' => 'Đọc bài đã đăng và gợi ý sửa tiêu đề, đoạn mở, heading, liên kết nội bộ.']],
+            'score'      => ['group' => 'content', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Chấm điểm theo từ khóa', 'en' => 'Content score'],
+                'desc' => ['vi' => 'So bài với các trang đứng đầu: chủ đề con, thực thể, độ dài, câu hỏi còn thiếu.']],
+            'reports'    => ['group' => 'report', 'status' => 'live', 'path' => '/reports', 'name' => ['vi' => 'Báo cáo gửi khách', 'en' => 'Client reports'],
+                'desc' => ['vi' => 'Link chỉ xem cho audit và các lô check index, khách tải được Excel hoặc in PDF, không cần đăng nhập.']],
+        ];
+    }
+
+    /** Công cụ người này dùng được hoặc sắp có (bỏ công cụ cần quyền họ chưa có). */
+    public static function visible(?array $user): array
+    {
+        return array_filter(self::tools(), fn($t) => ($t['needs'] ?? '') !== 'lc' || lc_allowed($user));
+    }
+
+    public static function label(string $status): array
+    {
+        return ['live' => ['Đang dùng được', 'good'], 'beta' => ['Beta', 'info'], 'soon' => ['Sắp ra mắt', 'muted']][$status] ?? [$status, 'muted'];
+    }
+
+    /** Ô biểu tượng tròn góc theo màu nhóm. */
+    public static function chip(string $key, string $group, int $size = 40): string
+    {
+        [$fg, $bg] = self::COLORS[$group] ?? self::COLORS['report'];
+        return '<span class="toolchip" style="width:' . $size . 'px;height:' . $size . 'px;color:' . $fg . ';background:' . $bg . '" aria-hidden="true">' . svg_icon($key, (int) round($size / 2)) . '</span>';
+    }
+}
+
+/** Biểu tượng nét từ Catalog::ICONS. */
+function svg_icon(string $key, int $size = 18, float $stroke = 1.8): string
+{
+    return '<svg class="ic" viewBox="0 0 24 24" width="' . $size . '" height="' . $size . '" fill="none" stroke="currentColor" stroke-width="' . $stroke . '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . (Catalog::ICONS[$key] ?? '') . '"/></svg>';
+}

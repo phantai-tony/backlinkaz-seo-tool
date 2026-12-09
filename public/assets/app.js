@@ -2,6 +2,42 @@
 (function () {
   'use strict';
 
+  // Menu bên trái trên điện thoại: nút ở thanh trên mở / đóng; bấm ra ngoài hoặc Esc thì đóng.
+  var menuBtn = document.querySelector('.menubtn');
+  var setNav = function (open) {
+    document.body.classList.toggle('navopen', open);
+    if (menuBtn) { menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  };
+  if (menuBtn) {
+    menuBtn.addEventListener('click', function (ev) { ev.stopPropagation(); setNav(!document.body.classList.contains('navopen')); });
+  }
+  // Menu thả xuống (Tạo mới, tài khoản): bấm ra ngoài thì đóng; mở cái này thì đóng cái kia.
+  var drops = Array.prototype.slice.call(document.querySelectorAll('details.dropdown'));
+  drops.forEach(function (d) {
+    d.addEventListener('toggle', function () { if (d.open) { drops.forEach(function (o) { if (o !== d) { o.open = false; } }); } });
+  });
+  document.addEventListener('click', function (ev) {
+    drops.forEach(function (d) { if (d.open && !d.contains(ev.target)) { d.open = false; } });
+    var side = document.getElementById('side');
+    if (document.body.classList.contains('navopen') && side && !side.contains(ev.target)) { setNav(false); }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { setNav(false); drops.forEach(function (d) { d.open = false; }); }
+    // Ctrl K / Cmd K: tới ô tìm kiếm ở thanh trên
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')) {
+      var q = document.getElementById('topq');
+      if (q) { ev.preventDefault(); q.focus(); q.select(); }
+    }
+  });
+
+  // Tới từ nút "Tạo mới" (#add, #new): đặt con trỏ vào ô nhập đầu tiên của khung đó.
+  if (/^#(add|new)$/.test(window.location.hash)) {
+    window.addEventListener('load', function () {
+      var first = document.querySelector(window.location.hash + ' textarea, ' + window.location.hash + ' input:not([type=hidden])');
+      if (first) { first.focus({ preventScroll: true }); }
+    });
+  }
+
   document.querySelectorAll('[data-copy]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var field = document.getElementById(btn.getAttribute('data-copy'));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/views.php';
 require_once __DIR__ . '/views_audit.php';
 require_once __DIR__ . '/views_links.php';
+require_once __DIR__ . '/views_home.php';
 
 function route(): void
 {
@@ -28,7 +29,12 @@ function route(): void
     }
     $m = [];
     match (true) {
-        $path === '/' => current_user() ? page_dashboard() : page_home(),
+        $path === '/' => current_user() ? page_overview() : page_home(),
+        $path === '/sites' => page_dashboard(),
+        $path === '/tools' => page_tools(),
+        $path === '/tools/notify' && $post => do_tool_notify(),
+        $path === '/search' => page_search(),
+        $path === '/reports' => page_reports(),
         $path === '/login' => $post ? do_login() : page_auth('login'),
         $path === '/register' => $post ? do_register() : page_auth('register'),
         $path === '/logout' && $post => do_logout(),
@@ -188,11 +194,11 @@ function do_site_add(): never
     $domain = norm_domain((string) ($_POST['domain'] ?? ''));
     if ($domain === '') {
         flash('Tên miền không hợp lệ.', 'err');
-        redirect('/');
+        redirect('/sites');
     }
     if (!$user['is_admin'] && (int) val('SELECT COUNT(*) FROM sites WHERE user_id = ?', [$user['id']]) >= (int) cfg('max_sites_per_user', 20)) {
         flash('Tài khoản đã đạt số website tối đa.', 'err');
-        redirect('/');
+        redirect('/sites');
     }
     if ($id = val('SELECT id FROM sites WHERE user_id = ? AND domain = ?', [$user['id'], $domain])) {
         redirect('/sites/' . $id);
@@ -202,7 +208,7 @@ function do_site_add(): never
     $home   = $scheme . '://' . $domain . ($port && cfg('allow_private_hosts', false) ? ':' . $port : '') . '/';
     if (!Http::allowed($home)) {
         flash('Không kết nối được tới tên miền này.', 'err');
-        redirect('/');
+        redirect('/sites');
     }
     q('INSERT INTO sites (user_id, domain, home_url, label, report_token, max_urls, created_at) VALUES (?,?,?,?,?,?,?)', [$user['id'], $domain, $home, short(trim((string) ($_POST['label'] ?? '')), 110), bin2hex(random_bytes(16)), (int) cfg('max_urls_per_site', 500), now()]);
     $id = (int) db()->lastInsertId();
@@ -283,7 +289,7 @@ function do_site_action(int $id, string $action): never
         }
         q('DELETE FROM sites WHERE id = ?', [$id]);
         flash('Đã xoá website và toàn bộ dữ liệu của nó.');
-        redirect('/');
+        redirect('/sites');
     }
     redirect(match ((string) ($_POST['back'] ?? '')) {
         'google' => '/google',

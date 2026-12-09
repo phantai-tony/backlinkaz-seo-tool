@@ -236,7 +236,7 @@ function page_lc_list(string $kind): void
         : '<p class="hint lc-intro">Dán danh sách link bàn giao (Entity, Textlink báo, Báo PR…). Công cụ hỏi Google từng link qua Serper rồi trả bảng kết quả và link báo cáo gửi khách. Công cụ không truy cập Google trực tiếp nên máy chủ không bị chặn.</p>';
     $h .= $noKey ? lc_no_key_note($isLink) : lc_credit_line($c);
 
-    $f  = '<section class="panel"><h2>' . ($isLink ? 'Check link mới' : 'Tạo lô check mới') . '</h2><form method="post" action="' . e(url(lc_home($kind))) . '" class="lc-new">' . csrf_field();
+    $f  = '<section class="panel" id="new"><h2>' . ($isLink ? 'Check link mới' : 'Tạo lô check mới') . '</h2><form method="post" action="' . e(url(lc_home($kind))) . '" class="lc-new">' . csrf_field();
     $f .= '<label>Danh sách link, mỗi dòng một link (tối đa ' . lc_n(LC_MAX_LINKS) . ')<textarea name="links" rows="9" required spellcheck="false" placeholder="https://www.linkedin.com/in/backlinkaz&#10;https://backlinkaz.weebly.com/&#10;…" data-lc-count="lc_count"></textarea>'
         . '<span class="hint" id="lc_count">' . ($isLink ? 'Link được check index tốn 1–2 truy vấn Serper, chỉ check tình trạng thì không tốn.' : 'Mỗi link tốn 1 truy vấn Serper, thêm 1 truy vấn xác nhận nếu lần đầu chưa thấy.') . ' Link trùng tự bỏ.</span></label>';
     $f .= '<div class="lc-grid"><label>Tên lô<input name="name" maxlength="150" placeholder="vd. Entity Brand 200 – tháng 12"><span class="hint">Tên này hiện trên báo cáo gửi khách.</span></label>'
@@ -281,7 +281,8 @@ function page_lc_list(string $kind): void
     $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url(lc_home($kind), $p > 1 ? ['p' => $p] : []));
 
     $actions = $user['is_admin'] ? '<a class="btn quiet" href="' . e(url('/settings/serper')) . '">' . icon('settings') . 'Cài đặt Serper</a>' : '';
-    render($isLink ? 'Check link' : 'Check index backlink', $h, ['nav' => $isLink ? 'linkcheck' : 'indexcheck', 'actions' => $actions, 'js' => 'links.js']);
+    render($isLink ? 'Check link' : 'Check index backlink', $h, ['nav' => $kind === 'link' ? 'linkcheck' : 'indexcheck', 'tool' => $kind === 'link' ? 'linkcheck' : 'indexcheck',
+        'crumbs' => [['Index & backlink', '/tools']], 'actions' => $actions, 'js' => 'links.js']);
 }
 
 function do_lc_create(string $kind): never
@@ -349,8 +350,7 @@ function page_lc_batch(int $id): void
         $isLink ? e(LC_INDEX_MODES[$mode][0]) : '',
         'Đã dùng ' . lc_n($s['queries']) . ' truy vấn Serper',
     ])) . '</p>';
-    $actions = '<a class="btn quiet" href="' . e(url(lc_home($b['kind']))) . '">← ' . ($isLink ? 'Check link' : 'Các lô') . '</a>'
-        . '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>';
+    $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>';
 
     $h = '';
     if ($c['api_key'] === '' && $mode !== 'none') {
@@ -449,7 +449,8 @@ function page_lc_batch(int $id): void
         . '<label>Mỗi dòng một link (link đã có trong lô tự bỏ)<textarea name="links" rows="6" required spellcheck="false"></textarea></label><p class="lc-actions"><button class="btn">Thêm và check</button></p></form></details>';
     $h .= '<section class="panel foot"><span class="hint">Xóa lô thì mất toàn bộ kết quả và link báo cáo đã gửi khách.</span><form method="post" action="' . e(lc_url($id, '/delete')) . '" data-confirm="Xóa lô “' . e($b['name']) . '” cùng toàn bộ kết quả? Link báo cáo đã gửi khách cũng mất.">' . csrf_field() . '<button class="textbtn danger">Xóa lô</button></form></section>';
 
-    render($b['name'], $h, ['nav' => $isLink ? 'linkcheck' : 'indexcheck', 'sub' => $sub, 'actions' => $actions, 'js' => 'links.js']);
+    render($b['name'], $h, ['nav' => $isLink ? 'linkcheck' : 'indexcheck', 'tool' => $isLink ? 'linkcheck' : 'indexcheck', 'sub' => $sub, 'actions' => $actions, 'js' => 'links.js',
+        'crumbs' => [['Index & backlink', '/tools'], [$isLink ? 'Check link' : 'Check index', lc_home($b['kind'])]]]);
 }
 
 /** Trang lô gọi liên tục khi đang mở: check một nhóm nhỏ link rồi trả tiến độ + các dòng vừa có kết quả (JSON). */
@@ -778,7 +779,7 @@ function page_lc_settings(): void
         . '<dt>Lượt chạy nền gần nhất</dt><dd>' . ($state['last_cron_at'] ? e(lc_dt($state['last_cron_at'])) : '<span class="muted">chưa chạy lần nào</span>') . '</dd></dl>'
         . '<p class="hint">Đang mở trang lô thì công cụ check ngay trong trình duyệt; check tiếp sau khi đóng trang và check lại theo lịch thì cần cron <code>bin/cron.php</code> chạy mỗi phút (dùng chung với phần quét website).</p></section></div>';
 
-    render('Cài đặt Serper', $h, ['nav' => 'settings', 'sub' => '<p class="sub">Check index và Check link hỏi Google qua Serper.dev.</p>', 'actions' => '<a class="btn quiet" href="' . e(url('/settings')) . '">← Cài đặt</a>']);
+    render('Cài đặt Serper', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'sub' => '<p class="sub">Check index và Check link hỏi Google qua Serper.dev.</p>']);
 }
 
 function do_lc_settings(): never

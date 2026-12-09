@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.4.0
+# BacklinkAZ SEO Tool v0.5.0
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.4.0 |
+| Module | Làm gì | Trạng thái v0.5.0 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -39,6 +39,8 @@ app/Jobs.php       hàng đợi tác vụ nền: sitemap → crawl → gsc
 app/web.php        định tuyến và xử lý yêu cầu
 app/Marks.php      trạng thái xử lý của từng lỗi
 app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
+app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
+app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
 app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, báo cáo khách
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
@@ -78,6 +80,31 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.5.0
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; bản này không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.5.0.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.5.0.zip
+chown -R www:www app bin public storage
+```
+
+Lỗi `chown: … 'public/.user.ini': Operation not permitted` là bình thường: aaPanel khoá file đó.
+
+## Thay đổi ở v0.5.0 (giao diện mới, chuẩn bị thương mại hoá)
+
+- **Khung ứng dụng mới**: menu bên trái chia nhóm (Website & audit, Index & backlink, Từ khóa, Content, Báo cáo), công cụ chưa làm hiện nhãn "Sắp có"; thanh trên cùng có ô tìm kiếm (Ctrl K), nút Tạo mới, nút VI / EN (EN chưa bật), menu tài khoản; đường dẫn phân cấp và biểu tượng công cụ ở đầu mỗi trang; trên điện thoại menu thu vào nút bấm.
+- **Danh mục công cụ** `app/catalog.php`: một chỗ khai báo mọi công cụ. Menu, trang Tất cả công cụ, tìm kiếm và Tổng quan đọc từ đây. Thêm công cụ mới = thêm một dòng, để `status` là `soon` tới khi xong.
+- **Tổng quan** (`/`): lối vào nhanh, số liệu, website, lô check gần đây, công cụ sắp ra mắt. Danh sách website chuyển sang `/sites`.
+- **Tất cả công cụ** (`/tools`): thẻ từng công cụ theo nhóm, lọc Đang dùng được / Sắp ra mắt; nút "Báo tôi khi có" ghi nhận ai đang chờ công cụ nào (quản trị viên thấy số tài khoản chờ).
+- **Tìm kiếm** (`/search`): công cụ, website, lô check; không cần gõ dấu.
+- **Báo cáo gửi khách** (`/reports`): mọi link báo cáo audit và lô check ở một chỗ, chép nhanh.
+- Nạp index và Kế hoạch từ khóa mở từ menu: có một website thì vào thẳng, nhiều website thì hỏi chọn.
+- Chuẩn bị cho tiếng Anh: chữ của menu và danh mục lấy qua `t()`, có sẵn bản `en`; khi bật chỉ cần đổi `lang()`.
 
 ## Nâng cấp lên v0.4.0
 
