@@ -13,13 +13,16 @@ function icon(string $name): string
         'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
         'plus'     => '<path d="M12 5v14M5 12h14"/>',
         'criteria' => '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+        'indexcheck' => '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/><path d="M8 10.5l1.8 1.8 3.2-3.4"/>',
+        'linkcheck' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     ];
     return '<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
 }
 
 /**
  * Page frame. Signed-in pages get the sidebar; sign-in pages and the client report get a plain frame.
- * $opts: public (bool), nav ('sites'|'google'|'settings'), actions (HTML shown beside the title), sub (HTML under the title).
+ * $opts: public (bool), nav ('sites'|'indexcheck'|'linkcheck'|'google'|'settings'), actions (HTML shown beside the title), sub (HTML under the title),
+ *        js (one more script file in /assets, e.g. 'links.js').
  */
 function render(string $title, string $body, array|bool $opts = []): void
 {
@@ -39,7 +42,8 @@ function render(string $title, string $body, array|bool $opts = []): void
         echo '<body class="plain"><header class="plainbar"><a class="brand" href="' . e(url('/')) . '"><span class="mark"></span>BacklinkAZ SEO Tool</a>' . '<nav><a href="' . e(url('/criteria')) . '">Tiêu chí audit</a>' . ($public ? '' : '<a href="' . e(url('/login')) . '">Đăng nhập</a>') . '</nav>' . '</header><main class="plainmain">' . $flashHtml . $body . '</main>';
     } else {
         $nav   = $opts['nav'] ?? 'sites';
-        $items = ['sites' => ['/', 'Website'], 'google' => ['/google', 'Search Console'], 'criteria' => ['/criteria', 'Tiêu chí audit']] + ($user['is_admin'] ? ['settings' => ['/settings', 'Cài đặt']] : []);
+        $items = ['sites' => ['/', 'Website']] + (lc_allowed($user) ? ['indexcheck' => ['/index-check', 'Check index'], 'linkcheck' => ['/link-check', 'Check link']] : [])
+            + ['google' => ['/google', 'Search Console'], 'criteria' => ['/criteria', 'Tiêu chí audit']] + ($user['is_admin'] ? ['settings' => ['/settings', 'Cài đặt']] : []);
         echo '<body><a class="skip" href="#main">Tới nội dung</a><aside class="side"><a class="brand" href="' . e(url('/')) . '"><span class="mark"></span>BacklinkAZ<small>SEO Tool</small></a><nav class="mainnav">';
         foreach ($items as $key => [$path, $label]) {
             echo '<a href="' . e(url($path)) . '"' . ($nav === $key ? ' class="on" aria-current="page"' : '') . '>' . icon($key) . $label . '</a>';
@@ -56,7 +60,11 @@ function render(string $title, string $body, array|bool $opts = []): void
         echo '<form method="post" action="' . e(url('/logout')) . '" class="who">' . csrf_field() . '<span title="' . e($user['email']) . '">' . e(short($user['email'], 26)) . '</span><button class="textbtn">Đăng xuất</button></form></aside>';
         echo '<main id="main" class="main"><div class="pagehead"><div><h1>' . e($title) . '</h1>' . ($opts['sub'] ?? '') . '</div><div class="actions">' . ($opts['actions'] ?? '') . '</div></div>' . $flashHtml . $body . '</main>';
     }
-    echo '<script src="' . e(url('/assets/app.js')) . '?v=' . APP_VERSION . '" defer></script></body></html>';
+    echo '<script src="' . e(url('/assets/app.js')) . '?v=' . APP_VERSION . '" defer></script>';
+    if (!empty($opts['js']) && preg_match('/^[a-z0-9_-]+\.js$/', (string) $opts['js'])) {
+        echo '<script src="' . e(url('/assets/' . $opts['js'])) . '?v=' . APP_VERSION . '" defer></script>';
+    }
+    echo '</body></html>';
 }
 
 function reason_label(string $r): string
@@ -446,7 +454,7 @@ function page_settings(): void
     $h        .= '<label>Client ID<input name="google_client_id" value="' . e(setting('google_client_id')) . '" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>';
     $h        .= '<label>Client secret<input type="password" name="google_client_secret" placeholder="' . ($hasSecret ? 'Đã lưu. Để trống nếu không đổi' : 'Dán client secret') . '" autocomplete="new-password"><span class="hint">Được mã hoá khi lưu và không hiển thị lại.</span></label>';
     $h        .= ($hasSecret ? '<label class="chk"><input type="checkbox" name="clear_secret" value="1"> Xoá client secret đã lưu</label>' : '') . '<p><span class="chip' . (Gsc::enabled() ? ' ok">' . icon('check') . 'Kết nối Google đang bật' : '">Kết nối Google chưa bật') . '</span></p></section>';
-    $h        .= '<section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
+    $h        .= '<section class="panel"><h2>Check index / Check link</h2><p>API key Serper, cách check và ai được dùng hai chức năng này nằm ở trang riêng.</p><p><a class="btn quiet" href="' . e(url('/settings/serper')) . '">' . icon('indexcheck') . 'Mở Cài đặt Serper</a></p></section><section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
     render('Cài đặt', $h, ['nav' => 'settings']);
 }
 

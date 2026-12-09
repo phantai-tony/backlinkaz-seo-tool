@@ -2,7 +2,7 @@
 /**
  * Background worker. Run every minute from cron:
  *   * * * * * php /path/to/seotool/bin/cron.php >/dev/null 2>&1
- * Also queues a weekly re-scan of every site.
+ * Also queues a weekly re-scan of every site, and runs the Check index / Check link queue (app/LinkCheck.php).
  */
 declare(strict_types=1);
 
@@ -30,5 +30,20 @@ foreach (rows("SELECT id FROM sites WHERE google_account_id IS NOT NULL AND gsc_
     }
     Jobs::enqueue((int) $s['id'], 'gsc');
 }
-echo 'batches: ' . Jobs::run((int) ($argv[1] ?? 50)) . "\n";
+// Check index / Check link (app/LinkCheck.php): link đang chờ và link tới hẹn check lại. Lấy tối đa 25 giây
+// khi có việc, phần còn lại của phút dành cho quét website. Hết credit Serper thì tạm dừng 15 phút (lc:state).
+$started = time();
+$budget  = (int) ($argv[1] ?? 50);
+lc_state_set(['last_cron_at' => now()]);
+$st = lc_state();
+if ($st['paused_until'] === '' || $st['paused_until'] < now()) {
+    [$links, $queries, $err] = lc_run_queue(min(25, max(5, $budget - 10)));
+    if ($links || $err !== '') {
+        echo 'links: ' . $links . ', serper queries: ' . $queries . ($err !== '' ? ', ' . lc_fatal_text($err) : '') . "\n";
+    }
+} else {
+    // Đang tạm dừng vì key Serper: vẫn chạy các lô Check link chỉ check tình trạng (không cần Serper)
+    lc_run_queue(min(25, max(5, $budget - 10)), true);
+}
+echo 'batches: ' . Jobs::run(max(10, $budget - (time() - $started))) . "\n";
 q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400)]);

@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.3.3
+# BacklinkAZ SEO Tool v0.4.0
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.3.3 |
+| Module | Làm gì | Trạng thái v0.4.0 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -19,6 +19,9 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Từ khóa | Nhập file xuất từ Google Ads Keyword Planner, đối chiếu từng từ khóa với title và H1 để tìm từ khóa chưa có trang | Chạy được |
 | Search Console | Màn hình riêng trong menu, ba bước: bật kết nối cho hệ thống, kết nối tài khoản Google, chọn property cho từng website. Chỉ đọc: trạng thái index thật của từng URL (2.000 URL/ngày/site), từ khóa đang hiển thị 28 ngày | Màn hình và luồng chuyển sang Google đã chạy thử; **phần nhận dữ liệu từ Google chưa chạy thử** vì chưa có khoá |
 | Cài đặt | Chỉ quản trị viên: nhập Client ID và Client secret của Google ngay trên giao diện (secret được mã hoá, không hiển thị lại), bật tắt việc tự đăng ký | Chạy được |
+| Check index | Dán danh sách backlink (Entity, Textlink báo, Báo PR…), hỏi Google từng link qua Serper.dev bằng `site:`, mở thử link để tách link chết, chuyển hướng, noindex; kiểm tra link về website khách (dofollow / nofollow); tự check lại theo mốc ngày; sửa tay kết quả; xóa link; xuất Excel/CSV; link báo cáo gửi khách. Chuyển từ CRM quantri.backlinkaz.com bản 1.74, chạy riêng | Chạy được (thử với Serper giả lập) |
+| Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
+| Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -36,6 +39,8 @@ app/Jobs.php       hàng đợi tác vụ nền: sitemap → crawl → gsc
 app/web.php        định tuyến và xử lý yêu cầu
 app/Marks.php      trạng thái xử lý của từng lỗi
 app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
+app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
+app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, báo cáo khách
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -73,6 +78,28 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.4.0
+
+Giữ nguyên `config.php`. Cơ sở dữ liệu tự nâng cấp ở lần mở trang đầu tiên (thêm 3 bảng `lc_batches`, `lc_links`, `lc_checks`, không sửa hay xoá bảng cũ). Nên sao lưu CSDL trước trong aaPanel (Databases → Backup).
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.4.0.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.4.0.zip
+chown -R www:www app bin public storage
+```
+
+Sau khi nâng cấp: đăng nhập tài khoản quản trị, vào Cài đặt → Cài đặt Serper, thêm API key Serper (key riêng của tool, không dùng chung với CRM). Cron `bin/cron.php` mỗi phút cần chạy để check tiếp khi đóng trang và check lại theo lịch.
+
+## Thay đổi ở v0.4.0
+
+- **Check index** và **Check link** trong menu, chuyển từ CRM quantri.backlinkaz.com (bản 1.74) và chạy độc lập: bảng, cấu hình, API key Serper riêng, không đọc gì từ CRM. CRM vẫn giữ nguyên hai chức năng này.
+- Giữ cách check của CRM: truy vấn `site:` qua Serper, truy vấn xác nhận lần 2 (URL đích khi chuyển hướng, canonical, tên miền phụ ngôn ngữ, địa chỉ trong ngoặc kép), mở thử link (mã HTTP, chuỗi chuyển hướng, noindex, link về website khách), nhiều key Serper tự chuyển khi hết credit, sửa tay kết quả, xoá link / nhóm link, check lại theo nhóm hoặc link đã tick, mốc tự check lại (mặc định 3, 7, 14, 30 ngày), xuất Excel / CSV, link báo cáo khách `/lr/…`.
+- Khác CRM: không có khách hàng / đơn hàng / dịch vụ; thay bằng ô chữ "Khách hàng". Mỗi tài khoản chỉ thấy lô của mình. Mặc định chỉ quản trị viên dùng được (tốn credit Serper của hệ thống); bật cho mọi tài khoản ở Cài đặt Serper.
+- `bin/cron.php` chạy thêm hàng đợi check link, tối đa khoảng 25 giây mỗi phút khi có việc; phần còn lại dành cho quét website.
+- Giờ lưu UTC như phần còn lại của tool, hiển thị và xuất file theo giờ Việt Nam.
 
 ## Nâng cấp lên v0.3.3
 
@@ -208,5 +235,8 @@ Không có thay đổi cấu trúc bảng. Nếu giao diện vẫn cũ, tải l�
 - Ứng dụng công khai xin quyền Search Console phải qua xét duyệt của Google khi vượt 100 người dùng.
 
 ## Đã kiểm tra gì
+
+Bản v0.4.0: nâng cấp CSDL SQLite tạo bằng v0.3.3 (website và tài khoản cũ còn nguyên); thêm key Serper, tạo lô Check index và Check link với Serper và các trang web giả lập (200, 301, 404, 503, noindex, có / không có link về website khách); chạy hàng đợi từ trang lô và từ cron; tự chuyển key khi hết credit; sửa tay kết quả, đánh dấu hàng loạt, check lại theo nhóm, đổi kiểu check, xoá link; link báo cáo khách và file Excel / CSV; tài khoản không phải quản trị bị chặn cho tới khi được bật, và không mở được lô của người khác; giao diện ở chiều rộng máy tính và điện thoại; các trang audit cũ vẫn mở bình thường. Chưa chạy với Serper thật và MySQL thật trên máy thử nghiệm.
+
 
 Chạy thử trên máy thử nghiệm với SQLite và một website WordPress cục bộ: đăng ký, thêm site, quét 79 URL, audit, nhập từ khóa từ file UTF-16, link báo cáo, người dùng khác không xem được site của nhau, bộ chặn truy cập mạng nội bộ, quy tắc robots.txt. Bản v0.2.0: mọi màn hình ở chiều rộng máy tính và điện thoại, lưu cài đặt (secret lưu ở dạng mã hoá), chuyển hướng sang trang đăng nhập Google với đúng tham số, tiến độ quét, quyền quản trị. Chưa chạy với Google thật vì chưa có khoá; MySQL không có trên máy thử nghiệm.

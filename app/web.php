@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/views.php';
 require_once __DIR__ . '/views_audit.php';
+require_once __DIR__ . '/views_links.php';
 
 function route(): void
 {
@@ -20,7 +21,7 @@ function route(): void
         // Viewing a page changes nothing in the session, so the session is released at once. Otherwise a slow
         // page, or the progress call running a scan batch, would hold up every other click of the same person.
         csrf_token();
-        if (!str_starts_with($path, '/r/')) {
+        if (!str_starts_with($path, '/r/') && !str_starts_with($path, '/lr/')) { // báo cáo khách không lấy mất thông báo của người đang đăng nhập
             $GLOBALS['flash_taken'] = flash();
         }
         session_release();
@@ -38,6 +39,13 @@ function route(): void
         $path === '/google/callback' => do_google_callback(),
         $path === '/sites/add' && $post => do_site_add(),
         $path === '/cron' => do_web_cron(),
+        $path === '/index-check' => $post ? do_lc_create('index') : page_lc_list('index'),
+        $path === '/link-check' => $post ? do_lc_create('link') : page_lc_list('link'),
+        $path === '/settings/serper' => $post ? do_lc_settings() : page_lc_settings(),
+        (bool) preg_match('#^/lr/([a-f0-9]{48})$#', $path, $m) => page_lc_report($m[1]),
+        (bool) preg_match('#^/batches/(\d+)$#', $path, $m) => page_lc_batch((int) $m[1]),
+        (bool) preg_match('#^/batches/(\d+)/export$#', $path, $m) => do_lc_export((int) $m[1]),
+        (bool) preg_match('#^/batches/(\d+)/(tick|recheck|verdict|remove|add|update|share|delete)$#', $path, $m) && $post => ('do_lc_' . $m[2])((int) $m[1]),
         (bool) preg_match('#^/r/([a-f0-9]{32})$#', $path, $m) => page_report($m[1]),
         (bool) preg_match('#^/r/([a-f0-9]{32})/s/(\d+)$#', $path, $m) => page_report($m[1], (int) $m[2]),
         (bool) preg_match('#^/sites/(\d+)/scans$#', $path, $m) => page_scans((int) $m[1]),
