@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.8.2
+# BacklinkAZ SEO Tool v0.8.3
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.8.2 |
+| Module | Làm gì | Trạng thái v0.8.3 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -22,7 +22,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check index | Dán danh sách backlink (Entity, Textlink báo, Báo PR…), hỏi Google từng link qua Serper.dev bằng `site:`, mở thử link để tách link chết, chuyển hướng, noindex; kiểm tra link về website khách (dofollow / nofollow); tự check lại theo mốc ngày; sửa tay kết quả; xóa link; xuất Excel/CSV; link báo cáo gửi khách. Chuyển từ CRM quantri.backlinkaz.com bản 1.74, chạy riêng | Chạy được (thử với Serper giả lập) |
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
-| Check tên miền hết hạn | Dán tối đa 1.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đi theo link nội bộ, theo robots.txt, tối đa 5.000 trang) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
@@ -88,6 +88,33 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.8.3
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng. Đã gồm toàn bộ v0.8.2.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.8.3.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.8.3.zip
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
+```
+
+Đã nối thư mục site với GitHub thì ghi lại phiên bản:
+
+```bash
+git add -A
+git status
+git commit -m "v0.8.3: xóa lô ở danh sách Tên miền, giới hạn 10.000 tên miền một lô"
+git tag -a v0.8.3 -m "v0.8.3"
+git push origin main --follow-tags
+```
+
+## Thay đổi ở v0.8.3
+
+- Danh sách lô ở `/domain-check`: mỗi lô có nút **Xóa**; tick nhiều lô rồi bấm **Xóa lô đã chọn** (POST `/domain-check/delete`, chỉ xóa lô của chính tài khoản; xóa kèm tên miền, việc quét và hàng trang của lô). Có hộp xác nhận trước khi xóa.
+- Giới hạn một lô Check tên miền tăng lên **10.000 tên miền** cho cả dán danh sách, quét domain từ website và nhập file backlink (`DC_MAX_DOMAINS`, `DH_MAX_DOMAINS`; trước là 1.000 / 5.000). 10.000 tên .com mất khoảng 3 giờ để check hết (mỗi máy chủ tra cứu khoảng 1 tên / giây).
 
 ## Nâng cấp lên v0.8.2
 

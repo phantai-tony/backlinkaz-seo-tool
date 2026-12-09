@@ -12,7 +12,7 @@
  */
 declare(strict_types=1);
 
-const DH_MAX_DOMAINS   = 5000;  // số tên miền tối đa của một lô quét / nhập file
+const DH_MAX_DOMAINS   = DC_MAX_DOMAINS;  // số tên miền tối đa của một lô quét / nhập file
 const DH_DEFAULT_PAGES = 500;
 const DH_LIMIT_PAGES   = 5000;  // trần số trang quét website
 const DH_LIMIT_WB      = 1000;  // trần số trang Wayback (mỗi trang khoảng 4 giây)

@@ -37,6 +37,7 @@ function route(): void
         $path === '/tools/notify' && $post => do_tool_notify(),
         $path === '/search' => page_search(),
         $path === '/reports' => page_reports(),
+        $path === '/domain-check/delete' && $post => do_dc_delete_many(),
         $path === '/domain-check' => $post ? do_dc_create() : page_dc_list(),
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
