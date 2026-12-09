@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.6.0
+# BacklinkAZ SEO Tool v0.6.1
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.6.0 |
+| Module | Làm gì | Trạng thái v0.6.1 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -83,6 +83,23 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.6.1
+
+Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.6.1.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.6.1.zip
+chown -R www:www app bin public storage
+```
+
+## Thay đổi ở v0.6.1 (Check tên miền, sau lần chạy thật đầu tiên)
+
+- Số ngày còn lại tính theo ngày lịch Việt Nam, khớp với ngày hết hạn hiện trên bảng (trước đây có tên lệch 1 ngày, ví dụ hết hạn 21/01/2027 báo 42 thay vì 43 ngày). Mốc "Sắp hết hạn" (≤ 30 ngày) dùng cùng cách tính.
+- Cột kết quả bỏ các khóa thông thường của nhà đăng ký (client/server … prohibited), chỉ hiện trạng thái đáng chú ý (pending delete, redemption period, auto renew period, hold…). Rê chuột vào ô kết quả để xem trạng thái đầy đủ; file Excel/CSV vẫn có đủ.
 
 ## Nâng cấp lên v0.6.0
 

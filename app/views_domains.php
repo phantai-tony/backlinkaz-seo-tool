@@ -18,12 +18,12 @@ function dc_row_html(array $it, int $no): string
 {
     $left = dc_days_left($it['expires_on']);
     $leftTxt = $left === null ? '<span class="muted">—</span>' : ($left < 0 ? '<b class="hot">Quá ' . lc_n(-$left) . ' ngày</b>' : ($left <= DC_SOON_DAYS ? '<b class="warn-text">' . lc_n($left) . ' ngày</b>' : lc_n($left) . ' ngày'));
-    $note = array_filter([(string) $it['statuses'], (string) $it['note']]);
+    $note = array_filter([dc_notable_statuses($it['statuses']), (string) $it['note']]);
     $src  = ['rdap' => 'RDAP', 'whois' => 'WHOIS', 'dns' => 'DNS'][(string) $it['source']] ?? '';
     return '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $it['id'] . '" aria-label="Chọn ' . e($it['domain']) . '"></td>'
         . '<td class="num muted dc-no">' . $no . '</td>'
         . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
-        . '<td class="dc-res">' . dc_vbadge((string) $it['verdict']) . ($note ? '<small class="cellnote">' . e(short(implode('. ', $note), 160)) . '</small>' : '') . '</td>'
+        . '<td class="dc-res"' . ($it['statuses'] ? ' title="Trạng thái đầy đủ: ' . e((string) $it['statuses']) . '"' : '') . '>' . dc_vbadge((string) $it['verdict']) . ($note ? '<small class="cellnote">' . e(short(implode('. ', $note), 160)) . '</small>' : '') . '</td>'
         . '<td class="nowrap">' . ($it['created_on'] ? e(lc_dt($it['created_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . ($it['expires_on'] ? e(lc_dt($it['expires_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . $leftTxt . '</td>'

@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.6.1 (09/12/2026)
+
+- Số ngày còn lại tính theo ngày lịch Việt Nam (hết lệch 1 ngày).
+- Ẩn các khóa thông thường của nhà đăng ký (client/server … prohibited) trên bảng.
+
 ## v0.6.0 (09/12/2026)
 
 - Thêm **Check tên miền hết hạn** (miễn phí): RDAP → WHOIS cổng 43 → DNS.

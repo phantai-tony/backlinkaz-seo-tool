@@ -398,8 +398,10 @@ function dc_verdict(array $r): string
     if ($r['source'] === 'dns' || !$r['expires']) {
         return $r['source'] === 'dns' ? 'registered' : 'active';
     }
-    $left = (strtotime($r['expires'] . ' UTC') - time()) / 86400;
-    return $left < 0 ? 'expired' : ($left <= DC_SOON_DAYS ? 'expiring' : 'active');
+    if (strtotime($r['expires'] . ' UTC') < time()) {
+        return 'expired';
+    }
+    return dc_days_left($r['expires']) <= DC_SOON_DAYS ? 'expiring' : 'active';
 }
 
 /* ---------- Hàng đợi ---------- */
@@ -524,9 +526,22 @@ function dc_stats(int $batchId): array
 }
 
 /** Số ngày từ hôm nay tới ngày hết hạn (âm = đã qua). */
+/** Số ngày còn lại theo lịch Việt Nam: ngày hết hạn (giờ VN) trừ hôm nay (giờ VN), khớp với ngày hiện trên bảng. */
 function dc_days_left(?string $expires): ?int
 {
-    return $expires ? (int) floor((strtotime($expires . ' UTC') - time()) / 86400) : null;
+    $t = $expires ? strtotime($expires . ' UTC') : false;
+    if (!$t) {
+        return null;
+    }
+    $day = fn(int $ts) => intdiv($ts + 7 * 3600, 86400);
+    return $day($t) - $day(time());
+}
+
+/** Trạng thái đáng chú ý để hiện trên bảng: bỏ các khóa thông thường (client/server ... prohibited, active, ok). */
+function dc_notable_statuses(?string $statuses): string
+{
+    $keep = array_filter(array_map('trim', explode(',', (string) $statuses)), fn($x) => $x !== '' && !preg_match('/prohibited$|^(active|ok)$/', $x));
+    return implode(', ', $keep);
 }
 
 /** Trang tra tay: ICANN Lookup cho đuôi quốc tế, cổng VNNIC cho .vn. */
