@@ -1133,6 +1133,10 @@ function lc_batch(int $id): array
     $b = row('SELECT * FROM lc_batches WHERE id = ? AND user_id = ?', [$id, $u['id']]);
     if (!$b) {
         http_response_code(404);
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && function_exists('render')) {
+            render('Không tìm thấy lô', '<section class="panel empty"><h2>Không tìm thấy lô này trong tài khoản của bạn</h2><p>Lô có thể đã bị xóa, hoặc thuộc tài khoản khác. Mỗi tài khoản chỉ xem được lô của mình.</p><p><a class="btn quiet" href="' . e(url('/index-check')) . '">Về Check index</a></p></section>');
+            exit;
+        }
         exit('Không tìm thấy lô này trong tài khoản của bạn.');
     }
     return $b;

@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.6.0 (09/12/2026)
+
+- Thêm **Check tên miền hết hạn** (miễn phí): RDAP → WHOIS cổng 43 → DNS.
+- Kết luận: có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn, còn hạn; ngày đăng ký, ngày hết hạn, nhà đăng ký, NS.
+- Tự thử lại khi máy chủ giới hạn; xuất Excel/CSV. Nhóm menu Tên miền. Schema 4.
+
 ## v0.5.0 (09/12/2026)
 
 - Giao diện mới để thương mại hoá: menu nhóm theo danh mục công cụ, thanh trên (tìm kiếm Ctrl K, Tạo mới, VI/EN, tài khoản).

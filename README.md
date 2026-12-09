@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.5.0
+# BacklinkAZ SEO Tool v0.6.0
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.5.0 |
+| Module | Làm gì | Trạng thái v0.6.0 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -22,6 +22,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check index | Dán danh sách backlink (Entity, Textlink báo, Báo PR…), hỏi Google từng link qua Serper.dev bằng `site:`, mở thử link để tách link chết, chuyển hướng, noindex; kiểm tra link về website khách (dofollow / nofollow); tự check lại theo mốc ngày; sửa tay kết quả; xóa link; xuất Excel/CSV; link báo cáo gửi khách. Chuyển từ CRM quantri.backlinkaz.com bản 1.74, chạy riêng | Chạy được (thử với Serper giả lập) |
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
+| Check tên miền hết hạn | Dán tối đa 1.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -43,6 +44,8 @@ app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, 
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
 app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, báo cáo khách
+app/DomainCheck.php  Check tên miền hết hạn: RDAP, WHOIS, DNS, hàng đợi, kết luận
+app/views_domains.php  giao diện Check tên miền hết hạn
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -80,6 +83,30 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.6.0
+
+Giữ nguyên `config.php` và cơ sở dữ liệu. Bản này thêm 2 bảng `dc_batches`, `dc_items`; bảng tự tạo ở lần mở trang đầu tiên.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.6.0.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.6.0.zip
+chown -R www:www app bin public storage
+```
+
+Máy chủ cần ra được mạng ở cổng 443 (RDAP) và cổng 43 (WHOIS). Cron mỗi phút đã có từ trước lo phần check nền.
+
+## Thay đổi ở v0.6.0 (Check tên miền hết hạn)
+
+- Nhóm menu mới **Tên miền**, công cụ **Check tên miền hết hạn** (`/domain-check`). Mỗi tài khoản chỉ thấy lô của mình.
+- Nguồn tra, đều miễn phí: RDAP (danh sách máy chủ lấy từ IANA, lưu 1 ngày), WHOIS cổng 43 khi đuôi không có RDAP (máy chủ hỏi từ whois.iana.org, lưu 30 ngày), DNS cho .vn và đuôi không công bố dữ liệu.
+- Hỏi chậm, khoảng 1 tên / giây cho mỗi máy chủ để không bị chặn; máy chủ báo giới hạn thì tự thử lại sau 2, 5, 15 phút. 100 tên mất vài phút. Đang mở trang thì trang tự check, đóng trang thì cron check tiếp.
+- Kết luận: Có thể đăng ký, Có thể còn trống (.vn), Sắp bị xóa, Hết hạn chờ chuộc, Đã hết hạn, Sắp hết hạn, Còn hạn, Đã đăng ký, Không kiểm tra được. Tab "Đáng chú ý để mua" gom các tên có thể mua hoặc sắp được thả.
+- Mỗi dòng có link "tra tay" tới ICANN Lookup (hoặc tracuutenmien.gov.vn cho .vn).
+- "Có thể đăng ký" là theo dữ liệu của nhà quản lý đuôi; tên premium hoặc bị giữ vẫn có thể bị từ chối khi đăng ký.
+- Trang báo không tìm thấy lô (Check index, Check link, Tên miền) hiện trong khung ứng dụng thay vì một dòng chữ trơn.
 
 ## Nâng cấp lên v0.5.0
 

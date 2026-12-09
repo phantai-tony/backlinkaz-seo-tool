@@ -29,6 +29,7 @@ final class Catalog
         'index'   => ['#15803d', '#e7f4ec'],
         'kw'      => ['#6d28d9', '#f1ebfd'],
         'content' => ['#b45309', '#fdf1dc'],
+        'domain'  => ['#0f766e', '#e0f2f1'],
         'report'  => ['#334766', '#eef1f6'],
     ];
 
@@ -48,6 +49,7 @@ final class Catalog
         'optimize'   => 'M4 20l4-1 10-10-3-3L5 16zM13 7l3 3',
         'score'      => 'M12 3a9 9 0 1 0 9 9M12 12l6-6M15 3h6v6',
         'reports'    => 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+        'domaincheck'=> 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9',
         'settings'   => 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
         'help'       => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
         'criteria'   => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
@@ -63,6 +65,7 @@ final class Catalog
             'index'   => ['name' => ['vi' => 'Index & backlink', 'en' => 'Index & backlinks'], 'desc' => ['vi' => 'Backlink đã bàn giao có sống và lên Google chưa']],
             'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
             'content' => ['name' => ['vi' => 'Content', 'en' => 'Content'], 'desc' => ['vi' => 'Viết và tối ưu bài theo từ khóa']],
+            'domain'  => ['name' => ['vi' => 'Tên miền', 'en' => 'Domains'], 'desc' => ['vi' => 'Tìm tên miền hết hạn để đăng ký']],
             'report'  => ['name' => ['vi' => 'Báo cáo', 'en' => 'Reports'], 'desc' => ['vi' => 'Gửi kết quả cho khách']],
         ];
     }
@@ -96,6 +99,8 @@ final class Catalog
                 'desc' => ['vi' => 'Đọc bài đã đăng và gợi ý sửa tiêu đề, đoạn mở, heading, liên kết nội bộ.']],
             'score'      => ['group' => 'content', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Chấm điểm theo từ khóa', 'en' => 'Content score'],
                 'desc' => ['vi' => 'So bài với các trang đứng đầu: chủ đề con, thực thể, độ dài, câu hỏi còn thiếu.']],
+            'domaincheck'=> ['group' => 'domain', 'status' => 'live', 'path' => '/domain-check', 'name' => ['vi' => 'Check tên miền hết hạn', 'en' => 'Expired domain checker'],
+                'desc' => ['vi' => 'Dán danh sách tên miền, tra RDAP / WHOIS miễn phí: tên nào đăng ký được, đã hết hạn, sắp bị xóa, ngày đăng ký và hết hạn.']],
             'reports'    => ['group' => 'report', 'status' => 'live', 'path' => '/reports', 'name' => ['vi' => 'Báo cáo gửi khách', 'en' => 'Client reports'],
                 'desc' => ['vi' => 'Link chỉ xem cho audit và các lô check index, khách tải được Excel hoặc in PDF, không cần đăng nhập.']],
         ];

@@ -556,3 +556,14 @@ a.src{display:inline-block}
   .lc-inlineform{margin:4px 6px 0 0}
 }
 @media (prefers-reduced-motion:reduce){.lc-fresh td{animation:none}}
+
+/* Check tên miền (v0.6.0) */
+.goodnum{color:var(--ok)}
+.warn-text{color:var(--warn)}
+.dc-domain{min-width:200px;overflow-wrap:anywhere}
+.dc-domain b{font-weight:600}
+.dc-reg{min-width:140px;max-width:220px}
+.dc-table td{vertical-align:middle}
+.dc-res{min-width:170px;max-width:260px}
+.dc-res .cellnote{max-width:none}
+.toolbar>.btn{flex:none}
