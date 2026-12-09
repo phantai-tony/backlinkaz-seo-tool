@@ -37,7 +37,7 @@ function em_row_html(array $it, int $no): string
         . '<td class="num muted dc-no">' . $no . '</td>'
         . '<td class="em-site">' . $site . ($it['title'] ? '<small class="cellnote">' . e(short((string) $it['title'], 70)) . '</small>' : '') . '</td>'
         . '<td class="nowrap">' . em_badge((string) $it['status']) . ($it['note'] ? '<small class="cellnote">' . e(short((string) $it['note'], 90)) . '</small>' : '')
-        . ($it['checked_at'] && (int) $it['pages'] ? '<small class="cellnote">Đã đọc ' . (int) $it['pages'] . ' trang</small>' : '') . '</td>'
+        . ($it['checked_at'] && (int) $it['pages'] ? '<small class="cellnote"' . (($it['visited'] ?? '') !== '' ? ' title="' . e("Các trang đã đọc:\n" . (string) $it['visited']) . '"' : '') . '>Đã đọc ' . (int) $it['pages'] . ' trang</small>' : '') . '</td>'
         . '<td class="em-mails">' . ($eml !== '' ? $eml : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . ($phones ? implode('<br>', array_map(fn($p) => '<a href="tel:' . e($p) . '">' . e(em_phone_fmt($p)) . '</a>', $phones)) : '<span class="muted">—</span>') . '</td>'
         . '<td class="em-soc">' . ($soc !== '' ? $soc : '<span class="muted">—</span>') . '</td>';
@@ -84,7 +84,7 @@ function page_em_list(): void
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $total = (int) val('SELECT COUNT(*) FROM em_batches WHERE user_id = ?', [$user['id']]);
     $list  = rows('SELECT * FROM em_batches WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
-    $h     = '<p class="hint lc-intro">Với mỗi website, công cụ mở trang chủ (đọc cả footer) và tối đa ' . EM_MAX_EXTRA . ' trang liên hệ / giới thiệu (<code>/lien-he</code>, <code>/contact</code>, <code>/about</code>, <code>/gioi-thieu</code>…), lấy <b>email</b>, <b>số điện thoại</b> và link <b>Facebook / Zalo</b> công khai. Nhận cả email bị Cloudflare che hoặc viết dạng “ten [at] mien.com”. Theo robots.txt, hỏi chậm từng website. Miễn phí.</p>';
+    $h     = '<p class="hint lc-intro">Với mỗi website, công cụ mở trang chủ (đọc cả footer) và tối đa ' . EM_MAX_EXTRA . ' trang liên hệ / giới thiệu: đường dẫn bắt đầu bằng <code>lien-he</code>, <code>contact</code>, <code>gioi-thieu</code>, <code>about</code>… có hay không có phần đuôi (<code>/lien-he-voi-chung-toi</code>, <code>/gioi-thieu-cong-ty</code>, <code>/contact.html</code>), tìm qua link trên website, link ở footer và sitemap; chưa thấy email thì mở thêm trang chính sách, hỗ trợ và vài trang ở footer, lấy <b>email</b>, <b>số điện thoại</b> và link <b>Facebook / Zalo</b> công khai. Nhận cả email bị Cloudflare che hoặc viết dạng “ten [at] mien.com”. Theo robots.txt, hỏi chậm từng website. Miễn phí.</p>';
     $h    .= '<section class="panel" id="new"><h2>Tạo lô tìm email</h2><form method="post" action="' . e(url('/email-finder')) . '">' . csrf_field()
         . '<label>Danh sách website, mỗi dòng một website (tối đa ' . lc_n(EM_MAX_SITES) . ')<textarea name="sites" rows="9" required spellcheck="false" placeholder="tenmien.com&#10;https://www.website-khach.vn/&#10;shop.ten-mien.net" data-dc-count="em_count" data-dc-rate="8"></textarea>'
         . '<span class="hint" id="em_count">Nhận cả URL, có hay không có www; website trùng tự bỏ. Khoảng 5–10 giây mỗi website.</span></label>'
@@ -282,7 +282,7 @@ function do_em_export(int $id): never
     $mails = em_export_rows($items, true);
     $name  = 'tim-email-' . gmdate('Ymd-Hi', time() + 7 * 3600);
     if (($_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
-        $bytes = Xlsx::build(['Website' => [$sites, [6, 30, 40, 18, 50, 26, 50, 10, 50, 17, 40]], 'Email' => [$mails, [36, 12, 30, 40, 50, 26]]]);
+        $bytes = Xlsx::build(['Website' => [$sites, [6, 30, 40, 18, 50, 26, 50, 10, 50, 17, 40, 80]], 'Email' => [$mails, [36, 12, 30, 40, 50, 26]]]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
         header('Content-Length: ' . strlen($bytes));

@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.8.1 (09/12/2026)
+
+- Tìm email không bỏ sót trang có tiền tố hoặc không có tiền tố (`/lien-he-…`, `/gioi-thieu-…`, `/about-…`, `/contact-…`): khớp theo đầu slug không dấu, 3 tầng chữ khóa, link footer, sitemap, đi tiếp cấp 2, trang dự phòng không có chữ khóa.
+- Lưu và xuất danh sách các trang đã đọc. Schema 7.
+
 ## v0.8.0 (09/12/2026)
 
 - Search Console: nút **Ngắt kết nối** tài khoản Google (thu hồi quyền) và nút **Gỡ** từng website.

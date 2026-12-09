@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.8.0
+# BacklinkAZ SEO Tool v0.8.1
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.8.0 |
+| Module | Làm gì | Trạng thái v0.8.1 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -88,6 +88,27 @@ Làm trên giao diện, không cần sửa file:
 Ứng dụng chỉ xin quyền đọc. Khi chưa có khoá, mọi chức năng khác vẫn chạy. Khoá đặt trong `config.php` (`google_client_id`, `google_client_secret`) vẫn dùng được; khoá nhập ở trang Cài đặt được ưu tiên.
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
+
+## Nâng cấp lên v0.8.1
+
+Giữ nguyên `config.php` và cơ sở dữ liệu. Bản này thêm cột `visited` cho `em_items` (tự thêm ở lần mở trang đầu tiên). Đã gồm toàn bộ v0.7.0 và v0.8.0.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.8.1.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.8.1.zip
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
+```
+
+## Thay đổi ở v0.8.1 (Tìm email: không bỏ sót trang có tiền tố / không có tiền tố)
+
+- So khớp theo slug không dấu và theo **đầu từ**: đoạn cuối đường dẫn bắt đầu bằng `lien-he`, `lienhe`, `contact`, `gioi-thieu`, `about`, `ve-chung-toi`… đều khớp, có hay không có phần đuôi (`/lien-he`, `/lien-he-voi-chung-toi.html`, `/gioi-thieu-cong-ty-abc`, `/about-us`, `/contact.php`, `/lienhe24h`, `/pages/contact-us-form`). Chữ của link (vd. "Liên hệ ngay", "Về chúng tôi") cũng được tính; link ở footer được cộng điểm.
+- 3 tầng chữ khóa (`EM_KEYS`): liên hệ (10) → giới thiệu / công ty (7) → hỗ trợ, chính sách, điều khoản, tuyển dụng, hệ thống cửa hàng, chi nhánh, hợp tác… (4). Tầng 4 chỉ mở khi chưa thấy email.
+- Trang chủ không có link liên hệ rõ ràng: đọc **sitemap** (robots.txt, /sitemap.xml, /sitemap_index.xml, /wp-sitemap.xml, /page-sitemap.xml; tối đa 4 file, ưu tiên sitemap của page) để tìm trang liên hệ không được link.
+- Trang liên hệ dẫn tiếp tới trang khác (vd. /lien-he → /lien-he-hop-tac): đi tiếp cấp 2.
+- Vẫn chưa có email: thử đường dẫn quen thuộc (/lien-he, /contact, /lien-he.html, /gioi-thieu, /about…), rồi mở tối đa 3 trang **không có chữ khóa** (link ở footer, trang cấp 1).
+- Mỗi website mở tối đa 7 trang có chữ khóa (trước là 4) + trang đoán + trang dự phòng. Rê chuột vào "Đã đọc N trang" để xem các trang đã đọc; file Excel có cột "Các trang đã đọc".
 
 ## Nâng cấp lên v0.8.0
 

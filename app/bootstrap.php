@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.8.0';
-const APP_SCHEMA  = 6;
+const APP_VERSION = '0.8.1';
+const APP_SCHEMA  = 7;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -165,6 +165,7 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE sites ADD COLUMN sitemaps TEXT',
         'ALTER TABLE sites ADD COLUMN gsc_sitemap_at DATETIME NULL',
         ...dh_columns(),
+        ...em_columns(),
     ];
     foreach ($columns as $sql) {
         try {

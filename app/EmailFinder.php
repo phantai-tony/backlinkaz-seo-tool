@@ -8,17 +8,25 @@
 declare(strict_types=1);
 
 const EM_MAX_SITES  = 1000;
-const EM_MAX_EXTRA  = 4;     // số trang ngoài trang chủ cho mỗi website
+const EM_MAX_EXTRA  = 7;     // số trang ngoài trang chủ cho mỗi website (chưa tính trang đoán)
 const EM_WEB_CHUNK  = 3;     // số website mỗi lượt trang tự chạy
 const EM_GAP_MS     = 700;
 
-/** Chữ trong đường dẫn hoặc chữ của link cho thấy đó là trang liên hệ / giới thiệu (điểm càng cao càng ưu tiên). */
-const EM_CONTACT_WORDS = [
-    'lien-he' => 10, 'lienhe' => 10, 'lien he' => 10, 'liên hệ' => 10, 'contact' => 10, 'contact-us' => 10, 'contactus' => 10, 'kontakt' => 8, 'impressum' => 8,
-    'gioi-thieu' => 6, 'gioithieu' => 6, 'giới thiệu' => 6, 've-chung-toi' => 6, 'về chúng tôi' => 6, 'about' => 6, 'about-us' => 6, 'aboutus' => 6,
-    'ho-tro' => 4, 'hỗ trợ' => 4, 'support' => 4, 'cham-soc-khach-hang' => 4, 'chăm sóc khách hàng' => 4, 'help' => 2, 'team' => 2,
+/**
+ * Chữ (dạng slug không dấu) cho thấy trang có thể có email, theo tầng điểm. Khớp khi slug của trang (đoạn cuối đường dẫn)
+ * BẮT ĐẦU bằng chữ đó, có hay không có phần đuôi: /lien-he, /lien-he/, /lien-he.html, /lien-he-voi-chung-toi, /lienhe24h,
+ * /gioi-thieu-cong-ty-abc, /about-us, /contact.php… Khớp yếu hơn khi chữ đứng đầu một từ ở giữa đường dẫn, hoặc ở chữ của link.
+ */
+const EM_KEYS = [
+    10 => ['lien-he', 'lienhe', 'lien-lac', 'thong-tin-lien-he', 'contact', 'contacts', 'kontakt', 'impressum', 'get-in-touch', 'hotline', 'dia-chi'],
+    7  => ['gioi-thieu', 'gioithieu', 've-chung-toi', 'vechungtoi', 'about', 'cong-ty', 'company', 'who-we-are', 'our-story', 'ho-so-nang-luc', 'profile'],
+    4  => ['ho-tro', 'hotro', 'support', 'help', 'cham-soc-khach-hang', 'cskh', 'chinh-sach', 'privacy', 'policy', 'dieu-khoan', 'terms', 'tuyen-dung', 'career',
+           'jobs', 'he-thong', 'chi-nhanh', 'showroom', 'cua-hang', 'dai-ly', 'store', 'locations', 'thanh-toan', 'bao-hanh', 'doi-tra', 'faq', 'hoi-dap',
+           'huong-dan', 'quang-cao', 'advertise', 'hop-tac', 'doi-tac', 'partner', 'team', 'doi-ngu', 'phap-ly', 'legal'],
 ];
-const EM_GUESS_PATHS = ['/lien-he', '/lien-he/', '/contact', '/contact-us', '/gioi-thieu', '/about'];
+/** Đoán thêm khi website không có link nào khớp (cả trang chủ lẫn sitemap). */
+const EM_GUESS_PATHS = ['/lien-he', '/lien-he/', '/contact', '/contact-us', '/lien-he.html', '/gioi-thieu', '/about', '/about-us'];
+const EM_MAX_FALLBACK = 3;  // trang không có chữ khóa (link ở footer, trang cấp 1) chỉ mở khi chưa thấy email
 
 /** Email rác hay gặp trong mã nguồn (ảnh @2x, thư viện, ví dụ mẫu). */
 const EM_JUNK_DOMAINS = ['example.com', 'example.org', 'domain.com', 'email.com', 'yourdomain.com', 'yoursite.com', 'tenmien.com', 'sentry.io', 'sentry-next.wixpress.com',
@@ -38,10 +46,16 @@ function em_schema(string $pk, string $tail): array
         "CREATE TABLE IF NOT EXISTS em_batches (id $pk, user_id BIGINT NOT NULL, name VARCHAR(150) NOT NULL, note VARCHAR(300) NULL, created_at DATETIME NOT NULL)$tail",
         "CREATE TABLE IF NOT EXISTS em_items (
             id $pk, batch_id BIGINT NOT NULL, sort INT NOT NULL DEFAULT 0, site VARCHAR(190) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'pending',
-            title VARCHAR(255) NULL, emails TEXT NULL, phones TEXT NULL, socials TEXT NULL, pages INT NOT NULL DEFAULT 0, final_url VARCHAR(500) NULL,
+            title VARCHAR(255) NULL, emails TEXT NULL, phones TEXT NULL, socials TEXT NULL, pages INT NOT NULL DEFAULT 0, final_url VARCHAR(500) NULL, visited TEXT NULL,
             note VARCHAR(500) NULL, tries INT NOT NULL DEFAULT 0, checked_at DATETIME NULL, next_check_at DATETIME NULL,
             lock_token VARCHAR(32) NULL, locked_at DATETIME NULL)$tail",
     ];
+}
+
+/** Cột thêm sau (lỗi = đã có, bỏ qua). */
+function em_columns(): array
+{
+    return ['ALTER TABLE em_items ADD COLUMN visited TEXT NULL'];
 }
 
 function em_indexes(): array
@@ -200,26 +214,90 @@ function em_page_links(string $html, string $base): array
     $links = [];
     foreach ($xp->query('//a[@href]') as $a) {
         $abs = Http::absolute($a->getAttribute('href'), $base);
-        if ($abs !== '') {
-            $links[] = [$abs, mb_strtolower(trim(preg_replace('/\s+/u', ' ', $a->textContent . ' ' . $a->getAttribute('title'))))];
+        if ($abs === '') {
+            continue;
         }
+        // Link nằm trong footer (thẻ <footer> hoặc khối có class / id chứa "footer")
+        $foot = false;
+        for ($n = $a->parentNode, $i = 0; $n instanceof DOMElement && $i < 12; $n = $n->parentNode, $i++) {
+            if ($n->nodeName === 'footer' || preg_match('/foot/i', $n->getAttribute('class') . ' ' . $n->getAttribute('id'))) {
+                $foot = true;
+                break;
+            }
+        }
+        $links[] = [$abs, trim(preg_replace('/\s+/u', ' ', $a->textContent . ' ' . $a->getAttribute('title'))), $foot];
     }
     return [$title, $links];
 }
 
-/** Điểm "trang liên hệ" của một link. */
-function em_contact_score(string $url, string $text): int
+/** Chữ -> slug không dấu: "Liên hệ với chúng tôi" -> "lien-he-voi-chung-toi". */
+function em_slug(string $s): string
 {
-    $path  = mb_strtolower(rawurldecode((string) parse_url($url, PHP_URL_PATH)));
+    return trim(preg_replace('/[^a-z0-9]+/', '-', fold($s)), '-');
+}
+
+/**
+ * Điểm "trang có thể có email" của một link (0 = không khớp chữ khóa nào).
+ * Đoạn cuối đường dẫn bắt đầu bằng chữ khóa: đủ điểm; chữ khóa đầu một từ ở giữa đường dẫn: trừ 3;
+ * chữ của link (ngắn) bắt đầu bằng chữ khóa: trừ 1, chứa chữ khóa: trừ 3. Link ở footer: cộng 2.
+ */
+function em_contact_score(string $url, string $text = '', bool $footer = false): int
+{
+    $path  = rawurldecode((string) parse_url($url, PHP_URL_PATH));
+    $last  = em_slug((string) basename(rtrim($path, '/')));
+    $all   = '-' . em_slug($path) . '-';
+    $txt   = mb_strlen($text) <= 60 ? em_slug($text) : '';
     $score = 0;
-    foreach (EM_CONTACT_WORDS as $w => $pts) {
-        if (str_contains($path, $w)) {
-            $score = max($score, $pts + 2);
-        } elseif ($text !== '' && mb_strlen($text) < 60 && str_contains($text, $w)) {
-            $score = max($score, $pts);
+    foreach (EM_KEYS as $pts => $keys) {
+        foreach ($keys as $k) {
+            if ($last !== '' && str_starts_with($last, $k)) {
+                $score = max($score, $pts);
+            } elseif (str_contains($all, '-' . $k)) {
+                $score = max($score, $pts - 3);
+            }
+            if ($txt !== '' && str_starts_with($txt, $k)) {
+                $score = max($score, $pts - 1);
+            } elseif ($txt !== '' && str_contains('-' . $txt, '-' . $k)) {
+                $score = max($score, $pts - 3);
+            }
         }
     }
-    return $score;
+    return $score > 0 ? $score + ($footer ? 2 : 0) : 0;
+}
+
+/**
+ * URL trong sitemap của website (đọc nhẹ: tối đa 4 file, ưu tiên sitemap của "page"), dùng khi trang liên hệ không có link
+ * trên trang chủ. $origin là https://ten-mien (địa chỉ thật).
+ */
+function em_sitemap(string $origin, array $robotSitemaps): array
+{
+    $queue = array_values(array_unique(array_merge(array_slice($robotSitemaps, 0, 2), [$origin . '/sitemap.xml', $origin . '/sitemap_index.xml', $origin . '/wp-sitemap.xml', $origin . '/page-sitemap.xml'])));
+    $urls  = [];
+    $seen  = [];
+    $fetch = 0;
+    while ($queue && $fetch < 4 && count($urls) < 3000) {
+        $sm = array_shift($queue);
+        if (isset($seen[$sm])) {
+            continue;
+        }
+        $seen[$sm] = true;
+        $fetch++;
+        $res = em_fetch($sm);
+        if ($res['status'] !== 200 || !preg_match_all('#<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*</loc>#i', $res['body'], $m)) {
+            continue;
+        }
+        $locs = array_map(fn($l) => html_entity_decode(trim($l), ENT_QUOTES | ENT_XML1, 'UTF-8'), $m[1]);
+        if (stripos($res['body'], '<sitemapindex') !== false) {
+            // Sitemap con của trang tĩnh (page) lên trước, bài viết / sản phẩm để sau
+            usort($locs, fn($a, $b) => (int) !preg_match('/page/i', $a) <=> (int) !preg_match('/page/i', $b));
+            array_unshift($queue, ...array_slice($locs, 0, 3));
+            continue;
+        }
+        foreach ($locs as $l) {
+            $urls[$l] = true;
+        }
+    }
+    return array_keys($urls);
 }
 
 function em_pace(string $host): void
@@ -258,7 +336,7 @@ function em_fetch(string $url): array
 /** Tìm email trên một website. Trả về mảng kết quả để ghi vào em_items. */
 function em_lookup(string $host): array
 {
-    $r    = ['status' => 'error', 'title' => null, 'emails' => [], 'phones' => [], 'socials' => [], 'pages' => 0, 'final' => null, 'note' => null];
+    $r    = ['status' => 'error', 'title' => null, 'emails' => [], 'phones' => [], 'socials' => [], 'pages' => 0, 'final' => null, 'note' => null, 'visited' => []];
     $home = null;
     foreach (['https://' . $host . '/', 'http://' . $host . '/', 'https://www.' . $host . '/'] as $try) {
         $res = em_fetch($try);
@@ -274,8 +352,9 @@ function em_lookup(string $host): array
     if (!$home) {
         return $r;
     }
-    $r['note']  = null;
-    $r['final'] = $home['url'];
+    $r['note']      = null;
+    $r['final']     = $home['url'];
+    $r['visited'][] = $home['url'];
     $finalHost  = preg_replace('/^www\./', '', strtolower((string) parse_url($home['url'], PHP_URL_HOST)));
     $robots     = Crawler::robots(em_real(preg_replace('#^(https?://[^/]+).*$#', '$1/', $home['url'])));
     $emails     = [];   // email => trang thấy đầu tiên
@@ -298,35 +377,91 @@ function em_lookup(string $host): array
     [$title, $ls] = $read($home);
     $r['title']   = $title !== '' ? mb_substr($title, 0, 250) : null;
 
-    // Trang liên hệ / giới thiệu cùng website, xếp theo điểm
-    $same = fn(string $u): bool => preg_replace('/^www\./', '', strtolower((string) parse_url($u, PHP_URL_HOST))) === $finalHost;
-    $cand = [];
-    foreach ($ls as [$u, $text]) {
-        $u = preg_replace('/#.*$/', '', $u);
-        if ($same($u) && rtrim($u, '/') !== rtrim($home['url'], '/') && ($sc = em_contact_score($u, $text)) > 0) {
-            $cand[$u] = max($cand[$u] ?? 0, $sc);
+    // Hàng trang cần mở, cùng website: [url => điểm]. Điểm ≥ 1 = có chữ khóa; 0 = không có chữ khóa (dự phòng).
+    $same    = fn(string $u): bool => preg_replace('/^www\./', '', strtolower((string) parse_url($u, PHP_URL_HOST))) === $finalHost;
+    $key     = fn(string $u): string => rtrim(preg_replace('/#.*$/', '', $u), '/');
+    $visited = [$key($home['url']) => true, $key('https://' . $finalHost . '/') => true, $key('http://' . $finalHost . '/') => true];
+    $pool    = [];
+    $spare   = [];
+    $addLinks = function (array $ls) use (&$pool, &$spare, &$visited, $same, $key): void {
+        foreach ($ls as [$u, $text, $foot]) {
+            $k = $key($u);
+            if (!$same($u) || isset($visited[$k]) || dh_is_file($u) || !preg_match('#^https?://#', $u)) {
+                continue;
+            }
+            $sc = em_contact_score($u, $text, $foot);
+            if ($sc > 0) {
+                $pool[$k] = max($pool[$k] ?? 0, $sc);
+            } elseif ($foot || substr_count(trim((string) parse_url($u, PHP_URL_PATH), '/'), '/') === 0) {
+                // Không có chữ khóa: link ở footer hoặc trang cấp 1 (vd. /trang-a) làm dự phòng, footer trước
+                $spare[$k] = max($spare[$k] ?? 0, $foot ? 2 : 1);
+            }
         }
-    }
-    arsort($cand);
-    $cand = array_slice(array_keys($cand), 0, EM_MAX_EXTRA);
-    if (count($cand) < 2) {
+    };
+    $addLinks($ls);
+    // Trang chủ không có link liên hệ / giới thiệu rõ ràng: tìm thêm trong sitemap
+    if (!$pool || max($pool) < 9) {
         $origin = preg_replace('#^(https?://[^/]+).*$#', '$1', $home['url']);
-        foreach (EM_GUESS_PATHS as $p) {
-            if (count($cand) >= 2) {
-                break;
-            }
-            if (!in_array(rtrim($origin . $p, '/'), array_map(fn($x) => rtrim($x, '/'), $cand), true)) {
-                $cand[] = $origin . $p;
+        foreach (em_sitemap($origin, $robots['sitemaps'] ?? []) as $u) {
+            if (($sc = em_contact_score($u)) >= 4 && !isset($visited[$key($u)])) {
+                $pool[$key($u)] = max($pool[$key($u)] ?? 0, $sc);
             }
         }
+        $r['sitemap'] = true;
     }
-    foreach ($cand as $u) {
+    $open = function (string $u) use (&$visited, $key, $robots, $read, $addLinks, &$r): bool {
+        $visited[$key($u)] = true;
         if (Crawler::blocked($robots, $u)) {
-            continue;
+            return false;
         }
         $res = em_fetch($u);
-        if ($res['status'] === 200 && str_contains($res['content_type'], 'html')) {
-            $read($res);
+        if ($res['status'] !== 200 || !str_contains($res['content_type'], 'html')) {
+            return false;
+        }
+        $r['visited'][] = $res['url'];
+        [, $ls] = $read($res);
+        $addLinks($ls); // trang liên hệ có thể dẫn tiếp tới trang khác (vd. /lien-he-hop-tac)
+        return true;
+    };
+    // 1) Trang có chữ khóa, điểm cao trước. Trang tầng thấp (chính sách, hỗ trợ…) chỉ mở khi chưa có email.
+    $extra = 0;
+    while ($extra < EM_MAX_EXTRA) {
+        $pool = array_diff_key($pool, $visited);
+        if (!$pool) {
+            break;
+        }
+        arsort($pool);
+        $u  = (string) array_key_first($pool);
+        $sc = $pool[$u];
+        if ($sc < 7 && $emails) {
+            break;
+        }
+        $open($u);
+        $extra++;
+    }
+    // 2) Chưa có email: thử các đường dẫn quen thuộc
+    if (!$emails) {
+        $origin = preg_replace('#^(https?://[^/]+).*$#', '$1', $home['url']);
+        $tries  = 0;
+        foreach (EM_GUESS_PATHS as $p) {
+            if ($tries >= 3 || $emails) {
+                break;
+            }
+            if (!isset($visited[$key($origin . $p)])) {
+                $open($origin . $p);
+                $tries++;
+            }
+        }
+    }
+    // 3) Vẫn chưa có email: mở vài trang không có chữ khóa (link ở footer, trang cấp 1)
+    if (!$emails) {
+        arsort($spare);
+        $n = 0;
+        foreach (array_keys(array_diff_key($spare, $visited)) as $u) {
+            if ($n++ >= EM_MAX_FALLBACK || $emails) {
+                break;
+            }
+            $open((string) $u);
         }
     }
     // Email cùng tên miền website lên trước
@@ -378,15 +513,17 @@ function em_run(array $items, float $seconds): int
         try {
             $r = em_lookup((string) $it['site']);
         } catch (Throwable $e) {
-            $r = ['status' => 'error', 'title' => null, 'emails' => [], 'phones' => [], 'socials' => [], 'pages' => 0, 'final' => null, 'note' => 'Lỗi: ' . $e->getMessage()];
+            $r = ['status' => 'error', 'title' => null, 'emails' => [], 'phones' => [], 'socials' => [], 'pages' => 0, 'final' => null, 'note' => 'Lỗi: ' . $e->getMessage(), 'visited' => []];
         }
         $tries = (int) $it['tries'] + 1;
         // Không mở được: thử lại 1 lần sau 10 phút (máy chủ có thể đang chập chờn)
         $next = $r['status'] === 'error' && $tries < 2 ? gmdate('Y-m-d H:i:s', time() + 600) : null;
-        q('UPDATE em_items SET status = ?, title = ?, emails = ?, phones = ?, socials = ?, pages = ?, final_url = ?, note = ?, tries = ?, checked_at = ?, next_check_at = ?, lock_token = NULL, locked_at = NULL WHERE id = ?', [
+        q('UPDATE em_items SET status = ?, title = ?, emails = ?, phones = ?, socials = ?, pages = ?, final_url = ?, note = ?, tries = ?, checked_at = ?, next_check_at = ?, visited = ?, lock_token = NULL, locked_at = NULL WHERE id = ?', [
             $r['status'], $r['title'], $r['emails'] ? json_encode($r['emails'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
             $r['phones'] ? implode(', ', $r['phones']) : null, $r['socials'] ? implode("\n", $r['socials']) : null, $r['pages'],
-            $r['final'] ? short((string) $r['final'], 490) : null, $r['note'] ? short((string) $r['note'], 490) : null, $next ? $tries : 0, now(), $next, $it['id'],
+            $r['final'] ? short((string) $r['final'], 490) : null, $r['note'] ? short((string) $r['note'], 490) : null, $next ? $tries : 0, now(), $next,
+            !empty($r['visited']) ? implode("
+", array_slice($r['visited'], 0, 20)) : null, $it['id'],
         ]);
         $done++;
     }
@@ -457,11 +594,11 @@ function em_export_rows(array $items, bool $perEmail): array
         }
         return $out;
     }
-    $out = [['STT', 'Website', 'Tên website', 'Kết quả', 'Email', 'Điện thoại', 'Mạng xã hội', 'Số trang đã đọc', 'Trang thấy email đầu tiên', 'Ngày kiểm tra', 'Ghi chú']];
+    $out = [['STT', 'Website', 'Tên website', 'Kết quả', 'Email', 'Điện thoại', 'Mạng xã hội', 'Số trang đã đọc', 'Trang thấy email đầu tiên', 'Ngày kiểm tra', 'Ghi chú', 'Các trang đã đọc']];
     foreach ($items as $i => $it) {
         $em    = em_list($it);
         $out[] = [$i + 1, $it['site'], (string) $it['title'], EM_STATUS[$it['status']][0] ?? $it['status'], implode(', ', array_column($em, 'e')), (string) $it['phones'],
-            str_replace("\n", ', ', (string) $it['socials']), (int) $it['pages'], $em[0]['src'] ?? '', lc_dt($it['checked_at']), (string) $it['note']];
+            str_replace("\n", ', ', (string) $it['socials']), (int) $it['pages'], $em[0]['src'] ?? '', lc_dt($it['checked_at']), (string) $it['note'], str_replace("\n", ' | ', (string) ($it['visited'] ?? ''))];
     }
     return $out;
 }
