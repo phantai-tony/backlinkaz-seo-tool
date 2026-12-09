@@ -567,3 +567,17 @@ a.src{display:inline-block}
 .dc-res{min-width:170px;max-width:260px}
 .dc-res .cellnote{max-width:none}
 .toolbar>.btn{flex:none}
+/* Quét domain từ website / file backlink (v0.7.0) */
+.dc-src{margin:4px 0 16px;width:max-content}
+.dc-modes{border:0;padding:0;margin:14px 0 4px}
+.dc-modes legend{font-weight:600;margin-bottom:6px;padding:0}
+.dc-modes .chk{margin:4px 0;flex-wrap:wrap;align-items:baseline}
+.dc-wb{min-width:150px;max-width:230px}
+.dc-wb .cellnote{max-width:none}
+.dc-refs b{color:var(--ink);font-weight:600}
+.dc-sort{display:flex;align-items:center;gap:8px;font-weight:400;white-space:nowrap;margin:0}
+.dc-sort select{width:auto}
+.dc-jobnote{margin:0 0 12px}
+.scanhead form{margin:0}
+.dc-modes .chk input[type=radio]{width:auto;flex:none;margin:0 2px 0 0;position:relative;top:2px}
+.dc-modes .chk{display:block;padding-left:24px;text-indent:-24px}

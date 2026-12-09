@@ -45,10 +45,16 @@ if ($st['paused_until'] === '' || $st['paused_until'] < now()) {
     // Đang tạm dừng vì key Serper: vẫn chạy các lô Check link chỉ check tình trạng (không cần Serper)
     lc_run_queue(min(25, max(5, $budget - 10)), true);
 }
+// Quét tên miền từ website / Wayback và lịch sử Wayback (app/DomainHarvest.php): archive.org chỉ cho khoảng 14 lượt / phút.
+$hp = dh_run_queue(min(20, max(5, $budget - (time() - $started) - 10)));
 // Check tên miền (app/DomainCheck.php): tối đa 15 giây mỗi phút khi có việc, tra cứu chậm để không bị máy chủ WHOIS / RDAP chặn.
 $dn = dc_run_queue(min(15, max(5, $budget - (time() - $started) - 10)));
 if ($dn) {
     echo 'domains: ' . $dn . "\n";
+}
+$wb = dh_wb_run(min(15, max(0, $budget - (time() - $started) - 10)));
+if ($hp || $wb) {
+    echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
 }
 echo 'batches: ' . Jobs::run(max(10, $budget - (time() - $started))) . "\n";
 q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400)]);

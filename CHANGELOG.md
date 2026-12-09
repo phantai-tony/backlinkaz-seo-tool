@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.7.0 (09/12/2026)
+
+- Thêm **Quét domain từ website** (website đang chạy và/hoặc bản lưu Wayback Machine) và **Nhập file backlink** (Ahrefs, Semrush, Majestic, Search Console).
+- Số link trỏ tới mỗi tên miền; lịch sử Wayback (năm có bản lưu, tiêu đề cũ, dấu hiệu spam); xếp theo số link / tuổi; nút Dừng quét.
+- Lệnh cập nhật bỏ qua `public/.user.ini`. Schema 5.
+
 ## v0.6.2 (09/12/2026)
 
 - Sửa báo nhầm "giới hạn số lần hỏi" do chữ trong điều khoản WHOIS (gặp ở .io).

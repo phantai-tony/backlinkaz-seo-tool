@@ -1,4 +1,4 @@
-# BacklinkAZ SEO Tool v0.6.2
+# BacklinkAZ SEO Tool v0.7.0
 
 Ứng dụng web kiểm tra index, audit website và quản lý từ khóa cho nhiều website, dùng cho nội bộ và khách của BacklinkAZ. Tên miền dự kiến: `tool.backlinkaz.com`.
 
@@ -6,7 +6,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 ## Các module
 
-| Module | Làm gì | Trạng thái v0.6.2 |
+| Module | Làm gì | Trạng thái v0.7.0 |
 |---|---|---|
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
@@ -23,6 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 1.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Quét domain từ website / Nhập file backlink | Quét một website (đi theo link nội bộ, theo robots.txt, tối đa 5.000 trang) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -46,6 +47,7 @@ app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đ�
 app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, báo cáo khách
 app/DomainCheck.php  Check tên miền hết hạn: RDAP, WHOIS, DNS, hàng đợi, kết luận
 app/views_domains.php  giao diện Check tên miền hết hạn
+app/DomainHarvest.php  quét domain từ website / Wayback, nhập file backlink, lịch sử Wayback
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -84,6 +86,32 @@ Làm trên giao diện, không cần sửa file:
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
 
+## Nâng cấp lên v0.7.0
+
+Giữ nguyên `config.php` và cơ sở dữ liệu. Bản này thêm 2 bảng `dh_jobs`, `dh_pages` và vài cột cho `dc_batches`, `dc_items`; tự tạo ở lần mở trang đầu tiên.
+
+```bash
+cd /www/wwwroot/tool.backlinkaz.com
+unzip -o backlinkaz-tool-v0.7.0.zip
+cp -a seotool/. .
+rm -rf seotool backlinkaz-tool-v0.7.0.zip
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
+```
+
+Nhập file backlink lớn: giới hạn tải lên của PHP (`upload_max_filesize`, `post_max_size` trong aaPanel → PHP → Cấu hình) nên từ 50M trở lên.
+
+## Thay đổi ở v0.7.0 (Quét domain từ website, nhập file backlink, lịch sử Wayback)
+
+- Ô tạo lô ở `/domain-check` có 3 cách: Dán danh sách, **Quét domain từ website** (`?new=site`), **Nhập file backlink** (`?new=import`). Menu Tên miền có thêm 2 mục này.
+- Quét website: đọc robots.txt, đi theo link nội bộ (cả tên miền con) tới số trang tối đa (20–5.000, mặc định 500), khoảng 1 trang / giây; gom tên miền ở mọi link ra ngoài. Trang chủ chuyển sang tên miền khác thì tên đó cũng được coi là nội bộ.
+- Quét Wayback: danh sách trang lấy từ CDX API của archive.org, tải bản gốc (`id_`) từng trang, gỡ link bị Wayback viết lại. archive.org chỉ cho khoảng 15 lượt / phút / IP và chặn cả giờ nếu vượt, nên mọi tiến trình dùng chung nhịp 4,2 giây (`storage/wayback-pace`); bị 429 / 503 thì cả tool dừng hỏi archive.org 10 phút rồi tự chạy tiếp.
+- Bỏ qua sẵn khoảng 140 tên miền lớn chắc chắn còn sống (Google, Facebook, YouTube, Wikipedia, báo lớn…). Tối đa 5.000 tên miền một lô quét / nhập file.
+- Nhập file: CSV / TSV / TXT, tự nhận UTF-16 của Ahrefs, dấu phân cách tab / phẩy / chấm phẩy; tự tìm cột "Referring page URL", "Source url", "Domain", "Site"…; đếm số link mỗi tên miền (dùng cột "Links to target", "Backlinks", "Linking pages" nếu có); bỏ tên miền ở cột "Target…" và tên được trỏ tới do người dùng nhập.
+- Bảng kết quả: số link và trang đầu tiên thấy link; cột **Lịch sử Wayback** (năm đầu – năm cuối, số năm có bản lưu, tiêu đề bản lưu gần nhất, nhãn "Dấu hiệu spam" khi trang cũ có chữ cờ bạc, thuốc, người lớn…). Tên mua được tự lấy lịch sử (khoảng 8 giây một tên); tên khác bấm "Lấy lịch sử Wayback". Tab "Dấu hiệu spam"; xếp theo ngày hết hạn, số link, lâu đời nhất. Nút "Dừng quét".
+- Xuất Excel / CSV thêm cột: Số link, Trang thấy link, Wayback từ / đến, Số năm có bản lưu, Tiêu đề cũ, Dấu hiệu spam.
+- Cron: quét trang (tối đa 20 giây) trước, rồi check tên miền, rồi lịch sử Wayback (tối đa 15 giây).
+- Lệnh đổi chủ file bỏ qua `public/.user.ini` (aaPanel khóa file này) nên không còn báo lỗi.
+
 ## Nâng cấp lên v0.6.2
 
 Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng.
@@ -93,7 +121,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o backlinkaz-tool-v0.6.2.zip
 cp -a seotool/. .
 rm -rf seotool backlinkaz-tool-v0.6.2.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 ## Thay đổi ở v0.6.2 (Check tên miền: đọc WHOIS chắc hơn)
@@ -110,7 +138,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o backlinkaz-tool-v0.6.1.zip
 cp -a seotool/. .
 rm -rf seotool backlinkaz-tool-v0.6.1.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 ## Thay đổi ở v0.6.1 (Check tên miền, sau lần chạy thật đầu tiên)
@@ -127,7 +155,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o backlinkaz-tool-v0.6.0.zip
 cp -a seotool/. .
 rm -rf seotool backlinkaz-tool-v0.6.0.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 Máy chủ cần ra được mạng ở cổng 443 (RDAP) và cổng 43 (WHOIS). Cron mỗi phút đã có từ trước lo phần check nền.
@@ -151,10 +179,10 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o backlinkaz-tool-v0.5.0.zip
 cp -a seotool/. .
 rm -rf seotool backlinkaz-tool-v0.5.0.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
-Lỗi `chown: … 'public/.user.ini': Operation not permitted` là bình thường: aaPanel khoá file đó.
+`public/.user.ini` do aaPanel tạo và khoá (`chattr +i`, giữ `open_basedir`), nên lệnh đổi chủ bỏ qua file này. Đừng gỡ khoá.
 
 ## Thay đổi ở v0.5.0 (giao diện mới, chuẩn bị thương mại hoá)
 
@@ -176,7 +204,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o backlinkaz-tool-v0.4.0.zip
 cp -a seotool/. .
 rm -rf seotool backlinkaz-tool-v0.4.0.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 Sau khi nâng cấp: đăng nhập tài khoản quản trị, vào Cài đặt → Cài đặt Serper, thêm API key Serper (key riêng của tool, không dùng chung với CRM). Cron `bin/cron.php` mỗi phút cần chạy để check tiếp khi đóng trang và check lại theo lịch.
@@ -198,7 +226,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.3.3.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.3.3.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 ## Thay đổi ở v0.3.3
@@ -214,7 +242,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.3.2.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.3.2.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 ## Thay đổi ở v0.3.2 (quét lại không còn bị kẹt sau việc hỏi Google)
@@ -232,7 +260,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.3.1.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.3.1.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 ## Thay đổi ở v0.3.1 (sửa hiện tượng bấm bị chậm, đơ)
@@ -251,7 +279,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.3.0.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.3.0.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 Sau khi nâng cấp: kết quả hiện có được ghi thành lần quét đầu tiên trong Lịch sử quét, nên lần quét lại kế tiếp so sánh được ngay.
@@ -276,7 +304,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.2.1.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.2.1.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 Sau khi nâng cấp, bấm **Quét lại** từng website để kết quả audit dùng quy tắc mới.
@@ -303,7 +331,7 @@ cd /www/wwwroot/tool.backlinkaz.com
 unzip -o seotool-v0.2.0.zip
 cp -a seotool/. .
 rm -rf seotool seotool-v0.2.0.zip
-chown -R www:www app bin public storage
+find app bin public storage ! -name .user.ini -exec chown www:www {} +
 ```
 
 Không có thay đổi cấu trúc bảng. Nếu giao diện vẫn cũ, tải lại trang bằng Ctrl+F5.

@@ -485,6 +485,9 @@ function dc_run(array $items, int $seconds = 20): int
         }
         $done++;
     }
+    if ($done && function_exists('dh_wb_queue_buyable')) {
+        dh_wb_queue_buyable(array_map(fn($x) => (int) $x['id'], array_slice($items, 0, $done)));
+    }
     $left = array_slice($items, $done);
     if ($left) {
         q('UPDATE dc_items SET lock_token = NULL, locked_at = NULL WHERE id IN (' . implode(',', array_map(fn($x) => (int) $x['id'], $left)) . ')');
@@ -548,6 +551,9 @@ function dc_stats(int $batchId): array
     $s['queue'] = (int) val('SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND next_check_at IS NOT NULL AND next_check_at <= ?', [$batchId, now()]);
     $s['buy']   = array_sum(array_map(fn($k) => $s[$k], DC_BUYABLE));
     $s['last']  = (string) val('SELECT MAX(checked_at) FROM dc_items WHERE batch_id = ?', [$batchId]);
+    $s['spam']  = (int) val('SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND wb_flag IS NOT NULL', [$batchId]);
+    $s['wbq']   = (int) val("SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND wb_state IN ('wait','run')", [$batchId]);
+    $s['wbdone']= (int) val("SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND wb_state = 'done'", [$batchId]);
     return $s;
 }
 
@@ -579,11 +585,20 @@ function dc_manual_url(string $domain, string $tld): string
 /** Bảng xuất file: một dòng tiêu đề + mỗi tên miền một dòng. */
 function dc_export_rows(array $items): array
 {
-    $out = [['STT', 'Tên miền', 'Kết quả', 'Ngày đăng ký', 'Ngày hết hạn', 'Còn (ngày)', 'Nhà đăng ký', 'Trạng thái', 'Name server', 'Nguồn', 'Ngày kiểm tra', 'Ghi chú']];
+    $out = [['STT', 'Tên miền', 'Kết quả', 'Ngày đăng ký', 'Ngày hết hạn', 'Còn (ngày)', 'Nhà đăng ký', 'Trạng thái', 'Name server', 'Nguồn', 'Ngày kiểm tra', 'Ghi chú',
+        'Số link', 'Trang thấy link', 'Wayback từ', 'Wayback đến', 'Số năm có bản lưu', 'Tiêu đề cũ', 'Dấu hiệu spam']];
     foreach (array_values($items) as $i => $it) {
         $left  = dc_days_left($it['expires_on']);
         $out[] = [$i + 1, $it['domain'], DC_VERDICTS[$it['verdict']][0] ?? $it['verdict'], lc_dt($it['created_on'], 'd/m/Y'), lc_dt($it['expires_on'], 'd/m/Y'),
-            $left === null ? '' : $left, (string) $it['registrar'], (string) $it['statuses'], (string) $it['nameservers'], strtoupper((string) $it['source']), lc_dt($it['checked_at']), (string) $it['note']];
+            $left === null ? '' : $left, (string) $it['registrar'], (string) $it['statuses'], (string) $it['nameservers'], strtoupper((string) $it['source']), lc_dt($it['checked_at']), (string) $it['note'],
+            (int) ($it['refs'] ?? 0) ?: '', (string) ($it['ref_url'] ?? ''), dh_ymd($it['wb_first'] ?? null), dh_ymd($it['wb_last'] ?? null),
+            ($it['wb_state'] ?? '') === 'done' ? (int) $it['wb_years'] : '', (string) ($it['wb_title'] ?? ''), (string) ($it['wb_flag'] ?? '')];
     }
     return $out;
+}
+
+/** Ngày Wayback (Y-m-d) -> d/m/Y. */
+function dh_ymd(?string $d): string
+{
+    return $d && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m) ? $m[3] . '/' . $m[2] . '/' . $m[1] : '';
 }

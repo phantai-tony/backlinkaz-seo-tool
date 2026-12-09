@@ -39,7 +39,7 @@ function route(): void
         $path === '/domain-check' => $post ? do_dc_create() : page_dc_list(),
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
-        (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
+        (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
         $path === '/login' => $post ? do_login() : page_auth('login'),
         $path === '/register' => $post ? do_register() : page_auth('register'),
         $path === '/logout' && $post => do_logout(),

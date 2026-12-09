@@ -21,7 +21,9 @@
       for (;;) {
         var j;
         try {
-          var r = await fetch(box.getAttribute('data-dc-run'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new URLSearchParams({ _csrf: box.getAttribute('data-csrf') }) });
+          var body = { _csrf: box.getAttribute('data-csrf') }, tb = $('tbody[data-dc-append]');
+          if (tb) { body.after = Array.prototype.reduce.call(tb.querySelectorAll('tr[data-dc-row]'), function (m, tr) { return Math.max(m, +tr.getAttribute('data-dc-row')); }, 0); }
+          var r = await fetch(box.getAttribute('data-dc-run'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new URLSearchParams(body) });
           if ((r.headers.get('content-type') || '').indexOf('application/json') < 0) { stop('Phiên làm việc đã hết hạn. Tải lại trang để chạy tiếp.'); return; }
           j = await r.json();
         } catch (e) {
@@ -30,9 +32,20 @@
           continue;
         }
         fails = 0;
-        var total = j.total || +box.getAttribute('data-total') || 0, done = Math.max(0, total - (j.pending || 0));
-        if (text) { text.textContent = 'Đang check ' + fmt(done) + '/' + fmt(total) + ' tên miền…'; }
-        if (fill) { fill.style.width = (total ? 100 * done / total : 0).toFixed(1) + '%'; }
+        if (text && j.label) { text.textContent = j.label; }
+        if (fill) { fill.style.width = (j.pct || 0) + '%'; }
+        // Tên miền mới tìm thấy trong lúc quét: thêm vào cuối bảng
+        var tb2 = $('tbody[data-dc-append]');
+        if (tb2 && j.newrows && j.newrows.length) {
+          var empty = tb2.querySelector('tr:not([data-dc-row])'); if (empty) { empty.remove(); }
+          j.newrows.forEach(function (nr) {
+            if (tb2.querySelectorAll('tr[data-dc-row]').length >= 200) { return; }
+            var tr = document.createElement('tr'), no = tb2.querySelectorAll('tr[data-dc-row]').length + 1;
+            tr.setAttribute('data-dc-row', nr.id); tr.setAttribute('data-no', no); tr.innerHTML = nr.html;
+            var c = tr.querySelector('.dc-no'); if (c) { c.textContent = no; }
+            tr.classList.add('lc-fresh'); tb2.appendChild(tr);
+          });
+        }
         var kp = $('[data-dc-kpis]'); if (kp && j.kpis) { kp.innerHTML = j.kpis; }
         Object.keys(j.rows || {}).forEach(function (id) {
           var tr = $('tr[data-dc-row="' + id + '"]');
@@ -52,6 +65,10 @@
       }
     })();
   }
+
+  // Chọn cách xếp
+  var go = $('select[data-dc-go]');
+  if (go) { go.addEventListener('change', function () { window.location.href = go.value; }); }
 
   // Tick ô đầu dòng
   var bulk = $('form[data-dc-bulk]');
