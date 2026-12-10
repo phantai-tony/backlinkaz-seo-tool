@@ -23,7 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
-| Quét domain từ website / Nhập file backlink | Quét một website (đi theo link nội bộ, theo robots.txt, tối đa 5.000 trang) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
+| Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
@@ -110,6 +110,27 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.9.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.9.0:
+
+```bash
+bash /root/deploy-tool.sh
+```
+
+Giữ nguyên `config.php` và cơ sở dữ liệu. Schema 8: tự thêm cột vào bảng `dh_jobs` ở lần mở trang đầu tiên (không mất dữ liệu). Lô quét cũ (vd. coinmarketcap.com đã đọc 5.000 trang) bấm **Quét tiếp** để đọc thêm, 1.997 tên miền đã có giữ nguyên.
+
+## Thay đổi ở v0.9.0 (Quét domain từ website: sitemap, lọc đường dẫn, quét tiếp)
+
+- **Đọc sitemap trước**: lấy file sitemap khai trong robots.txt (nhận cả sitemap ở tên miền con, vd. `s3.coinmarketcap.com`, và file `.xml.gz`), không có thì thử `/sitemap.xml`, `/sitemap_index.xml`, `/wp-sitemap.xml`; đi theo sitemap con, tối đa 80 file / lô. Trang trong sitemap vào hàng chờ ngay, không phải dò từng link. File sitemap không tính vào số trang tối đa.
+- **Chỉ quét / Bỏ qua đường dẫn chứa** (vd. `/currencies/, /exchanges/`): dồn lượt cho trang có giá trị. Trang chủ và sitemap luôn được đọc.
+- **Bỏ qua bản dịch** (`/vi/`, `/ja/`, `/zh-tw/`, `/ar-latn/`…, cả sitemap của bản dịch): bản dịch thường trỏ link ra ngoài giống bản gốc. Tự tắt nếu trang chủ nằm trong thư mục ngôn ngữ.
+- Trần số trang quét website một lô: **30.000** (trước là 5.000). Hàng chờ giữ cả trang chưa tới lượt (tối đa 150.000 trang), nên khi đủ số trang tối đa thì báo "còn N trang chưa đọc".
+- **Quét tiếp** ở trang lô đã xong / đã dừng: nâng số trang tối đa, đổi bộ lọc, bật sitemap; trang đã đọc không đọc lại, tên miền đã có giữ nguyên số link.
+- Lô đủ **10.000 tên miền** thì dừng quét và ghi rõ trên trang lô (trước đây bỏ qua tên mới mà không báo).
+- Cron dành phần thời gian còn lại của mỗi phút cho quét website khi các hàng khác rảnh: quét nhanh khoảng gấp đôi (khoảng 2.000 trang / giờ, mỗi website vẫn chỉ hỏi 1 trang / 1,2 giây).
+- Không đọc trang bị robots.txt chặn ngay từ lúc xếp hàng; bỏ phần `#…` của link để không đọc trùng.
 
 ## Nâng cấp lên v0.8.3
 

@@ -180,7 +180,7 @@ function dc_whois_server(string $tld): string
 function dc_pace(string $host): void
 {
     static $last = [];
-    $wait = (int) (($last[$host] ?? 0) + DC_GAP_MS * 1000 - (int) (microtime(true) * 1e6));
+    $wait = (int) (($last[$host] ?? 0) + (int) cfg('dc_gap_ms', DC_GAP_MS) * 1000 - (int) (microtime(true) * 1e6));
     if ($wait > 0) {
         usleep(min($wait, 3_000_000));
     }
