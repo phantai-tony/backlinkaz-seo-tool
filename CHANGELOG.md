@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.10.0 (10/12/2026)
+
+- Công cụ mới **Check ref domain** (`/refdomains`, nhóm Index & backlink): số tên miền trỏ link về và **điểm CC** (0–100) của tối đa 10.000 tên miền mỗi lần, xuất Excel / CSV. Tính từ dữ liệu mở **Common Crawl** (web graph mức tên miền), server tự tải và tự tính, không qua API hay công cụ bên thứ ba.
+- **Cài đặt dữ liệu ref domain** (`/settings/refdomains`, quản trị viên): tìm bản phát hành mới, tải và xử lý chạy nền trong cron (khoảng 1–2 giờ, dừng / chạy tiếp được), xem dung lượng, **xóa toàn bộ dữ liệu** một nút. Mặc định không giữ file liên kết 13,6 GB (còn khoảng 2–3 GB); tick "Giữ file liên kết" để lấy được **danh sách ref domain** của từng tên.
+- Lô Check tên miền: mỗi tên hiện số ref domain và điểm CC, xếp theo "Ref domain nhiều nhất" / "Điểm CC cao nhất", file xuất có thêm 2 cột. Schema 9.
+
 ## v0.9.2 (10/12/2026)
 
 - Trang lô check tên miền: tick tên rồi bấm **Xuất Excel tên đã chọn** hoặc **CSV** để tải file chỉ gồm các tên đó.

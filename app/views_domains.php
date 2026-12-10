@@ -22,7 +22,7 @@ function dc_row_html(array $it, int $no): string
     $src  = ['rdap' => 'RDAP', 'whois' => 'WHOIS', 'dns' => 'DNS'][(string) $it['source']] ?? '';
     return '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $it['id'] . '" aria-label="Chọn ' . e($it['domain']) . '"></td>'
         . '<td class="num muted dc-no">' . $no . '</td>'
-        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
+        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . dc_cc_html($it) . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
         . '<td class="dc-res"' . ($it['statuses'] ? ' title="Trạng thái đầy đủ: ' . e((string) $it['statuses']) . '"' : '') . '>' . dc_vbadge((string) $it['verdict']) . ($note ? '<small class="cellnote">' . e(short(implode('. ', $note), 160)) . '</small>' : '') . '</td>'
         . '<td class="nowrap">' . ($it['created_on'] ? e(lc_dt($it['created_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . ($it['expires_on'] ? e(lc_dt($it['expires_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
@@ -43,6 +43,17 @@ function dc_refs_html(array $it): string
     $ref = preg_match('#^https?://#i', $ref) ? $ref : '';
     $from = $ref !== '' ? ' · từ <a href="' . e($ref) . '" target="_blank" rel="noopener noreferrer nofollow" title="' . e($ref) . '">' . e(short(preg_replace('#^https?://(www\.)?#', '', $ref), 38)) . '</a>' : '';
     return '<small class="cellnote dc-refs"><b>' . lc_n($n) . ' link</b>' . $from . '</small>';
+}
+
+/** Ref domain và điểm CC (Common Crawl) của tên miền, khi đã có dữ liệu. */
+function dc_cc_html(array $it): string
+{
+    if (($it['cc_rel'] ?? null) === null) {
+        return '';
+    }
+    $rd = (int) $it['cc_rd'];
+    return '<small class="cellnote dc-cc" title="Theo dữ liệu mở Common Crawl bản ' . e((string) $it['cc_rel']) . '"><span class="dc-ccrd' . ($rd ? '' : ' zero') . '">' . lc_n($rd) . ' ref domain</span>'
+        . ($it['cc_score'] !== null ? ' · điểm CC <b>' . (int) $it['cc_score'] . '</b>' : '') . '</small>';
 }
 
 /** Lịch sử Wayback: năm đầu – năm cuối, số năm, tiêu đề cũ, dấu hiệu spam. */
@@ -378,7 +389,7 @@ function do_dh_import(): never
 
 /* ---------- Trang một lô ---------- */
 
-const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'age' => 'Lâu đời nhất (Wayback)'];
+const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'rd' => 'Ref domain nhiều nhất', 'score' => 'Điểm CC cao nhất', 'age' => 'Lâu đời nhất (Wayback)'];
 
 /** Điều kiện lọc theo tab. */
 function dc_view_where(string $v, string $tld = ''): string
@@ -424,7 +435,7 @@ function page_dc_batch(int $id): void
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $w     = 'batch_id = ?' . dc_view_where($v, $tld);
     $n     = (int) val("SELECT COUNT(*) FROM dc_items WHERE $w", [$id]);
-    $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
+    $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'rd' => '(cc_rd IS NULL), cc_rd DESC, sort', 'score' => '(cc_score IS NULL), cc_score DESC, cc_rd DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
     $items = rows("SELECT * FROM dc_items WHERE $w ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
     $keep  = array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $sort ?: null]);
 
@@ -666,7 +677,7 @@ function do_dc_export(int $id): never
     $rows = dc_export_rows(rows('SELECT * FROM dc_items WHERE batch_id = ?' . $w . ' ORDER BY ' . (($b['source'] ?? '') !== 'paste' && ($b['source'] ?? '') !== '' ? 'refs DESC, sort' : 'sort, id'), [$id]));
     $name = 'check-ten-mien' . $part . '-' . gmdate('Ymd-Hi', time() + 7 * 3600);
     if ((string) ($_POST['fmt'] ?? $_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
-        $bytes = Xlsx::build(['Tên miền' => [$rows, [6, 32, 20, 14, 14, 10, 30, 40, 40, 8, 17, 50, 9, 50, 12, 12, 10, 50, 24]]]);
+        $bytes = Xlsx::build(['Tên miền' => [$rows, [6, 32, 20, 14, 14, 10, 30, 40, 40, 8, 17, 50, 9, 50, 12, 12, 10, 50, 24, 12, 10]]]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
         header('Content-Length: ' . strlen($bytes));

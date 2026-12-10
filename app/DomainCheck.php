@@ -586,13 +586,14 @@ function dc_manual_url(string $domain, string $tld): string
 function dc_export_rows(array $items): array
 {
     $out = [['STT', 'Tên miền', 'Kết quả', 'Ngày đăng ký', 'Ngày hết hạn', 'Còn (ngày)', 'Nhà đăng ký', 'Trạng thái', 'Name server', 'Nguồn', 'Ngày kiểm tra', 'Ghi chú',
-        'Số link', 'Trang thấy link', 'Wayback từ', 'Wayback đến', 'Số năm có bản lưu', 'Tiêu đề cũ', 'Dấu hiệu spam']];
+        'Số link', 'Trang thấy link', 'Wayback từ', 'Wayback đến', 'Số năm có bản lưu', 'Tiêu đề cũ', 'Dấu hiệu spam', 'Ref domain (CC)', 'Điểm CC']];
     foreach (array_values($items) as $i => $it) {
         $left  = dc_days_left($it['expires_on']);
         $out[] = [$i + 1, $it['domain'], DC_VERDICTS[$it['verdict']][0] ?? $it['verdict'], lc_dt($it['created_on'], 'd/m/Y'), lc_dt($it['expires_on'], 'd/m/Y'),
             $left === null ? '' : $left, (string) $it['registrar'], (string) $it['statuses'], (string) $it['nameservers'], strtoupper((string) $it['source']), lc_dt($it['checked_at']), (string) $it['note'],
             (int) ($it['refs'] ?? 0) ?: '', (string) ($it['ref_url'] ?? ''), dh_ymd($it['wb_first'] ?? null), dh_ymd($it['wb_last'] ?? null),
-            ($it['wb_state'] ?? '') === 'done' ? (int) $it['wb_years'] : '', (string) ($it['wb_title'] ?? ''), (string) ($it['wb_flag'] ?? '')];
+            ($it['wb_state'] ?? '') === 'done' ? (int) $it['wb_years'] : '', (string) ($it['wb_title'] ?? ''), (string) ($it['wb_flag'] ?? ''),
+            ($it['cc_rel'] ?? null) !== null ? (int) $it['cc_rd'] : '', ($it['cc_score'] ?? null) !== null ? (int) $it['cc_score'] : ''];
     }
     return $out;
 }
