@@ -89,6 +89,28 @@ Làm trên giao diện, không cần sửa file:
 
 Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console (Settings → Users and permissions), không cần xác minh lại.
 
+## Cập nhật từ GitHub (từ 10/12/2026)
+
+Mã nguồn nằm ở repo `phantai-tony/backlinkaz-seo-tool`. Mỗi phiên bản là một commit có tiêu đề `vX.Y.Z: …`; Claude đẩy bản mới lên một nhánh `claude/…` và mở pull request, chủ dự án bấm **Merge pull request** (chọn **Create a merge commit**, không dùng Squash hay Rebase để giữ từng commit phiên bản).
+
+Trên VPS 103.195.238.177, script `deploy/deploy-tool.sh` (chép vào `/root/deploy-tool.sh`) cài bản mới bằng một lệnh:
+
+```bash
+bash /root/deploy-tool.sh            # cài bản vX.Y.Z mới nhất
+bash /root/deploy-tool.sh v0.8.2     # cài (hoặc quay lại) đúng một bản
+```
+
+Script: lần đầu tự nối thư mục site với GitHub; tự gắn tag `vX.Y.Z` cho commit phiên bản chưa có tag và đẩy tag lên GitHub (deploy key của server); dừng nếu server có file bị sửa tay; không đụng `config.php`, `storage/`, `public/.user.ini`; đổi chủ file sang `www`; ghi `/root/deploy-tool.log`.
+
+Lấy script về lần đầu (sau khi đã merge pull request có thư mục `deploy/`):
+
+```bash
+cd /root
+git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:phantai-tony/backlinkaz-seo-tool.git /root/backlinkaz-seo-tool
+cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
+chmod +x /root/deploy-tool.sh
+```
+
 ## Nâng cấp lên v0.8.3
 
 Giữ nguyên `config.php` và cơ sở dữ liệu; không đổi cấu trúc bảng. Đã gồm toàn bộ v0.8.2.
