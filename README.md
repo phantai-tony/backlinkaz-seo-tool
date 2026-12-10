@@ -23,6 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
@@ -49,6 +50,7 @@ app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, b�
 app/DomainCheck.php  Check tên miền hết hạn: RDAP, WHOIS, DNS, hàng đợi, kết luận
 app/views_domains.php  giao diện Check tên miền hết hạn
 app/DomainHarvest.php  quét domain từ website / Wayback, nhập file backlink, lịch sử Wayback
+app/RefDomains.php     ref domain + điểm CC từ web graph Common Crawl (tải, đếm, tra cứu, danh sách)
 app/EmailFinder.php  tìm email, điện thoại, Facebook / Zalo trên website
 app/views_emails.php  giao diện Tìm email website
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
@@ -110,6 +112,21 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.10.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.0: `bash /root/deploy-tool.sh`. Schema 9: tự thêm bảng `cc_lists` và 3 cột vào `dc_items` ở lần mở trang đầu tiên.
+
+Sau khi cài: đăng nhập tài khoản quản trị → Cài đặt → **Mở Cài đặt dữ liệu ref domain** → **Tải và xử lý**. Cron (mỗi phút) tự chạy phần nặng; cần khoảng 18 GB trống trong lúc chạy.
+
+## Thay đổi ở v0.10.0 (Check ref domain từ dữ liệu mở Common Crawl)
+
+- `app/RefDomains.php`: tải 3 file web graph mức tên miền của Common Crawl (`https://data.commoncrawl.org/projects/hyperlinkgraph/<bản>/domain/<bản>-domain-{vertices,ranks,edges}.txt.gz`; tải nối tiếp bằng Range, thử lại khi đứt mạng), chia tên miền vào 2048 ô theo crc32 của tên đảo ngược, đếm số tên miền trỏ tới mỗi id bằng bộ đếm 4 byte / tên (khoảng 480 MB RAM với 120 triệu tên), đổi hạng harmonic centrality thành **điểm CC** 0–100 theo thang log. Kết quả: `storage/ccgraph/data/b/<ô>.gz` (dòng "tên đảo, id, ref domain, điểm, hạng") và `meta.json`.
+- Chạy nền: `bin/cron.php` nhả khóa cron rồi gọi `cc_runner()` (khóa riêng `storage/ccgraph/run.lock`), nên các phút sau cron vẫn làm việc khác. Trạng thái ở `storage/ccgraph/state.json`; dừng giữa chừng thì chạy tiếp từ bước đã xong (`build/<bản>/done.json`).
+- Xóa dữ liệu: nút ở `/settings/refdomains` hoặc `rm -rf /www/wwwroot/tool.backlinkaz.com/storage/ccgraph` (chạy trên VPS 103.195.238.177). Không ghi dữ liệu Common Crawl vào MySQL, trừ bảng nhỏ `cc_lists` và 3 cột ref domain trong `dc_items`.
+- Danh sách ref domain (chỉ khi giữ file liên kết): mỗi lượt đọc file liên kết lấy cho tối đa 50 tên đang chờ (khoảng 30–60 phút), giữ tối đa 100.000 tên / tên miền, xếp theo điểm CC.
+- Giới hạn: không có số backlink (dữ liệu chỉ có cặp tên miền A → B); số liệu thấp hơn Ahrefs; cập nhật theo quý.
+- Thử với Common Crawl giả lập (`cfg cc_base`): đếm đúng so với tính tay (cả số > 255), file gồm nhiều khối gzip, dừng và tải nối tiếp, xóa dữ liệu.
 
 ## Nâng cấp lên v0.9.2
 

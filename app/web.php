@@ -8,6 +8,7 @@ require_once __DIR__ . '/views_links.php';
 require_once __DIR__ . '/views_home.php';
 require_once __DIR__ . '/views_domains.php';
 require_once __DIR__ . '/views_emails.php';
+require_once __DIR__ . '/views_refdomains.php';
 
 function route(): void
 {
@@ -42,6 +43,10 @@ function route(): void
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback|continue)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
+        $path === '/refdomains' => page_rd(),
+        $path === '/refdomains/lists' => $post ? do_rd_list_create() : page_rd_lists(),
+        (bool) preg_match('#^/refdomains/lists/(\d+)$#', $path, $m) => page_rd_list((int) $m[1]),
+        $path === '/settings/refdomains' => $post ? do_rd_settings() : page_rd_settings(),
         $path === '/email-finder' => $post ? do_em_create() : page_em_list(),
         (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),

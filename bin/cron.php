@@ -65,5 +65,19 @@ if (($rest = $budget - (time() - $started) - 15) >= 5) {
 if ($hp || $wb) {
     echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
 }
+// Ref domain (app/RefDomains.php): điền số ref domain cho các tên trong lô Check tên miền
+$cf = cc_fill_dc(min(10, max(0, $budget - (time() - $started) - 15)));
+if ($cf) {
+    echo 'ref domain filled: ' . $cf . "\n";
+}
 echo 'batches: ' . Jobs::run(max(10, $budget - (time() - $started))) . "\n";
 q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400)]);
+
+// Việc nặng của Common Crawl (tải, đếm ref domain hàng giờ, lấy danh sách ref domain): nhả khóa cron trước
+// để các phút sau cron vẫn chạy các việc khác; tiến trình này giữ khóa riêng storage/ccgraph/run.lock.
+flock($lock, LOCK_UN);
+fclose($lock);
+$cc = cc_runner();
+if ($cc !== '') {
+    echo $cc . "\n";
+}
