@@ -113,6 +113,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.10.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.2: `bash /root/deploy-tool.sh`. Không phải tải lại dữ liệu Common Crawl: trong vòng vài phút, cron tự đổi `storage/ccgraph/data/b/*.gz` sang `storage/ccgraph/data/x/*.bin` (bản ghi 16 byte: 8 byte đầu md5 của tên đảo, ref domain, hạng; xếp theo khóa, tìm kiếm nhị phân), rồi xóa bản chữ nếu không giữ file liên kết. Trong lúc đổi, trang vẫn tra được (chậm hơn).
+
 ## Nâng cấp lên v0.10.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.

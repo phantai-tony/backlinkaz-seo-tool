@@ -251,19 +251,95 @@ function cc_bucket(string $rev): int
     return crc32($rev) & (CC_BUCKETS - 1);
 }
 
-/** Nội dung một ô (đã giải nén, có "\n" ở đầu để tìm "\nten\t"). Giữ tối đa 48 ô trong bộ nhớ. */
+/**
+ * Nội dung một ô dạng chữ (đã giải nén, có "\n" ở đầu để tìm "\nten\t"). Mỗi ô khoảng 3 MB khi giải nén nên chỉ giữ ô vừa đọc,
+ * để trang web không vượt giới hạn bộ nhớ của PHP (thường 128 MB). Chỉ dùng khi chưa có bản nhị phân hoặc cần id (danh sách ref domain).
+ */
 function cc_bucket_text(int $b): string
 {
-    static $cache = [];
-    if (isset($cache[$b])) {
-        return $cache[$b];
+    static $last = -1, $text = '';
+    if ($b === $last) {
+        return $text;
     }
-    if (count($cache) >= 48) {
-        array_shift($cache);
+    $text = '';
+    $f    = cc_dir('data/b/' . $b . '.gz');
+    $text = "\n" . (is_file($f) ? (string) @gzdecode((string) file_get_contents($f)) : '');
+    $last = $b;
+    return $text;
+}
+
+/* Bản nhị phân để tra nhanh, ít bộ nhớ: mỗi ô một file data/x/<ô>.bin gồm các bản ghi 16 byte xếp theo khóa
+   (8 byte đầu md5 của tên đảo, số ref domain uint32, hạng uint32), tìm bằng tìm kiếm nhị phân, không phải giải nén. */
+const CC_REC = 16;
+
+function cc_key(string $rev): string
+{
+    return substr(md5($rev, true), 0, 8);
+}
+
+function cc_score(int $pos, int $ranked): ?int
+{
+    return $pos > 0 ? max(0, min(100, (int) round(100 * (1 - log($pos) / log(max(2, $ranked)))))) : null;
+}
+
+/** Ghi file nhị phân của một ô từ các dòng "tên đảo, id, ref domain, điểm, hạng". */
+function cc_write_bin(int $b, string $text, string $dir): void
+{
+    $recs = [];
+    foreach (explode("\n", $text) as $l) {
+        if ($l === '') {
+            continue;
+        }
+        $f = explode("\t", $l);
+        if (count($f) >= 3) {
+            $recs[] = cc_key($f[0]) . pack('VV', (int) $f[2], (int) ($f[4] ?? 0));
+        }
     }
-    $f = cc_dir('data/b/' . $b . '.gz');
-    $t = is_file($f) ? (string) @gzdecode((string) file_get_contents($f)) : '';
-    return $cache[$b] = "\n" . $t;
+    sort($recs, SORT_STRING);
+    file_put_contents($dir . '/' . $b . '.bin', implode('', $recs));
+}
+
+/** Tìm bản ghi theo khóa trong file nhị phân của một ô. */
+function cc_bin_find($fh, int $count, string $key): ?string
+{
+    $lo = 0;
+    $hi = $count - 1;
+    while ($lo <= $hi) {
+        $mid = ($lo + $hi) >> 1;
+        fseek($fh, $mid * CC_REC);
+        $r = (string) fread($fh, CC_REC);
+        $c = strcmp(substr($r, 0, 8), $key);
+        if ($c === 0) {
+            return $r;
+        }
+        if ($c < 0) {
+            $lo = $mid + 1;
+        } else {
+            $hi = $mid - 1;
+        }
+    }
+    return null;
+}
+
+/** Đổi dữ liệu dạng chữ (bản đã xử lý trước v0.10.2) sang dạng nhị phân; không giữ file liên kết thì xóa bản chữ. */
+function cc_convert_bin(): void
+{
+    $meta = cc_meta();
+    if (!$meta || !empty($meta['bin'])) {
+        return;
+    }
+    $dir = cc_dir('data/x');
+    @mkdir($dir, 0775, true);
+    for ($b = 0; $b < CC_BUCKETS; $b++) {
+        cc_write_bin($b, substr(cc_bucket_text($b), 1), $dir);
+        cc_progress('convert', 100 * ($b + 1) / CC_BUCKETS, 'Đổi dữ liệu sang dạng tra nhanh: ô ' . ($b + 1) . '/' . CC_BUCKETS);
+    }
+    $meta['bin'] = true;
+    file_put_contents(cc_dir('data/meta.json'), json_encode($meta, JSON_UNESCAPED_SLASHES));
+    if (empty($meta['keep_edges'])) {
+        cc_rmdir(cc_dir('data/b'));
+    }
+    cc_state_set(['step' => 'ready', 'pct' => 100, 'msg' => 'Đã đổi dữ liệu sang dạng tra nhanh']);
 }
 
 /**
@@ -272,7 +348,42 @@ function cc_bucket_text(int $b): string
  */
 function cc_lookup(array $domains): array
 {
-    if (!cc_meta()) {
+    $meta = cc_meta();
+    if (!$meta) {
+        return [];
+    }
+    if (empty($meta['bin'])) {
+        return cc_lookup_text($domains);
+    }
+    $by = [];
+    foreach ($domains as $d) {
+        $rev                     = cc_rev((string) $d);
+        $by[cc_bucket($rev)][$d] = cc_key($rev);
+    }
+    $out = [];
+    foreach ($by as $b => $list) {
+        $f  = cc_dir('data/x/' . $b . '.bin');
+        $fh = is_file($f) ? fopen($f, 'rb') : false;
+        if (!$fh) {
+            continue;
+        }
+        $count = intdiv((int) filesize($f), CC_REC);
+        foreach ($list as $d => $key) {
+            $r = cc_bin_find($fh, $count, $key);
+            if ($r !== null) {
+                $v       = unpack('Vrd/Vpos', $r, 8);
+                $out[$d] = ['id' => null, 'rd' => (int) $v['rd'], 'score' => cc_score((int) $v['pos'], (int) $meta['ranked']), 'pos' => (int) $v['pos'] ?: null];
+            }
+        }
+        fclose($fh);
+    }
+    return $out;
+}
+
+/** Tra theo dữ liệu dạng chữ (có id; dùng cho danh sách ref domain và khi chưa đổi sang nhị phân). */
+function cc_lookup_text(array $domains): array
+{
+    if (!cc_meta() || !is_dir(cc_dir('data/b'))) {
         return [];
     }
     $by = [];
@@ -330,8 +441,9 @@ function cc_runner(): string
 {
     $st        = cc_state();
     $wantBuild = $st['want'] === 'build';
-    $wantList  = !$wantBuild && cc_meta() && cc_has_edges() && (int) val("SELECT COUNT(*) FROM cc_lists WHERE status = 'wait'");
-    if (!$wantBuild && !$wantList) {
+    $wantConv  = !$wantBuild && cc_meta() && empty(cc_meta()['bin']);
+    $wantList  = !$wantBuild && !$wantConv && cc_meta() && cc_has_edges() && (int) val("SELECT COUNT(*) FROM cc_lists WHERE status = 'wait'");
+    if (!$wantBuild && !$wantConv && !$wantList) {
         return '';
     }
     @mkdir(cc_dir(), 0775, true);
@@ -346,6 +458,10 @@ function cc_runner(): string
         if ($wantBuild) {
             cc_build();
             return 'ccgraph: built';
+        }
+        if ($wantConv) {
+            cc_convert_bin();
+            return 'ccgraph: converted to binary';
         }
         return 'ccgraph lists: ' . cc_run_lists();
     } catch (Throwable $e) {
@@ -669,7 +785,10 @@ function cc_build(): void
     cc_progress('merge', 0, 'Gộp dữ liệu', true);
     $out = $dir . '/out';
     cc_rmdir($out);
-    @mkdir($out . '/b', 0775, true);
+    @mkdir($out . '/x', 0775, true);
+    if ($keep) {
+        @mkdir($out . '/b', 0775, true);
+    }
     $counts = (string) file_get_contents($countsF);
     $vb     = new CcBuckets($dir . '/vb');
     $rb     = new CcBuckets($dir . '/rb');
@@ -695,11 +814,14 @@ function cc_build(): void
             $txt .= $rev . "\t" . $id . "\t" . $rd . "\t" . $sc . "\t" . ($pos ?? '') . "\n";
             $withRd += $rd > 0 ? 1 : 0;
         }
-        file_put_contents($out . '/b/' . $b . '.gz', gzencode($txt, 6));
+        cc_write_bin($b, $txt, $out . '/x');
+        if ($keep) {
+            file_put_contents($out . '/b/' . $b . '.gz', gzencode($txt, 6)); // cần tên + id để lấy danh sách ref domain
+        }
         cc_progress('merge', 100 * ($b + 1) / CC_BUCKETS, 'Gộp dữ liệu: ô ' . ($b + 1) . '/' . CC_BUCKETS);
     }
     unset($counts);
-    $meta = ['release' => $rel, 'domains' => $n, 'with_rd' => $withRd, 'ranked' => $ranked, 'edges' => (int) $done['edges'], 'built_at' => now(), 'keep_edges' => $keep];
+    $meta = ['release' => $rel, 'domains' => $n, 'with_rd' => $withRd, 'ranked' => $ranked, 'edges' => (int) $done['edges'], 'built_at' => now(), 'keep_edges' => $keep, 'bin' => true];
     file_put_contents($out . '/meta.json', json_encode($meta, JSON_UNESCAPED_SLASHES));
     if ($keep && is_file($edgesF)) {
         rename($edgesF, $out . '/edges.txt.gz');
@@ -751,7 +873,7 @@ function cc_run_lists(): int
         return 0;
     }
     q("UPDATE cc_lists SET status = 'run' WHERE id IN (" . implode(',', array_map(fn($j) => (int) $j['id'], $jobs)) . ')');
-    $hit     = cc_lookup(array_unique(array_column($jobs, 'domain')));
+    $hit     = cc_lookup_text(array_unique(array_column($jobs, 'domain')));
     $targets = [];
     foreach ($jobs as $j) {
         if (isset($hit[$j['domain']])) {

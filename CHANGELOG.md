@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.10.2 (10/12/2026)
+
+- Sửa lỗi trang Check ref domain báo "Allowed memory size … exhausted": trước đây mỗi lần tra giữ tới 48 ô dữ liệu đã giải nén (khoảng 3 MB mỗi ô) trong bộ nhớ, vượt giới hạn 128 MB của PHP.
+- Dữ liệu ref domain chuyển sang dạng nhị phân tra nhanh (file 16 byte / tên, tìm kiếm nhị phân, không phải giải nén): tra 10.000 tên chỉ cần vài MB bộ nhớ và dưới 1 giây. Dữ liệu đã tải không phải tải lại: cron tự đổi sang dạng mới trong vài phút sau khi cập nhật.
+
 ## v0.10.1 (10/12/2026)
 
 - Trang lô check tên miền có ô **Hiển thị** 50 / 100 / 200 / 500 / 1.000 tên mỗi trang (mặc định 200), tool nhớ lựa chọn cho các lần sau; tick chọn và xuất tên đã chọn áp dụng cho cả trang đang xem.
