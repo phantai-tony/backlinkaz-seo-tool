@@ -113,6 +113,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.10.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+- Trang lô `/domains/{id}`: ô **Hiển thị** (`?n=50|100|200|500|1000`, mặc định 200), nhớ trong cookie `dc_per` một năm.
+
 ## Nâng cấp lên v0.10.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.0: `bash /root/deploy-tool.sh`. Schema 9: tự thêm bảng `cc_lists` và 3 cột vào `dc_items` ở lần mở trang đầu tiên.
