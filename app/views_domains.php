@@ -86,16 +86,52 @@ function dc_kpis_html(array $s): string
         . '</div>';
 }
 
-function dc_tabs_html(int $id, array $s, string $v): string
+function dc_tabs_html(int $id, array $s, string $v, array $keep = []): string
 {
-    $tab = fn(string $key, string $label, int $n): string => '<a href="' . e(dc_url($id, '', $key !== '' ? ['v' => $key] : [])) . '"' . ($v === $key ? ' class="on" aria-current="page"' : '') . '>' . e($label) . ' <span>' . lc_n($n) . '</span></a>';
-    $h   = $tab('', 'Tất cả', $s['total']) . ($s['buy'] ? $tab('buy', 'Đáng chú ý để mua', $s['buy']) : '') . ($s['spam'] || $v === 'spam' ? $tab('spam', 'Dấu hiệu spam', $s['spam']) : '');
-    foreach (DC_VERDICTS as $key => [$label]) {
+    $tab = fn(string $key, string $label, int $n, string $tone): string => '<a href="' . e(dc_url($id, '', array_filter(['v' => $key ?: null] + $keep))) . '" class="t-' . $tone . ($v === $key ? ' on" aria-current="page"' : '"') . '>' . e($label) . ' <span>' . lc_n($n) . '</span></a>';
+    $h   = $tab('', 'Tất cả', $s['total'], 'all') . ($s['buy'] || $v === 'buy' ? $tab('buy', 'Đáng chú ý để mua', $s['buy'], 'buy') : '') . ($s['spam'] || $v === 'spam' ? $tab('spam', 'Dấu hiệu spam', $s['spam'], 'spam') : '');
+    foreach (DC_VERDICTS as $key => [$label, $tone]) {
         if ($s[$key] || $v === $key) {
-            $h .= $tab($key, $label, $s[$key]);
+            $h .= $tab($key, $label, $s[$key], $tone);
         }
     }
     return $h;
+}
+
+/** Đuôi tên miền (phần sau tên chính: com, net, com.vn…) trong SQL; tên trong lô luôn là tên miền chính. */
+const DC_SUFFIX_SQL = "SUBSTR(domain, INSTR(domain, '.') + 1)";
+
+/** Đuôi hợp lệ từ ?tld= (bỏ dấu chấm đầu). */
+function dc_tld_param(string $raw): string
+{
+    $t = strtolower(ltrim(trim($raw), '.'));
+    return preg_match('/^[a-z0-9-]+(?:\.[a-z0-9-]+)?$/', $t) && strlen($t) <= 70 ? $t : '';
+}
+
+/** Số tên theo từng đuôi trong phần đang xem (theo bộ lọc kết quả), nhiều nhất trước. */
+function dc_tld_counts(int $id, string $v): array
+{
+    $out = [];
+    foreach (rows('SELECT ' . DC_SUFFIX_SQL . ' t, COUNT(*) n FROM dc_items WHERE batch_id = ?' . dc_view_where($v) . ' GROUP BY ' . DC_SUFFIX_SQL . ' ORDER BY COUNT(*) DESC, t', [$id]) as $r) {
+        $out[(string) $r['t']] = (int) $r['n'];
+    }
+    return $out;
+}
+
+/** Số tên theo kết luận trong một đuôi (cho các tab lọc khi đang chọn đuôi). */
+function dc_stats_tld(int $id, string $tld, array $s): array
+{
+    $w = ' AND ' . DC_SUFFIX_SQL . ' = ?';
+    foreach (array_keys(DC_VERDICTS) as $k) {
+        $s[$k] = 0;
+    }
+    foreach (rows('SELECT verdict, COUNT(*) n FROM dc_items WHERE batch_id = ?' . $w . ' GROUP BY verdict', [$id, $tld]) as $r) {
+        $s[$r['verdict']] = (int) $r['n'];
+    }
+    $s['total'] = array_sum(array_map(fn($k) => $s[$k], array_keys(DC_VERDICTS)));
+    $s['buy']   = array_sum(array_map(fn($k) => $s[$k], DC_BUYABLE));
+    $s['spam']  = (int) val('SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND wb_flag IS NOT NULL' . $w, [$id, $tld]);
+    return $s;
 }
 
 /* ---------- Danh sách lô + tạo lô ---------- */
@@ -105,10 +141,10 @@ const DC_SOURCES = ['paste' => 'Dán danh sách', 'site' => 'Quét website', 'wa
 /** Ô tạo lô: 3 cách (dán danh sách, quét từ website, nhập file backlink). */
 function dc_create_html(string $new): string
 {
-    $tabs = ['paste' => 'Dán danh sách tên miền', 'site' => 'Quét domain từ website', 'import' => 'Nhập file backlink'];
-    $h    = '<section class="panel" id="new"><h2>Tạo lô check tên miền</h2><nav class="seg-control dc-src" aria-label="Cách lấy tên miền">';
-    foreach ($tabs as $k => $label) {
-        $h .= '<a href="' . e(url('/domain-check', $k === 'paste' ? [] : ['new' => $k])) . '#new"' . ($new === $k ? ' class="on" aria-current="page"' : '') . '>' . e($label) . '</a>';
+    $tabs = ['paste' => ['Dán danh sách tên miền', 'domaincheck'], 'site' => ['Quét domain từ website', 'domainharvest'], 'import' => ['Nhập file backlink', 'backlinkimport']];
+    $h    = '<section class="panel" id="new"><h2>Tạo lô check tên miền</h2><nav class="dc-src" aria-label="Cách lấy tên miền">';
+    foreach ($tabs as $k => [$label, $ic]) {
+        $h .= '<a href="' . e(url('/domain-check', $k === 'paste' ? [] : ['new' => $k])) . '#new" class="dc-src-' . $k . ($new === $k ? ' on" aria-current="page"' : '"') . '>' . svg_icon($ic, 18) . '<span>' . e($label) . '</span></a>';
     }
     $h   .= '</nav>';
     $name = '<div class="lc-grid"><label>Tên lô<input name="name" maxlength="150" placeholder="Có thể để trống"></label><label>Ghi chú<input name="note" maxlength="300" placeholder="Có thể để trống"></label></div>';
@@ -208,8 +244,8 @@ function dh_filter_fields(?array $job): string
 {
     $only = $job ? implode(', ', dh_paths($job['only_paths'])) : '';
     $skip = $job ? implode(', ', dh_paths($job['skip_paths'])) : '';
-    return '<div class="lc-grid"><label>Chỉ quét đường dẫn chứa<input name="only_paths" maxlength="500" value="' . e($only) . '" placeholder="vd. /currencies/, /exchanges/ (để trống = mọi trang)" spellcheck="false" autocomplete="off"></label>'
-        . '<label>Bỏ qua đường dẫn chứa<input name="skip_paths" maxlength="500" value="' . e($skip) . '" placeholder="vd. /tag/, /page/, ?sort=" spellcheck="false" autocomplete="off"></label></div>'
+    return '<div class="lc-grid"><label>Chỉ quét đường dẫn chứa<input name="only_paths" maxlength="500" value="' . e($only) . '" placeholder="vd. /url (để trống = mọi trang)" spellcheck="false" autocomplete="off"></label>'
+        . '<label>Bỏ qua đường dẫn chứa<input name="skip_paths" maxlength="500" value="' . e($skip) . '" placeholder="vd. /url" spellcheck="false" autocomplete="off"></label></div>'
         . '<p class="dc-opts"><label class="chk"><input type="checkbox" name="sitemap" value="1" checked> <b>Đọc sitemap.xml trước</b> <span class="muted">lấy ngay toàn bộ trang website khai báo (kể cả sitemap ở tên miền con), không phải đi dò từng link</span></label>'
         . '<label class="chk"><input type="checkbox" name="lang" value="1" checked> <b>Bỏ qua bản dịch</b> <span class="muted">không đọc /vi/, /ja/, /ar/… vì link ra ngoài thường trùng bản gốc (tự tắt nếu trang chủ nằm trong thư mục ngôn ngữ)</span></label></p>'
         . '<p class="hint">Lọc đường dẫn: gõ một phần địa chỉ, cách nhau bằng dấu phẩy. Trang chủ và file sitemap luôn được đọc.</p>';
@@ -262,7 +298,7 @@ function dh_continue_html(int $id, array $job): string
     $next = min(DH_LIMIT_PAGES, max((int) $job['max_pages'], $done) + 5000);
     return '<details class="panel dc-more"><summary><b>Quét tiếp</b> <span class="muted">đọc thêm trang chưa đọc, giữ nguyên ' . lc_n((int) $job['domains_new']) . ' tên miền đã có</span></summary>'
         . '<form method="post" action="' . e(dc_url($id, '/continue')) . '">' . csrf_field()
-        . '<p class="hint">Trang đã đọc không đọc lại. Có sitemap thì công cụ lấy thêm trang từ sitemap; dùng bộ lọc đường dẫn để dồn lượt cho trang có giá trị (vd. trang coin, trang sàn).</p>'
+        . '<p class="hint">Trang đã đọc không đọc lại. Có sitemap thì công cụ lấy thêm trang từ sitemap; dùng bộ lọc đường dẫn để dồn lượt cho nhóm trang có giá trị.</p>'
         . '<div class="lc-grid"><label>Số trang tối đa (tính cả ' . lc_n($done) . ' trang đã đọc)<input type="number" name="max_pages" min="' . ($done + 10) . '" max="' . DH_LIMIT_PAGES . '" step="10" value="' . $next . '"></label></div>'
         . dh_filter_fields($job) . '<p class="lc-actions"><button class="btn">Quét tiếp</button></p></form></details>';
 }
@@ -345,9 +381,9 @@ function do_dh_import(): never
 const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'age' => 'Lâu đời nhất (Wayback)'];
 
 /** Điều kiện lọc theo tab. */
-function dc_view_where(string $v): string
+function dc_view_where(string $v, string $tld = ''): string
 {
-    return $v === 'buy' ? " AND verdict IN ('" . implode("','", DC_BUYABLE) . "')" : ($v === 'spam' ? ' AND wb_flag IS NOT NULL' : (isset(DC_VERDICTS[$v]) ? " AND verdict = '" . $v . "'" : ''));
+    return ($tld !== '' ? ' AND ' . DC_SUFFIX_SQL . ' = ' . db()->quote($tld) : '') . ($v === 'buy' ? " AND verdict IN ('" . implode("','", DC_BUYABLE) . "')" : ($v === 'spam' ? ' AND wb_flag IS NOT NULL' : (isset(DC_VERDICTS[$v]) ? " AND verdict = '" . $v . "'" : '')));
 }
 
 /** Tiến độ của lô: việc quét, hàng đợi check, hàng đợi Wayback. Trả về [còn việc?, dòng chữ, phần trăm]. */
@@ -383,13 +419,14 @@ function page_dc_batch(int $id): void
     $v     = $v === 'buy' || $v === 'spam' || isset(DC_VERDICTS[$v]) ? $v : '';
     $sort  = (string) ($_GET['sort'] ?? '');
     $sort  = isset(DC_SORTS[$sort]) ? $sort : '';
+    $tld   = dc_tld_param((string) ($_GET['tld'] ?? ''));
     $per   = 200;
     $page  = max(1, (int) ($_GET['p'] ?? 1));
-    $w     = 'batch_id = ?' . dc_view_where($v);
+    $w     = 'batch_id = ?' . dc_view_where($v, $tld);
     $n     = (int) val("SELECT COUNT(*) FROM dc_items WHERE $w", [$id]);
     $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
     $items = rows("SELECT * FROM dc_items WHERE $w ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
-    $keep  = array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]);
+    $keep  = array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $sort ?: null]);
 
     $h                    = '';
     [$busy, $label, $pct] = dc_progress($id, $s, $job);
@@ -408,12 +445,25 @@ function page_dc_batch(int $id): void
     $h .= '<div data-dc-kpis>' . dc_kpis_html($s) . '</div>';
     $sorts = '';
     foreach (DC_SORTS as $k => $lbl) {
-        $sorts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $k ?: null]))) . '"' . ($k === $sort ? ' selected' : '') . '>' . e($lbl) . '</option>';
+        $sorts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $k ?: null]))) . '"' . ($k === $sort ? ' selected' : '') . '>' . e($lbl) . '</option>';
     }
-    $h .= '<div class="toolbar"><nav class="seg-control" aria-label="Lọc theo kết quả">' . dc_tabs_html($id, $s, $v) . '</nav>'
-        . '<label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label></div>';
+    $tlds = dc_tld_counts($id, $v);
+    if ($tld !== '' && !isset($tlds[$tld])) {
+        $tlds[$tld] = 0;
+    }
+    $opts = '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]))) . '">Mọi đuôi (' . lc_n(array_sum($tlds)) . ')</option>';
+    foreach ($tlds as $t => $c) {
+        $opts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'tld' => $t, 'sort' => $sort ?: null]))) . '"' . ($t === $tld ? ' selected' : '') . '>.' . e($t) . ' (' . lc_n($c) . ')</option>';
+    }
+    $tabStats = $tld !== '' ? dc_stats_tld($id, $tld, $s) : $s;
+    $h .= '<div class="toolbar dc-toolbar"><nav class="seg-control dc-vtabs" aria-label="Lọc theo kết quả">' . dc_tabs_html($id, $tabStats, $v, array_filter(['tld' => $tld ?: null, 'sort' => $sort ?: null])) . '</nav>'
+        . '<div class="dc-pick"><label class="dc-sort' . ($tld !== '' ? ' on' : '') . '">Đuôi <select data-dc-go aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
+        . '<label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label></div></div>';
+    if ($tld !== '') {
+        $h .= '<p class="hint dc-tldnote">Đang xem đuôi <b>.' . e($tld) . '</b>: ' . lc_n($n) . ' tên. <a href="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]))) . '">Bỏ lọc đuôi</a></p>';
+    }
 
-    $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '">'
+    $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="tld" value="' . e($tld) . '">'
         . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
         . '<button class="btn" type="submit" name="scope" value="picked" data-dc-need disabled>Check lại tên đã chọn</button>'
         . '<button class="btn quiet" type="submit" name="scope" value="picked" formaction="' . e(dc_url($id, '/wayback')) . '" data-dc-need disabled title="Năm có bản lưu, tiêu đề cũ, dấu hiệu spam (tên mua được tự lấy)">Lấy lịch sử Wayback</button>'
@@ -498,14 +548,20 @@ function do_dc_wayback(int $id): never
     $w = dc_scope_where();
     $n = $w === null ? 0 : q("UPDATE dc_items SET wb_state = 'wait', wb_next = NULL, wb_tries = 0 WHERE batch_id = ?" . $w, [$id])->rowCount();
     flash($n ? 'Đã xếp ' . lc_n($n) . ' tên miền vào hàng lấy lịch sử Wayback (khoảng 8 giây một tên).' : 'Chưa tick tên miền nào.', $n ? 'ok' : 'err');
-    redirect('/domains/' . $id, array_filter(['v' => (string) ($_POST['v'] ?? '') ?: null]));
+    redirect('/domains/' . $id, dc_keep_post());
+}
+
+/** Bộ lọc đang xem gửi kèm form (để quay lại đúng chỗ). */
+function dc_keep_post(): array
+{
+    return array_filter(['v' => (string) ($_POST['v'] ?? '') ?: null, 'tld' => dc_tld_param((string) ($_POST['tld'] ?? '')) ?: null]);
 }
 
 /** Điều kiện các tên đã tick, hoặc các tên đang xem theo bộ lọc. */
 function dc_scope_where(): ?string
 {
     if (($_POST['scope'] ?? '') === 'view') {
-        return dc_view_where((string) ($_POST['v'] ?? ''));
+        return dc_view_where((string) ($_POST['v'] ?? ''), dc_tld_param((string) ($_POST['tld'] ?? '')));
     }
     $ids = array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($_POST['ids'] ?? []), fn($x) => is_string($x) && ctype_digit($x))))), 0, DH_MAX_DOMAINS);
     return $ids ? ' AND id IN (' . implode(',', $ids) . ')' : null;
@@ -521,7 +577,7 @@ function do_dc_recheck(int $id): never
         $n = q('UPDATE dc_items SET next_check_at = ?, tries = 0 WHERE batch_id = ?' . $w, [now(), $id])->rowCount();
         flash($n ? 'Đã xếp ' . lc_n($n) . ' tên miền vào hàng đợi check lại.' : 'Không có tên miền nào để check lại.', $n ? 'ok' : 'err');
     }
-    redirect('/domains/' . $id, array_filter(['v' => (string) ($_POST['v'] ?? '') ?: null]));
+    redirect('/domains/' . $id, dc_keep_post());
 }
 
 function do_dc_remove(int $id): never
@@ -530,7 +586,7 @@ function do_dc_remove(int $id): never
     $w = dc_scope_where();
     $n = $w === null || ($_POST['scope'] ?? '') === 'view' ? 0 : q('DELETE FROM dc_items WHERE batch_id = ?' . $w, [$id])->rowCount();
     flash($n ? 'Đã xóa ' . lc_n($n) . ' tên miền khỏi lô.' : 'Chưa tick tên miền nào.', $n ? 'ok' : 'err');
-    redirect('/domains/' . $id);
+    redirect('/domains/' . $id, dc_keep_post());
 }
 
 function do_dc_add(int $id): never

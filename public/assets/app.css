@@ -568,7 +568,31 @@ a.src{display:inline-block}
 .dc-res .cellnote{max-width:none}
 .toolbar>.btn{flex:none}
 /* Quét domain từ website / file backlink (v0.7.0) */
-.dc-src{margin:4px 0 16px;width:max-content}
+/* Ba cách tạo lô: mỗi cách một màu (v0.9.1) */
+.dc-src{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 18px}
+.dc-src a{--c:var(--pri);--cb:#e8eefc;display:inline-flex;align-items:center;gap:8px;padding:9px 16px 9px 12px;border-radius:999px;border:1.5px solid var(--cb);background:var(--cb);color:var(--c);font-size:14px;font-weight:600;white-space:nowrap;transition:background .15s,border-color .15s,box-shadow .15s}
+.dc-src a .ic{flex:none}
+.dc-src a:hover{text-decoration:none;border-color:var(--c)}
+.dc-src a.on{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 2px 8px color-mix(in srgb,var(--c) 35%,transparent)}
+.dc-src a.dc-src-paste{--c:#1e40af;--cb:#e8eefc}
+.dc-src a.dc-src-site{--c:#0f766e;--cb:#e0f2ef}
+.dc-src a.dc-src-import{--c:#7c3aed;--cb:#f0e9fd}
+@media (max-width:640px){.dc-src a{flex:1 1 100%;justify-content:flex-start}}
+/* Tab lọc kết quả có màu theo nhóm */
+.dc-vtabs a span{display:inline-block;min-width:18px;padding:0 7px;margin-left:4px;border-radius:999px;font-size:12px;font-weight:600;line-height:20px;text-align:center;background:#dfe5ee;color:var(--mut)}
+.dc-vtabs a.t-buy span,.dc-vtabs a.t-good span{background:var(--ok-bg);color:var(--ok)}
+.dc-vtabs a.t-serious span{background:#fdeadb;color:#a2410b}
+.dc-vtabs a.t-warning span{background:var(--warn-bg);color:var(--warn)}
+.dc-vtabs a.t-spam span{background:var(--bad-bg);color:var(--bad)}
+.dc-vtabs a.t-all span{background:#e6edfd;color:var(--pri)}
+.dc-vtabs a.on.t-buy,.dc-vtabs a.on.t-good{color:var(--ok)}
+.dc-vtabs a.on.t-serious{color:#a2410b}
+.dc-vtabs a.on.t-warning{color:var(--warn)}
+.dc-vtabs a.on.t-spam{color:var(--bad)}
+.dc-vtabs a.on{box-shadow:inset 0 -2px 0 currentColor}
+.dc-pick{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.dc-sort.on select{border-color:var(--pri);color:var(--pri);font-weight:600}
+.dc-tldnote{margin:-6px 0 12px}
 .dc-modes{border:0;padding:0;margin:14px 0 4px}
 .dc-modes legend{font-weight:600;margin-bottom:6px;padding:0}
 .dc-modes .chk{margin:4px 0;flex-wrap:wrap;align-items:baseline}
