@@ -5,7 +5,7 @@ declare(strict_types=1);
 function rd_render(string $title, string $body, array $crumbs = [], string $sub = ''): void
 {
     render($title, $body, ['nav' => 'refdomain', 'tool' => 'refdomain', 'crumbs' => array_merge([['Index & backlink', '/tools']], $crumbs), 'js' => 'domains.js',
-        'sub' => $sub !== '' ? $sub : '<p class="sub">Số tên miền trỏ link về (ref domain) và điểm uy tín của bất kỳ tên miền nào, tính từ dữ liệu mở của Common Crawl. Miễn phí, không qua công cụ bên thứ ba.</p>']);
+        'sub' => $sub !== '' ? $sub : '<p class="sub">Ước tính số website thật trỏ link về (RD chất lượng) và điểm uy tín của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl. Miễn phí; không thay được số của Ahrefs.</p>']);
 }
 
 /** Dòng cho biết bản dữ liệu đang dùng, hoặc hướng dẫn khi chưa có. */
@@ -22,7 +22,7 @@ function rd_data_note(): string
             . '</div>';
     }
     return '<p class="hint rd-src">Dữ liệu: Common Crawl bản <b>' . e($m['release']) . '</b> (' . lc_n((int) $m['domains']) . ' tên miền, ' . lc_n((int) $m['edges']) . ' cặp liên kết), xử lý ' . e(lc_dt($m['built_at'], 'd/m/Y')) . '.'
-        . ' Số liệu thấp hơn Ahrefs / Semrush vì Common Crawl thu thập ít trang hơn; dùng để so sánh các tên miền với nhau.</p>';
+        . ' Đây là <b>RD chất lượng (ước tính)</b>: thường chỉ bằng một phần nhỏ số của Ahrefs vì Common Crawl hầu như không thu thập site tự sinh / spam; dùng để lọc và so sánh, cần số đầy đủ thì xem Ahrefs.</p>';
 }
 
 function rd_score_html(?int $score, ?int $pos): string
@@ -55,7 +55,7 @@ function page_rd(): void
     $hit = $list ? cc_lookup($list) : [];
     $fmt = (string) ($_POST['fmt'] ?? '');
     if ($list && in_array($fmt, ['csv', 'xlsx'], true) && cc_meta()) {
-        $rows = [['STT', 'Tên miền', 'Ref domain (Common Crawl)', 'Điểm CC (0-100)', 'Hạng harmonic centrality', 'Bản dữ liệu']];
+        $rows = [['STT', 'Tên miền', 'RD chất lượng ước tính (Common Crawl)', 'Điểm CC (0-100)', 'Hạng harmonic centrality', 'Bản dữ liệu']];
         foreach ($list as $i => $d) {
             $r      = $hit[$d] ?? null;
             $rows[] = [$i + 1, $d, $r ? $r['rd'] : 0, $r && $r['score'] !== null ? $r['score'] : '', $r && $r['pos'] ? $r['pos'] : '', cc_meta()['release']];
@@ -72,7 +72,7 @@ function page_rd(): void
         $h   .= '<section class="panel flush"><div class="panelhead pad"><h2>Kết quả <span class="muted">(' . lc_n(count($list)) . ' tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
             . '<form method="post" action="' . e(url('/refdomains')) . '" class="rd-exp">' . csrf_field() . $keep
             . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form></div>'
-            . '<table class="lc-table rd-table"><thead><tr><th class="num">#</th><th>Tên miền</th><th class="num">Ref domain</th><th>Điểm CC</th><th class="num">Hạng</th>' . (cc_has_edges() ? '<th></th>' : '') . '</tr></thead><tbody>';
+            . '<table class="lc-table rd-table"><thead><tr><th class="num">#</th><th>Tên miền</th><th class="num">RD chất lượng (ước tính)</th><th>Điểm CC</th><th class="num">Hạng</th>' . (cc_has_edges() ? '<th></th>' : '') . '</tr></thead><tbody>';
         foreach ($list as $i => $d) {
             $r  = $hit[$d] ?? null;
             $h .= '<tr><td class="num muted">' . ($i + 1) . '</td><td><b>' . e($d) . '</b></td>'
@@ -84,7 +84,7 @@ function page_rd(): void
         $h .= '</tbody></table></section>';
     }
     $h .= '<section class="panel"><h2>Cách tính</h2><ul class="rd-how">'
-        . '<li><b>Ref domain</b>: số tên miền khác có ít nhất một link trỏ tới tên miền này trong các trang Common Crawl thu thập 3 tháng của bản dữ liệu. Không có <b>số backlink</b> (số trang trỏ link) vì dữ liệu chỉ ghi “tên miền A có link tới tên miền B”.</li>'
+        . '<li><b>RD chất lượng (ước tính)</b>: số tên miền khác có link trỏ tới tên miền này trong các trang Common Crawl thu thập 3 tháng của bản dữ liệu. Common Crawl chủ yếu đọc website thật, hầu như bỏ qua site tự sinh / spam, nên số này thường chỉ bằng một phần nhỏ “Ref. domains” của Ahrefs (với tên miền crypto hết hạn có khi chỉ 1%), nhưng bám sát DR hơn. Không có số backlink.</li>'
         . '<li><b>Điểm CC</b> (0–100): đổi hạng harmonic centrality của Common Crawl theo thang log; 100 là tên miền đứng đầu. Dùng tương tự DR để so sánh, không phải DR của Ahrefs.</li>'
         . '<li>Dữ liệu cập nhật khi quản trị viên tải bản phát hành mới (khoảng mỗi quý), chậm 1–3 tháng so với hiện tại.</li></ul>'
         . (cc_has_edges() ? '<p><a class="btn quiet" href="' . e(url('/refdomains/lists')) . '">Các danh sách ref domain đã lấy</a></p>' : '') . '</section>';

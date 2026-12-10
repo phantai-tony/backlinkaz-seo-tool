@@ -22,7 +22,7 @@ function dc_row_html(array $it, int $no): string
     $src  = ['rdap' => 'RDAP', 'whois' => 'WHOIS', 'dns' => 'DNS'][(string) $it['source']] ?? '';
     return '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $it['id'] . '" aria-label="Chọn ' . e($it['domain']) . '"></td>'
         . '<td class="num muted dc-no">' . $no . '</td>'
-        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . dc_cc_html($it) . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
+        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . dc_ah_html($it) . dc_cc_html($it) . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
         . '<td class="dc-res"' . ($it['statuses'] ? ' title="Trạng thái đầy đủ: ' . e((string) $it['statuses']) . '"' : '') . '>' . dc_vbadge((string) $it['verdict']) . ($note ? '<small class="cellnote">' . e(short(implode('. ', $note), 160)) . '</small>' : '') . '</td>'
         . '<td class="nowrap">' . ($it['created_on'] ? e(lc_dt($it['created_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . ($it['expires_on'] ? e(lc_dt($it['expires_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
@@ -52,8 +52,19 @@ function dc_cc_html(array $it): string
         return '';
     }
     $rd = (int) $it['cc_rd'];
-    return '<small class="cellnote dc-cc" title="Theo dữ liệu mở Common Crawl bản ' . e((string) $it['cc_rel']) . '"><span class="dc-ccrd' . ($rd ? '' : ' zero') . '">' . lc_n($rd) . ' ref domain</span>'
+    return '<small class="cellnote dc-cc" title="RD chất lượng (ước tính): số website thật trỏ link về theo dữ liệu mở Common Crawl bản ' . e((string) $it['cc_rel']) . '; thường thấp hơn Ahrefs vì không đếm site tự sinh / spam"><span class="dc-ccrd' . ($rd ? '' : ' zero') . '">RD chất lượng ≈ ' . lc_n($rd) . '</span>'
         . ($it['cc_score'] !== null ? ' · điểm CC <b>' . (int) $it['cc_score'] . '</b>' : '') . '</small>';
+}
+
+/** Chỉ số Ahrefs đã nhập từ file Batch Analysis. */
+function dc_ah_html(array $it): string
+{
+    if (($it['ah_at'] ?? null) === null) {
+        return '';
+    }
+    $dr = $it['ah_dr'] !== null ? (float) $it['ah_dr'] : null;
+    return '<small class="cellnote dc-ah" title="Theo file Ahrefs nhập ' . e(lc_dt((string) $it['ah_at'])) . '">Ahrefs: ' . ($dr !== null ? '<b class="dc-dr' . ($dr >= 20 ? ' hi' : '') . '">DR ' . e(rtrim(rtrim(number_format($dr, 1, '.', ''), '0'), '.')) . '</b>' : '')
+        . ($it['ah_rd'] !== null ? ' · ' . lc_n((int) $it['ah_rd']) . ' RD' : '') . ($it['ah_bl'] !== null ? ' · ' . lc_n((int) $it['ah_bl']) . ' backlink' : '') . '</small>';
 }
 
 /** Lịch sử Wayback: năm đầu – năm cuối, số năm, tiêu đề cũ, dấu hiệu spam. */
@@ -405,7 +416,7 @@ function do_dh_import(): never
 
 /* ---------- Trang một lô ---------- */
 
-const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'rd' => 'Ref domain nhiều nhất', 'score' => 'Điểm CC cao nhất', 'age' => 'Lâu đời nhất (Wayback)'];
+const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'dr' => 'DR Ahrefs cao nhất', 'ahrd' => 'RD Ahrefs nhiều nhất', 'rd' => 'RD chất lượng (ước tính) nhiều nhất', 'score' => 'Điểm CC cao nhất', 'age' => 'Lâu đời nhất (Wayback)'];
 
 /** Điều kiện lọc theo tab. */
 function dc_view_where(string $v, string $tld = ''): string
@@ -451,7 +462,7 @@ function page_dc_batch(int $id): void
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $w     = 'batch_id = ?' . dc_view_where($v, $tld);
     $n     = (int) val("SELECT COUNT(*) FROM dc_items WHERE $w", [$id]);
-    $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'rd' => '(cc_rd IS NULL), cc_rd DESC, sort', 'score' => '(cc_score IS NULL), cc_score DESC, cc_rd DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
+    $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'rd' => '(cc_rd IS NULL), cc_rd DESC, sort', 'dr' => '(ah_dr IS NULL), ah_dr DESC, ah_rd DESC, sort', 'ahrd' => '(ah_rd IS NULL), ah_rd DESC, sort', 'score' => '(cc_score IS NULL), cc_score DESC, cc_rd DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
     $items = rows("SELECT * FROM dc_items WHERE $w ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
     $keep  = array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $sort ?: null]);
 
@@ -469,6 +480,7 @@ function page_dc_batch(int $id): void
             $h .= dh_continue_html($id, $job);
         }
     }
+    $h .= dc_ahrefs_form($id);
     $h .= '<div data-dc-kpis>' . dc_kpis_html($s) . '</div>';
     $sorts = '';
     foreach (DC_SORTS as $k => $lbl) {
@@ -698,7 +710,7 @@ function do_dc_export(int $id): never
     $rows = dc_export_rows(rows('SELECT * FROM dc_items WHERE batch_id = ?' . $w . ' ORDER BY ' . (($b['source'] ?? '') !== 'paste' && ($b['source'] ?? '') !== '' ? 'refs DESC, sort' : 'sort, id'), [$id]));
     $name = 'check-ten-mien' . $part . '-' . gmdate('Ymd-Hi', time() + 7 * 3600);
     if ((string) ($_POST['fmt'] ?? $_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
-        $bytes = Xlsx::build(['Tên miền' => [$rows, [6, 32, 20, 14, 14, 10, 30, 40, 40, 8, 17, 50, 9, 50, 12, 12, 10, 50, 24, 12, 10]]]);
+        $bytes = Xlsx::build(['Tên miền' => [$rows, [6, 32, 20, 14, 14, 10, 30, 40, 40, 8, 17, 50, 9, 50, 12, 12, 10, 50, 24, 14, 10, 10, 12, 12]]]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
         header('Content-Length: ' . strlen($bytes));
@@ -713,4 +725,36 @@ function do_dc_export(int $id): never
         fputcsv($out, array_map(fn($x) => is_string($x) && preg_match('/^[=+\-@]/', $x) ? "'" . $x : $x, $r), ',', '"', '');
     }
     exit;
+}
+
+/* ---------- Nhập chỉ số Ahrefs (Batch Analysis) vào lô ---------- */
+
+function dc_ahrefs_form(int $id): string
+{
+    $have = (int) val('SELECT COUNT(*) FROM dc_items WHERE batch_id = ? AND ah_at IS NOT NULL', [$id]);
+    return '<details class="panel dc-more"><summary><b>Nhập chỉ số Ahrefs</b> <span class="muted">' . ($have ? 'đã có DR / RD của ' . lc_n($have) . ' tên' : 'gắn DR, ref domain, backlink từ file Batch Analysis') . '</span></summary>'
+        . '<form method="post" enctype="multipart/form-data" action="' . e(dc_url($id, '/ahrefs')) . '">' . csrf_field()
+        . '<p class="hint">Xuất tên đang xem (ví dụ tab "Có thể đăng ký"), dán vào <b>Ahrefs → Batch Analysis</b>, xuất file (Excel .xlsx hoặc CSV) rồi chọn file ở đây. Tool gắn DR, ref domain, backlink vào đúng tên trong lô; xếp theo "DR Ahrefs cao nhất" để chọn tên mua.</p>'
+        . '<label>File Batch Analysis<input type="file" name="file" accept=".xlsx,.csv,.tsv,.txt" required></label>'
+        . '<p class="lc-actions"><button class="btn">Nhập chỉ số</button></p></form></details>';
+}
+
+function do_dc_ahrefs(int $id): never
+{
+    dc_batch($id);
+    $f   = $_FILES['file'] ?? null;
+    $err = is_array($f) ? (int) $f['error'] : UPLOAD_ERR_NO_FILE;
+    if ($err !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name']) || (int) $f['size'] > 20_000_000) {
+        flash($err === UPLOAD_ERR_OK ? 'File lớn hơn 20 MB.' : 'Chưa chọn file Ahrefs.', 'err');
+        redirect('/domains/' . $id);
+    }
+    try {
+        $res = ah_import($id, ah_read_table((string) $f['tmp_name'], (string) $f['name']));
+    } catch (Throwable $e) {
+        flash($e->getMessage(), 'err');
+        redirect('/domains/' . $id);
+    }
+    flash('Đã đọc ' . lc_n($res['rows']) . ' dòng, gắn chỉ số Ahrefs cho ' . lc_n($res['matched']) . ' tên trong lô'
+        . ($res['missing'] ? '; ' . lc_n(count($res['missing'])) . ' tên trong file không có trong lô (vd. ' . implode(', ', array_slice($res['missing'], 0, 3)) . ')' : '') . '.', $res['matched'] ? 'ok' : 'err');
+    redirect('/domains/' . $id, ['sort' => 'dr']);
 }

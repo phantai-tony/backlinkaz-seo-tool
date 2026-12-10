@@ -648,3 +648,7 @@ a.src{display:inline-block}
 .rd-table td,.rd-table th{vertical-align:middle}
 .rd-how{margin:0;padding-left:20px;line-height:1.6}
 .rd-how li{margin:4px 0}
+/* Chỉ số Ahrefs trong lô (v0.11.0) */
+.dc-ah{color:var(--ink)}
+.dc-dr{color:#9a3412}
+.dc-dr.hi{color:#c2410c;background:#ffedd5;padding:0 5px;border-radius:4px}
