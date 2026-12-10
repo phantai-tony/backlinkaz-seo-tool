@@ -109,6 +109,22 @@ function dc_tabs_html(int $id, array $s, string $v, array $keep = []): string
     return $h;
 }
 
+/** Số tên mỗi trang ở trang lô: chọn bằng ?n=, nhớ trong cookie cho các lần sau (mặc định 200). */
+const DC_PER_PAGE = [50, 100, 200, 500, 1000];
+
+function dc_per_page(): int
+{
+    $n = (int) ($_GET['n'] ?? 0);
+    if (in_array($n, DC_PER_PAGE, true)) {
+        if ((int) ($_COOKIE['dc_per'] ?? 0) !== $n) {
+            setcookie('dc_per', (string) $n, ['expires' => time() + 365 * 86400, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+        }
+        return $n;
+    }
+    $c = (int) ($_COOKIE['dc_per'] ?? 0);
+    return in_array($c, DC_PER_PAGE, true) ? $c : 200;
+}
+
 /** Đuôi tên miền (phần sau tên chính: com, net, com.vn…) trong SQL; tên trong lô luôn là tên miền chính. */
 const DC_SUFFIX_SQL = "SUBSTR(domain, INSTR(domain, '.') + 1)";
 
@@ -431,7 +447,7 @@ function page_dc_batch(int $id): void
     $sort  = (string) ($_GET['sort'] ?? '');
     $sort  = isset(DC_SORTS[$sort]) ? $sort : '';
     $tld   = dc_tld_param((string) ($_GET['tld'] ?? ''));
-    $per   = 200;
+    $per   = dc_per_page();
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $w     = 'batch_id = ?' . dc_view_where($v, $tld);
     $n     = (int) val("SELECT COUNT(*) FROM dc_items WHERE $w", [$id]);
@@ -466,10 +482,15 @@ function page_dc_batch(int $id): void
     foreach ($tlds as $t => $c) {
         $opts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'tld' => $t, 'sort' => $sort ?: null]))) . '"' . ($t === $tld ? ' selected' : '') . '>.' . e($t) . ' (' . lc_n($c) . ')</option>';
     }
+    $pers = '';
+    foreach (DC_PER_PAGE as $k) {
+        $pers .= '<option value="' . e(dc_url($id, '', $keep + ['n' => $k])) . '"' . ($k === $per ? ' selected' : '') . '>' . lc_n($k) . ' / trang</option>';
+    }
     $tabStats = $tld !== '' ? dc_stats_tld($id, $tld, $s) : $s;
     $h .= '<div class="toolbar dc-toolbar"><nav class="seg-control dc-vtabs" aria-label="Lọc theo kết quả">' . dc_tabs_html($id, $tabStats, $v, array_filter(['tld' => $tld ?: null, 'sort' => $sort ?: null])) . '</nav>'
         . '<div class="dc-pick"><label class="dc-sort' . ($tld !== '' ? ' on' : '') . '">Đuôi <select data-dc-go aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
-        . '<label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label></div></div>';
+        . '<label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label>'
+        . '<label class="dc-sort">Hiển thị <select data-dc-go aria-label="Số tên mỗi trang">' . $pers . '</select></label></div></div>';
     if ($tld !== '') {
         $h .= '<p class="hint dc-tldnote">Đang xem đuôi <b>.' . e($tld) . '</b>: ' . lc_n($n) . ' tên. <a href="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]))) . '">Bỏ lọc đuôi</a></p>';
     }

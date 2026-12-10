@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.10.1 (10/12/2026)
+
+- Trang lô check tên miền có ô **Hiển thị** 50 / 100 / 200 / 500 / 1.000 tên mỗi trang (mặc định 200), tool nhớ lựa chọn cho các lần sau; tick chọn và xuất tên đã chọn áp dụng cho cả trang đang xem.
+
 ## v0.10.0 (10/12/2026)
 
 - Công cụ mới **Check ref domain** (`/refdomains`, nhóm Index & backlink): số tên miền trỏ link về và **điểm CC** (0–100) của tối đa 10.000 tên miền mỗi lần, xuất Excel / CSV. Tính từ dữ liệu mở **Common Crawl** (web graph mức tên miền), server tự tải và tự tính, không qua API hay công cụ bên thứ ba.
