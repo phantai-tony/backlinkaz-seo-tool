@@ -111,6 +111,17 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.9.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.9.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+## Thay đổi ở v0.9.1
+
+- Ô tạo lô ở `/domain-check`: 3 cách là nút tròn có biểu tượng và màu riêng (`.dc-src-paste` xanh dương, `.dc-src-site` xanh ngọc, `.dc-src-import` tím; nút đang chọn tô đậm).
+- Trang lô `/domains/{id}`: tab lọc kết quả tô màu số đếm theo nhóm (mua được xanh lá, chờ chuộc cam, sắp hết hạn vàng, spam đỏ); thêm ô **Đuôi** (`?tld=com`, `?tld=com.vn`…) liệt kê các đuôi có trong phần đang xem kèm số tên, nhiều nhất trước. Khi chọn đuôi, số trên tab lọc tính trong đuôi đó; bộ lọc được giữ khi check lại, lấy Wayback, xóa tên.
+- Đuôi tính bằng phần sau dấu chấm đầu của tên miền chính (`SUBSTR(domain, INSTR(domain,'.')+1)`), nên `.vn` và `.com.vn` tách riêng.
+- Placeholder ô lọc đường dẫn: `vd. /url`.
+
 ## Nâng cấp lên v0.9.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.9.0:

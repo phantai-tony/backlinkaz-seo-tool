@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.9.1 (10/12/2026)
+
+- Ba cách tạo lô check tên miền (Dán danh sách, Quét domain từ website, Nhập file backlink) thành nút có biểu tượng và màu riêng (xanh dương, xanh ngọc, tím); tab lọc kết quả có số đếm tô màu theo nhóm.
+- Lô check tên miền có bộ lọc **Đuôi** (.com, .net, .io, .com.vn…) kèm số tên mỗi đuôi; dùng chung với tab lọc kết quả và cách xếp, "Check lại N tên đang xem" theo đúng bộ lọc.
+- Ô lọc đường dẫn khi quét website chỉ ghi ví dụ chung `/url`.
+
 ## v0.9.0 (10/12/2026)
 
 - Quét domain từ website **đọc sitemap.xml trước** (cả sitemap ở tên miền con và file .xml.gz), lấy ngay toàn bộ trang website khai báo.

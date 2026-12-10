@@ -67,8 +67,9 @@
   }
 
   // Chọn cách xếp
-  var go = $('select[data-dc-go]');
-  if (go) { go.addEventListener('change', function () { window.location.href = go.value; }); }
+  Array.prototype.forEach.call(document.querySelectorAll('select[data-dc-go]'), function (go) {
+    go.addEventListener('change', function () { window.location.href = go.value; });
+  });
 
   // Tick ô đầu dòng
   var bulk = $('form[data-dc-bulk]');
