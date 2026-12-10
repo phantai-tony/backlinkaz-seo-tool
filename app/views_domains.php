@@ -467,6 +467,9 @@ function page_dc_batch(int $id): void
         . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
         . '<button class="btn" type="submit" name="scope" value="picked" data-dc-need disabled>Check lại tên đã chọn</button>'
         . '<button class="btn quiet" type="submit" name="scope" value="picked" formaction="' . e(dc_url($id, '/wayback')) . '" data-dc-need disabled title="Năm có bản lưu, tiêu đề cũ, dấu hiệu spam (tên mua được tự lấy)">Lấy lịch sử Wayback</button>'
+        . '<span class="dc-exp"><button class="btn quiet" type="submit" name="fmt" value="xlsx" formaction="' . e(dc_url($id, '/export')) . '" data-dc-need disabled title="Tải file Excel chỉ gồm các tên đã tick">Xuất Excel tên đã chọn</button>'
+        . '<button class="btn quiet" type="submit" name="fmt" value="csv" formaction="' . e(dc_url($id, '/export')) . '" data-dc-need disabled title="Tải file CSV chỉ gồm các tên đã tick">CSV</button></span>'
+        . ($v !== '' || $tld !== '' ? '<button class="btn quiet" type="submit" name="scope" value="view" formaction="' . e(dc_url($id, '/export')) . '" title="Tải file Excel gồm mọi tên theo bộ lọc đang xem (mọi trang)">Xuất ' . lc_n($n) . ' tên đang xem</button>' : '')
         . '<button class="btn quiet" type="submit" name="scope" value="view" data-lc-confirm="Check lại ' . lc_n($n) . ' tên miền đang xem?">Check lại ' . lc_n($n) . ' tên đang xem</button>'
         . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(dc_url($id, '/remove')) . '" data-dc-need data-lc-confirm="Xóa các tên miền đã chọn khỏi lô?" disabled>Xóa tên đã chọn</button></div>';
     $h .= '<section class="panel flush"><table class="lc-table dc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả tên miền trên trang này"></th><th class="num">#</th><th>Tên miền</th><th>Kết quả</th><th>Ngày đăng ký</th><th>Ngày hết hạn</th><th>Còn lại</th><th>Lịch sử Wayback</th><th>Nhà đăng ký</th></tr></thead><tbody' . ($busy && $v === '' && $sort === '' && $page === 1 && $n < $per ? ' data-dc-append' : '') . '>';
@@ -647,11 +650,22 @@ function do_dc_delete_many(): never
 
 function do_dc_export(int $id): never
 {
-    $b = dc_batch($id);
+    $b    = dc_batch($id);
+    $part = '';
+    $w    = '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        // Từ thanh chọn trên trang lô: các tên đã tick, hoặc mọi tên theo bộ lọc đang xem
+        $w = dc_scope_where();
+        if ($w === null) {
+            flash('Chưa tick tên miền nào để xuất.', 'err');
+            redirect('/domains/' . $id, dc_keep_post());
+        }
+        $part = ($_POST['scope'] ?? '') === 'view' ? '-dang-xem' : '-da-chon';
+    }
     session_release();
-    $rows = dc_export_rows(rows('SELECT * FROM dc_items WHERE batch_id = ? ORDER BY ' . (($b['source'] ?? '') !== 'paste' && ($b['source'] ?? '') !== '' ? 'refs DESC, sort' : 'sort, id'), [$id]));
-    $name = 'check-ten-mien-' . gmdate('Ymd-Hi', time() + 7 * 3600);
-    if (($_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
+    $rows = dc_export_rows(rows('SELECT * FROM dc_items WHERE batch_id = ?' . $w . ' ORDER BY ' . (($b['source'] ?? '') !== 'paste' && ($b['source'] ?? '') !== '' ? 'refs DESC, sort' : 'sort, id'), [$id]));
+    $name = 'check-ten-mien' . $part . '-' . gmdate('Ymd-Hi', time() + 7 * 3600);
+    if ((string) ($_POST['fmt'] ?? $_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
         $bytes = Xlsx::build(['Tên miền' => [$rows, [6, 32, 20, 14, 14, 10, 30, 40, 40, 8, 17, 50, 9, 50, 12, 12, 10, 50, 24]]]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');

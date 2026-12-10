@@ -635,3 +635,7 @@ a.src{display:inline-block}
 .dc-more summary{cursor:pointer;list-style-position:inside}
 .dc-more[open] summary{margin-bottom:8px}
 .dc-more form .lc-grid{margin-top:8px}
+/* Xuất tên đã chọn (v0.9.2) */
+.dc-exp{display:inline-flex;gap:0}
+.dc-exp .btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.dc-exp .btn+.btn{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px}
