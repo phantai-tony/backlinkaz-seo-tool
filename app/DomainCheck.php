@@ -14,7 +14,7 @@
  */
 declare(strict_types=1);
 
-const DC_MAX_DOMAINS = 1000;   // số tên miền tối đa của một lô
+const DC_MAX_DOMAINS = 10000;  // số tên miền tối đa của một lô (dán tay, quét website, nhập file đều chung giới hạn)
 const DC_WEB_CHUNK   = 6;      // số tên miền mỗi lượt khi chạy từ trang lô
 const DC_GAP_MS      = 1200;   // khoảng cách tối thiểu giữa 2 truy vấn tới cùng một máy chủ
 const DC_SOON_DAYS   = 30;     // còn ít hơn số ngày này thì báo "Sắp hết hạn"

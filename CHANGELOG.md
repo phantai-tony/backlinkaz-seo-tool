@@ -2,6 +2,16 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.8.3 (09/12/2026)
+
+- Danh sách lô **Tên miền**: nút **Xóa** trên từng lô và **Xóa lô đã chọn** cho nhiều lô (có hộp xác nhận).
+- Tăng giới hạn một lô Check tên miền lên **10.000 tên miền** (dán danh sách, quét website, nhập file backlink; trước là 1.000 / 5.000).
+
+## v0.8.2 (09/12/2026)
+
+- Chân trang mọi trang hiện **phiên bản đang chạy**, kèm link **Nhật ký phiên bản** (`/changelog`, đọc từ CHANGELOG.md).
+- Gói cập nhật có sẵn `CHANGELOG.md` và `.gitignore` để ghi lịch sử lên GitHub.
+
 ## v0.8.1 (09/12/2026)
 
 - Tìm email không bỏ sót trang có tiền tố hoặc không có tiền tố (`/lien-he-…`, `/gioi-thieu-…`, `/about-…`, `/contact-…`): khớp theo đầu slug không dấu, 3 tầng chữ khóa, link footer, sitemap, đi tiếp cấp 2, trang dự phòng không có chữ khóa.

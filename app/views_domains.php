@@ -150,7 +150,11 @@ function page_dc_list(): void
     $list  = rows('SELECT * FROM dc_batches WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
     $h     = '<p class="hint lc-intro">Công cụ tra từng tên miền ở nguồn chính thức, miễn phí: <b>RDAP</b> của nhà quản lý đuôi (.com, .net, .org và hầu hết đuôi quốc tế), <b>WHOIS</b> khi đuôi không có RDAP, và <b>DNS</b> cho đuôi không công bố dữ liệu (.vn, .com.vn: chỉ biết đã có người đăng ký hay chưa, không có ngày). Tên mua được có thêm lịch sử <b>Wayback</b>: có bản lưu từ năm nào, tiêu đề cũ, dấu hiệu spam.</p>';
     $h    .= dc_create_html($new);
-    $h    .= '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã check <span class="muted">(' . lc_n($total) . ')</span></h2></div><table class="lc-list"><thead><tr><th>Ngày tạo</th><th>Lô</th><th class="num">Số tên miền</th><th class="num">Có thể đăng ký</th><th class="num">Sắp xóa / chờ chuộc</th><th class="num">Đã hết hạn</th><th>Tình trạng</th></tr></thead><tbody>';
+    $h    .= '<form method="post" action="' . e(url('/domain-check/delete')) . '" data-dc-bulk>' . csrf_field()
+        . '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã check <span class="muted">(' . lc_n($total) . ')</span></h2></div>'
+        . ($list ? '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để xóa nhiều lô cùng lúc.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> lô.</span>'
+            . '<button class="btn quiet lc-danger" type="submit" data-dc-need disabled data-lc-confirm="Xóa các lô đã chọn cùng toàn bộ kết quả? Không hoàn tác được.">Xóa lô đã chọn</button></div>' : '')
+        . '<table class="lc-table lc-list"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả lô trên trang này"></th><th>Ngày tạo</th><th>Lô</th><th class="num">Số tên miền</th><th class="num">Có thể đăng ký</th><th class="num">Sắp xóa / chờ chuộc</th><th class="num">Đã hết hạn</th><th>Tình trạng</th><th><span class="sr-only">Xóa</span></th></tr></thead><tbody>';
     foreach ($list as $b) {
         $s   = dc_stats((int) $b['id']);
         $job = dh_job_for((int) $b['id']);
@@ -158,14 +162,15 @@ function page_dc_list(): void
         $sub = array_filter([$src !== '' && ($b['source'] ?? '') !== 'paste' ? $src . ($b['target'] ? ': ' . $b['target'] : '') : '', (string) $b['note']]);
         $st  = $job && in_array($job['status'], ['queued', 'running'], true) ? lc_badge('Đang quét ' . lc_n((int) $job['pages_done']) . '/' . lc_n((int) $job['pages_total']) . ' trang', 'warning')
             : ($s['queue'] ? lc_badge('Đang check ' . lc_n($s['total'] - $s['queue']) . '/' . lc_n($s['total']), 'warning') : ($s['error'] ? lc_badge(lc_n($s['error']) . ' chưa kiểm tra được', 'serious') : lc_badge('Xong', 'good')));
-        $h  .= '<tr><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(dc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($sub ? '<small class="cellnote">' . e(implode(' · ', $sub)) . '</small>' : '') . '</td>'
+        $h  .= '<tr data-dc-row="' . (int) $b['id'] . '"><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $b['id'] . '" aria-label="Chọn lô ' . e($b['name']) . '"></td><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(dc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($sub ? '<small class="cellnote">' . e(implode(' · ', $sub)) . '</small>' : '') . '</td>'
             . '<td class="num">' . lc_n($s['total']) . '</td><td class="num"><b class="goodnum">' . lc_n($s['available'] + $s['maybe_free']) . '</b></td><td class="num">' . lc_n($s['pending_del'] + $s['redemption']) . '</td><td class="num">' . lc_n($s['expired']) . '</td>'
-            . '<td class="nowrap">' . $st . '</td></tr>';
+            . '<td class="nowrap">' . $st . '</td>'
+            . '<td class="nowrap"><button class="textbtn danger" type="submit" name="one" value="' . (int) $b['id'] . '" data-lc-confirm="Xóa lô “' . e($b['name']) . '” (' . lc_n($s['total']) . ' tên miền) cùng toàn bộ kết quả? Không hoàn tác được.">Xóa</button></td></tr>';
     }
     if (!$list) {
-        $h .= '<tr><td colspan="7" class="muted">Chưa có lô nào. Dán danh sách, quét một website hoặc nhập file backlink ở ô phía trên để bắt đầu.</td></tr>';
+        $h .= '<tr><td colspan="9" class="muted">Chưa có lô nào. Dán danh sách, quét một website hoặc nhập file backlink ở ô phía trên để bắt đầu.</td></tr>';
     }
-    $h  .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/domain-check', $p > 1 ? ['p' => $p] : []));
+    $h  .= '</tbody></table></section></form>' . lc_pager($total, $page, $per, fn(int $p) => url('/domain-check', $p > 1 ? ['p' => $p] : []));
     $nav = ['site' => 'domainharvest', 'import' => 'backlinkimport'][$new] ?? 'domaincheck';
     render('Check tên miền hết hạn', $h, ['nav' => $nav, 'tool' => 'domaincheck', 'crumbs' => [['Tên miền', '/tools']], 'js' => 'domains.js',
         'sub' => '<p class="sub">Tìm tên miền đăng ký được, đã hết hạn hoặc sắp bị xóa: dán danh sách, quét link ra ngoài của một website, hoặc nhập file backlink. Chế độ miễn phí.</p>']);
@@ -460,16 +465,42 @@ function do_dc_update(int $id): never
     redirect('/domains/' . $id);
 }
 
-function do_dc_delete(int $id): never
+/** Xóa một lô cùng tên miền, việc quét và hàng trang của nó. */
+function dc_delete_batch(int $id): void
 {
-    $b = dc_batch($id);
     foreach (rows('SELECT id FROM dh_jobs WHERE batch_id = ?', [$id]) as $j) {
         q('DELETE FROM dh_pages WHERE job_id = ?', [$j['id']]);
     }
     q('DELETE FROM dh_jobs WHERE batch_id = ?', [$id]);
     q('DELETE FROM dc_items WHERE batch_id = ?', [$id]);
     q('DELETE FROM dc_batches WHERE id = ?', [$id]);
+}
+
+function do_dc_delete(int $id): never
+{
+    $b = dc_batch($id);
+    dc_delete_batch($id);
     flash('Đã xóa lô “' . $b['name'] . '”.');
+    redirect('/domain-check');
+}
+
+/** Xóa lô từ danh sách: một lô (nút Xóa trên dòng) hoặc các lô đã tick. Chỉ xóa lô của chính tài khoản. */
+function do_dc_delete_many(): never
+{
+    $user = require_login();
+    $ids  = isset($_POST['one']) && ctype_digit((string) $_POST['one']) ? [(int) $_POST['one']]
+        : array_values(array_unique(array_map('intval', array_filter((array) ($_POST['ids'] ?? []), fn($x) => is_string($x) && ctype_digit($x)))));
+    $own  = $ids ? array_column(rows('SELECT id, name FROM dc_batches WHERE user_id = ? AND id IN (' . implode(',', array_slice($ids, 0, 500)) . ')', [$user['id']]), 'name', 'id') : [];
+    if (!$own) {
+        flash('Chưa chọn lô nào để xóa.', 'err');
+        redirect('/domain-check');
+    }
+    db()->beginTransaction();
+    foreach (array_keys($own) as $id) {
+        dc_delete_batch((int) $id);
+    }
+    db()->commit();
+    flash(count($own) === 1 ? 'Đã xóa lô “' . reset($own) . '”.' : 'Đã xóa ' . lc_n(count($own)) . ' lô.');
     redirect('/domain-check');
 }
 
