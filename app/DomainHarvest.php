@@ -14,11 +14,19 @@ declare(strict_types=1);
 
 const DH_MAX_DOMAINS   = DC_MAX_DOMAINS;  // số tên miền tối đa của một lô quét / nhập file
 const DH_DEFAULT_PAGES = 500;
-const DH_LIMIT_PAGES   = 5000;  // trần số trang quét website
+const DH_LIMIT_PAGES   = 30000; // trần số trang quét website một lô
+const DH_QUEUE_CAP     = 150000; // số trang tối đa trong hàng chờ của một việc quét (giữ lại để "Quét tiếp")
+const DH_SITEMAP_FILES = 80;     // số file sitemap tối đa đọc cho một việc quét
+const DH_SITEMAP_BYTES = 40_000_000;
 const DH_LIMIT_WB      = 1000;  // trần số trang Wayback (mỗi trang khoảng 4 giây)
 const DH_WB_GAP_MS     = 4200;  // khoảng 14 lượt / phút
 const DH_MAX_DEPTH     = 8;
 const DH_IMPORT_BYTES  = 40_000_000;
+
+/** Mã ngôn ngữ ISO 639-1 hay gặp làm thư mục bản dịch (/vi/, /ja/, /zh-tw/, /ar-latn/…). */
+const DH_LANGS = ['af', 'am', 'ar', 'az', 'be', 'bg', 'bn', 'bs', 'ca', 'cs', 'cy', 'da', 'de', 'el', 'en', 'eo', 'es', 'et', 'eu', 'fa', 'fi', 'fil', 'fr', 'ga', 'gl',
+    'gu', 'he', 'hi', 'hr', 'hu', 'hy', 'id', 'ilo', 'is', 'it', 'iw', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'ky', 'lo', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms',
+    'nb', 'ne', 'nl', 'no', 'pa', 'pl', 'pt', 'ro', 'ru', 'si', 'sk', 'sl', 'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tl', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh', 'zu'];
 
 /** Tên miền lớn chắc chắn còn sống: bỏ qua cho đỡ tốn lượt check. */
 const DH_SKIP = ['google.com', 'google.com.vn', 'youtube.com', 'youtu.be', 'facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'twitter.com', 'x.com', 't.co',
@@ -70,6 +78,14 @@ function dh_columns(): array
         'ALTER TABLE dc_items ADD COLUMN wb_flag VARCHAR(190) NULL',
         'ALTER TABLE dc_items ADD COLUMN wb_tries INT NOT NULL DEFAULT 0',
         'ALTER TABLE dc_items ADD COLUMN wb_next DATETIME NULL',
+        // v0.9.0: lọc đường dẫn, sitemap, bỏ bản dịch, báo đủ số tên miền
+        'ALTER TABLE dh_jobs ADD COLUMN only_paths VARCHAR(500) NULL',
+        'ALTER TABLE dh_jobs ADD COLUMN skip_paths VARCHAR(500) NULL',
+        'ALTER TABLE dh_jobs ADD COLUMN use_sitemap TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE dh_jobs ADD COLUMN skip_lang TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE dh_jobs ADD COLUMN sitemap_files INT NOT NULL DEFAULT 0',
+        'ALTER TABLE dh_jobs ADD COLUMN sitemap_urls INT NOT NULL DEFAULT 0',
+        'ALTER TABLE dh_jobs ADD COLUMN domains_full TINYINT NOT NULL DEFAULT 0',
     ];
 }
 
@@ -168,10 +184,10 @@ function dh_wb_get(string $url, int $maxBytes = 2_000_000): array
 }
 
 /** Gọi website đang quét (giãn nhịp theo máy chủ). */
-function dh_site_get(string $url): array
+function dh_site_get(string $url, int $maxBytes = 2_000_000, int $timeout = 15): array
 {
     dc_pace((string) parse_url($url, PHP_URL_HOST));
-    $res = Http::get(dh_real_url($url), 2_000_000, 15);
+    $res = Http::get(dh_real_url($url), $maxBytes, $timeout);
     if ($res['url'] !== '' && cfg('dh_site_mock', '') !== '' && preg_match('#/site/([^/]+)(/.*)?$#', $res['url'], $m)) {
         $res['url'] = 'https://' . $m[1] . ($m[2] ?? '/'); // đổi lại địa chỉ giả lập thành địa chỉ thật
     }
@@ -216,15 +232,90 @@ function dh_is_file(string $url): bool
 
 /* ---------- Tạo lô quét ---------- */
 
-/** Tạo lô + việc quét. Trả về id lô. */
-function dh_create_job(int $userId, string $target, string $mode, int $maxPages, string $name): int
+/**
+ * Tạo lô + việc quét. Trả về id lô.
+ * $opt: only (đường dẫn phải chứa), skip (đường dẫn bỏ qua), sitemap (đọc sitemap trước), lang (bỏ bản dịch /vi/, /ja/…).
+ */
+function dh_create_job(int $userId, string $target, string $mode, int $maxPages, string $name, array $opt = []): int
 {
     db()->beginTransaction();
     q('INSERT INTO dc_batches (user_id, name, note, created_at, source, target) VALUES (?,?,?,?,?,?)', [$userId, $name, null, now(), $mode, $target]);
     $batchId = (int) db()->lastInsertId();
-    q('INSERT INTO dh_jobs (batch_id, user_id, target, mode, max_pages, status, next_at, created_at) VALUES (?,?,?,?,?,?,?,?)', [$batchId, $userId, $target, $mode, $maxPages, 'queued', now(), now()]);
+    q('INSERT INTO dh_jobs (batch_id, user_id, target, mode, max_pages, status, next_at, created_at, only_paths, skip_paths, use_sitemap, skip_lang) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$batchId, $userId, $target, $mode, $maxPages, 'queued', now(), now(), dh_paths_str($opt['only'] ?? []), dh_paths_str($opt['skip'] ?? []), empty($opt['sitemap']) ? 0 : 1, empty($opt['lang']) ? 0 : 1]);
     db()->commit();
     return $batchId;
+}
+
+/** Ô "đường dẫn chứa" (cách nhau dấu phẩy hoặc xuống dòng) -> danh sách chữ thường, tối đa 20 mục. */
+function dh_paths_parse(string $raw): array
+{
+    $out = [];
+    foreach (preg_split('/[,\n\r;]+/', mb_strtolower($raw)) as $p) {
+        $p = trim($p);
+        if ($p !== '' && mb_strlen($p) <= 100 && !in_array($p, $out, true)) {
+            $out[] = $p;
+        }
+    }
+    return array_slice($out, 0, 20);
+}
+
+function dh_paths_str(array $paths): ?string
+{
+    $s = mb_substr(implode("\n", $paths), 0, 500);
+    return $s === '' ? null : $s;
+}
+
+function dh_paths(?string $stored): array
+{
+    return $stored === null || $stored === '' ? [] : explode("\n", $stored);
+}
+
+/** Đường dẫn có phần đầu là thư mục ngôn ngữ (/vi/…, /zh-tw/…, /ar-latn/…)? */
+function dh_lang_prefixed(string $url): bool
+{
+    $path = (string) parse_url($url, PHP_URL_PATH);
+    return (bool) preg_match('#^/([a-z]{2,3})(?:[-_][a-z0-9]{2,4})?(?:/|$)#i', $path, $m) && in_array(strtolower($m[1]), DH_LANGS, true);
+}
+
+/** File sitemap của một bản dịch (…/sitemap/ar/sitemap-index.xml, /vi/sitemap.xml)? */
+function dh_lang_sitemap(string $url): bool
+{
+    $dirs = explode('/', trim(dirname((string) parse_url($url, PHP_URL_PATH)), '/'));
+    foreach ($dirs as $d) {
+        if (preg_match('#^([a-z]{2,3})(?:[-_][a-z0-9]{2,4})?$#i', $d, $m) && in_array(strtolower($m[1]), DH_LANGS, true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Trang có được quét không theo bộ lọc đường dẫn của việc quét (trang chủ luôn được quét). */
+function dh_path_ok(array $job, string $url): bool
+{
+    $path = mb_strtolower(rawurldecode((string) parse_url($url, PHP_URL_PATH)));
+    $full = $path . (($qs = parse_url($url, PHP_URL_QUERY)) ? '?' . mb_strtolower(rawurldecode((string) $qs)) : '');
+    if (($path === '' || $path === '/') && !$qs) {
+        return true;
+    }
+    if ((int) ($job['skip_lang'] ?? 0) && dh_lang_prefixed($url)) {
+        return false;
+    }
+    foreach (dh_paths($job['skip_paths'] ?? null) as $p) {
+        if (str_contains($full, $p)) {
+            return false;
+        }
+    }
+    $only = dh_paths($job['only_paths'] ?? null);
+    if (!$only) {
+        return true;
+    }
+    foreach ($only as $p) {
+        if (str_contains($full, $p)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function dh_job_for(int $batchId): ?array
@@ -247,7 +338,7 @@ function dh_enqueue(int $jobId, string $url, string $kind, int $depth, ?string $
  * Ghi các tên miền tìm thấy vào lô: tên đã có thì cộng số link, tên mới thì thêm và xếp hàng check.
  * $found: [domain => [số link, tld, trang đầu tiên thấy]]. Trả về số tên mới.
  */
-function dh_store_domains(int $batchId, array $found, array $exclude): int
+function dh_store_domains(int $batchId, array $found, array $exclude, int &$over = 0): int
 {
     static $count = [];
     $count[$batchId] ??= (int) val('SELECT COUNT(*) FROM dc_items WHERE batch_id = ?', [$batchId]);
@@ -260,6 +351,7 @@ function dh_store_domains(int $batchId, array $found, array $exclude): int
             continue;
         }
         if ($count[$batchId] >= DH_MAX_DOMAINS) {
+            $over++;
             continue;
         }
         q('INSERT INTO dc_items (batch_id, sort, domain, tld, verdict, next_check_at, refs, ref_url) VALUES (?,?,?,?,?,?,?,?)',
@@ -317,6 +409,18 @@ function dh_start(array $job): array
         $robots = Crawler::robots(dh_real_url('https://' . $target . '/'));
         q('UPDATE dh_jobs SET robots = ? WHERE id = ?', [json_encode(['allow' => $robots['allow'], 'disallow' => $robots['disallow']]), $job['id']]);
         dh_enqueue((int) $job['id'], 'https://' . $target . '/', 's', 0);
+        if ((int) ($job['use_sitemap'] ?? 0)) {
+            // Sitemap khai trong robots.txt (có thể nằm ở tên miền con, vd. s3.coinmarketcap.com), không có thì thử các tên quen thuộc
+            $maps = array_values(array_filter($robots['sitemaps'], fn($u) => ($d = dc_norm((string) $u)) && $d[0] === $target));
+            if (!$maps) {
+                $maps = ['https://' . $target . '/sitemap.xml', 'https://' . $target . '/sitemap_index.xml', 'https://' . $target . '/wp-sitemap.xml'];
+            }
+            foreach (array_slice($maps, 0, DH_SITEMAP_FILES) as $m) {
+                if (!((int) $job['skip_lang'] && dh_lang_sitemap($m))) {
+                    dh_enqueue((int) $job['id'], $m, 'm', 0);
+                }
+            }
+        }
     }
     if ($job['mode'] !== 'site') {
         $limit = min(DH_LIMIT_WB, (int) $job['max_pages']);
@@ -344,8 +448,8 @@ function dh_start(array $job): array
         }
         $note[] = $res['status'] === 200 ? 'Wayback có ' . lc_n(count($rows)) . ' trang lưu' . (count($rows) > $added ? ', lấy ' . lc_n($added) . ' trang' : '') : 'Không đọc được danh sách trang của Wayback (HTTP ' . $res['status'] . ')';
     }
-    $total = (int) val('SELECT COUNT(*) FROM dh_pages WHERE job_id = ?', [$job['id']]);
-    q('UPDATE dh_jobs SET status = ?, pages_total = ?, note = ? WHERE id = ?', ['running', $total, $note ? implode('. ', $note) : null, $job['id']]);
+    $total = (int) val("SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND kind <> 'm'", [$job['id']]);
+    q('UPDATE dh_jobs SET status = ?, pages_total = ?, note = COALESCE(?, note) WHERE id = ?', ['running', $total, $note ? implode('. ', $note) : null, $job['id']]);
     return ['wait' => false];
 }
 
@@ -364,8 +468,14 @@ function dh_run_job(array $job, float $seconds): int
         $internal = array_values(array_filter(array_merge([(string) $job['target']], explode(',', (string) $job['aliases']))));
         $done     = 0;
         while (microtime(true) < $end) {
+            if ((int) $job['pages_done'] >= (int) $job['max_pages']) {
+                $left = (int) val("SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND state = 0 AND kind <> 'm'", [$job['id']]);
+                q('UPDATE dh_jobs SET status = ?, finished_at = ?, next_at = NULL, note = ? WHERE id = ?', ['done', now(), short(dh_note_add($job['note'], 'Đã đọc đủ ' . lc_n((int) $job['max_pages']) . ' trang (số trang tối đa)' . ($left ? ', còn ' . lc_n($left) . ' trang chưa đọc: bấm Quét tiếp để đọc thêm' : '')), 480), $job['id']]);
+                break;
+            }
             $wbWait = dh_wb_paused();
-            $page   = row('SELECT * FROM dh_pages WHERE job_id = ? AND state = 0' . ($wbWait ? " AND kind = 's'" : '') . ' ORDER BY depth, id LIMIT 1', [$job['id']]);
+            // File sitemap đọc trước (kind m), rồi tới trang theo tầng
+            $page   = row("SELECT * FROM dh_pages WHERE job_id = ? AND state = 0" . ($wbWait ? " AND kind <> 'w'" : '') . " ORDER BY CASE WHEN kind = 'm' THEN 0 ELSE 1 END, depth, id LIMIT 1", [$job['id']]);
             if (!$page) {
                 if ($wbWait && val("SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND state = 0", [$job['id']])) {
                     q('UPDATE dh_jobs SET next_at = ?, note = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() + $wbWait), 'archive.org đang giới hạn số lượt hỏi, tạm dừng ' . ceil($wbWait / 60) . ' phút rồi chạy tiếp', $job['id']]);
@@ -373,6 +483,15 @@ function dh_run_job(array $job, float $seconds): int
                 }
                 q('UPDATE dh_jobs SET status = ?, finished_at = ?, next_at = NULL WHERE id = ?', ['done', now(), $job['id']]);
                 break;
+            }
+            if ($page['kind'] === 'm') {
+                dh_read_sitemap($job, $page, $internal, $robots);
+                $job = row('SELECT * FROM dh_jobs WHERE id = ?', [$job['id']]);
+                continue;
+            }
+            if ($page['kind'] === 's' && (int) $page['depth'] > 0 && !dh_path_ok($job, (string) $page['url'])) {
+                q('UPDATE dh_pages SET state = 4 WHERE id = ?', [$page['id']]); // ngoài bộ lọc đường dẫn: bỏ, không tính lượt
+                continue;
             }
             $found = [];
             $ext   = 0;
@@ -385,24 +504,36 @@ function dh_run_job(array $job, float $seconds): int
                     if ($res['status'] !== 200 || !str_contains($res['content_type'], 'html')) {
                         $state = 2;
                         if ((int) $page['depth'] === 0 && !$done && (int) $job['pages_done'] === 0) {
-                            q('UPDATE dh_jobs SET note = ? WHERE id = ?', [short(trim(($job['note'] ? $job['note'] . '. ' : '') . 'Trang chủ không mở được (' . ($res['status'] ?: $res['error']) . ')' . ($job['mode'] === 'site' ? '; website có thể đã chết, hãy quét bằng Wayback' : '')), 480), $job['id']]);
+                            q('UPDATE dh_jobs SET note = ? WHERE id = ?', [short(dh_note_add($job['note'], 'Trang chủ không mở được (' . ($res['status'] ?: $res['error']) . ')' . ($job['mode'] === 'site' ? '; website có thể đã chết, hãy quét bằng Wayback' : '')), 480), $job['id']]);
                         }
                     } else {
                         $final = dc_norm($res['url']);
-                        if ($final && !in_array($final[0], $internal, true) && (int) $page['depth'] === 0) {
-                            // Trang chủ chuyển sang tên miền khác: coi tên mới là nội bộ
-                            $internal[] = $final[0];
-                            q('UPDATE dh_jobs SET aliases = ?, note = ? WHERE id = ?', [implode(',', array_slice($internal, 1)), short(trim(($job['note'] ? $job['note'] . '. ' : '') . 'Trang chủ chuyển sang ' . $final[0]), 480), $job['id']]);
+                        if ((int) $page['depth'] === 0) {
+                            if ($final && !in_array($final[0], $internal, true)) {
+                                // Trang chủ chuyển sang tên miền khác: coi tên mới là nội bộ
+                                $internal[] = $final[0];
+                                $job['note'] = dh_note_add($job['note'], 'Trang chủ chuyển sang ' . $final[0]);
+                                q('UPDATE dh_jobs SET aliases = ?, note = ? WHERE id = ?', [implode(',', array_slice($internal, 1)), short($job['note'], 480), $job['id']]);
+                            }
+                            if ((int) $job['skip_lang'] && dh_lang_prefixed($res['url'])) {
+                                // Website đặt cả nội dung chính trong thư mục ngôn ngữ (/vi/, /en/…): không bỏ bản dịch nữa
+                                $job['skip_lang'] = 0;
+                                $job['note']      = dh_note_add($job['note'], 'Trang chủ nằm ở ' . parse_url($res['url'], PHP_URL_PATH) . ' nên không bỏ qua thư mục ngôn ngữ');
+                                q('UPDATE dh_jobs SET skip_lang = 0, note = ? WHERE id = ?', [short($job['note'], 480), $job['id']]);
+                            }
                         }
                         [, $links] = dh_links($res['body'], $res['url']);
-                        $room      = (int) $job['max_pages'] - (int) val('SELECT COUNT(*) FROM dh_pages WHERE job_id = ?', [$job['id']]);
-                        foreach ($links as $l) {
-                            $d = dc_norm($l);
-                            if ($d && in_array($d[0], $internal, true)) {
-                                if ($room > 0 && (int) $page['depth'] < DH_MAX_DEPTH && !dh_is_file($l) && dh_enqueue((int) $job['id'], $l, 's', (int) $page['depth'] + 1)) {
+                        $room      = DH_QUEUE_CAP - (int) val('SELECT COUNT(*) FROM dh_pages WHERE job_id = ?', [$job['id']]);
+                        if ($room > 0 && (int) $page['depth'] < DH_MAX_DEPTH) {
+                            db()->beginTransaction();
+                            foreach ($links as $l) {
+                                $d = dc_norm($l);
+                                if ($room > 0 && $d && in_array($d[0], $internal, true) && !dh_is_file($l) && dh_path_ok($job, $l) && !Crawler::blocked($robots, $l)
+                                    && dh_enqueue((int) $job['id'], dh_clean_url($l), 's', (int) $page['depth'] + 1)) {
                                     $room--;
                                 }
                             }
+                            db()->commit();
                         }
                         $ext = dh_collect($links, $internal, (string) $res['url'], $found);
                     }
@@ -419,20 +550,84 @@ function dh_run_job(array $job, float $seconds): int
                     $ext       = dh_collect($links, $internal, (string) $page['src'], $found);
                 }
             }
-            $new = $found ? dh_store_domains((int) $job['batch_id'], $found, $internal) : 0;
+            $over = 0;
+            $new  = $found ? dh_store_domains((int) $job['batch_id'], $found, $internal, $over) : 0;
             q('UPDATE dh_pages SET state = ?, ext_links = ? WHERE id = ?', [$state, $ext, $page['id']]);
-            q('UPDATE dh_jobs SET pages_done = pages_done + 1, pages_failed = pages_failed + ?, links_ext = links_ext + ?, domains_new = domains_new + ?, pages_total = (SELECT COUNT(*) FROM dh_pages WHERE job_id = ?), locked_at = ? WHERE id = ?',
+            q("UPDATE dh_jobs SET pages_done = pages_done + 1, pages_failed = pages_failed + ?, links_ext = links_ext + ?, domains_new = domains_new + ?, pages_total = (SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND kind <> 'm' AND state <> 4), locked_at = ? WHERE id = ?",
                 [$state === 2 ? 1 : 0, $ext, $new, $job['id'], now(), $job['id']]);
             $job['pages_done']++;
             $done++;
+            if ($over) {
+                // Lô đã đủ số tên miền tối đa: dừng quét để không tốn thời gian
+                q('UPDATE dh_jobs SET status = ?, finished_at = ?, next_at = NULL, domains_full = 1, note = ? WHERE id = ?',
+                    ['done', now(), short(dh_note_add($job['note'], 'Lô đã đủ ' . lc_n(DH_MAX_DOMAINS) . ' tên miền (tối đa một lô) nên dừng quét; tên miền mới sau đó không được thêm'), 480), $job['id']]);
+                break;
+            }
         }
         return $done;
     } catch (Throwable $e) {
+        if (db()->inTransaction()) {
+            db()->rollBack();
+        }
         q('UPDATE dh_jobs SET note = ?, next_at = ? WHERE id = ?', [short('Lỗi khi quét: ' . $e->getMessage(), 480), gmdate('Y-m-d H:i:s', time() + 120), $job['id']]);
         return 0;
     } finally {
         q('UPDATE dh_jobs SET lock_token = NULL, locked_at = NULL WHERE id = ?', [$job['id']]);
     }
+}
+
+/** Nối thêm một câu vào ghi chú của việc quét (bỏ câu trùng). */
+function dh_note_add(?string $note, string $add): string
+{
+    $note = trim((string) $note);
+    return $note === '' ? $add : (str_contains($note, $add) ? $note : $note . '. ' . $add);
+}
+
+/** Bỏ phần #… của link (cùng một trang). */
+function dh_clean_url(string $url): string
+{
+    return preg_replace('/#.*$/s', '', $url);
+}
+
+/**
+ * Đọc một file sitemap: sitemap con thì xếp hàng đọc tiếp, danh sách trang thì đưa trang (đúng bộ lọc) vào hàng chờ.
+ * Nhận cả file .xml.gz. Không tính vào số trang đã đọc.
+ */
+function dh_read_sitemap(array $job, array $page, array $internal, array $robots): void
+{
+    $res   = dh_site_get((string) $page['url'], DH_SITEMAP_BYTES, 60);
+    $body  = (string) $res['body'];
+    if ($res['status'] === 200 && str_starts_with($body, "\x1f\x8b")) {
+        $body = (string) @gzdecode($body);
+    }
+    $added = 0;
+    $files = 0;
+    if ($res['status'] === 200 && preg_match_all('#<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*</loc>#i', $body, $m)) {
+        $isIndex = stripos(substr($body, 0, 4000), '<sitemapindex') !== false;
+        $room    = DH_QUEUE_CAP - (int) val('SELECT COUNT(*) FROM dh_pages WHERE job_id = ?', [$job['id']]);
+        $maps    = (int) val("SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND kind = 'm'", [$job['id']]);
+        db()->beginTransaction();
+        foreach ($m[1] as $loc) {
+            $loc = html_entity_decode(trim($loc), ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $d   = dc_norm($loc);
+            if (!$d || !in_array($d[0], $internal, true) || $room <= 0) {
+                continue;
+            }
+            if ($isIndex) {
+                if ($maps < DH_SITEMAP_FILES && !((int) $job['skip_lang'] && dh_lang_sitemap($loc)) && dh_enqueue((int) $job['id'], $loc, 'm', 0)) {
+                    $maps++;
+                    $files++;
+                }
+            } elseif (!dh_is_file($loc) && dh_path_ok($job, $loc) && !Crawler::blocked($robots, $loc) && dh_enqueue((int) $job['id'], dh_clean_url($loc), 's', 1, (string) $page['url'])) {
+                $added++;
+                $room--;
+            }
+        }
+        db()->commit();
+    }
+    q('UPDATE dh_pages SET state = ?, ext_links = ? WHERE id = ?', [$res['status'] === 200 ? 1 : 2, $added, $page['id']]);
+    q("UPDATE dh_jobs SET sitemap_files = sitemap_files + " . ($res['status'] === 200 ? 1 : 0) . ", sitemap_urls = sitemap_urls + ?, pages_total = (SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND kind <> 'm' AND state <> 4), locked_at = ? WHERE id = ?",
+        [$added, $job['id'], now(), $job['id']]);
 }
 
 /** Cron: chạy các việc quét trong khoảng $seconds giây. */
@@ -449,6 +644,33 @@ function dh_run_queue(float $seconds): int
 function dh_stop(int $batchId): void
 {
     q("UPDATE dh_jobs SET status = 'stopped', finished_at = ?, next_at = NULL WHERE batch_id = ? AND status IN ('queued','running')", [now(), $batchId]);
+}
+
+/** Số trang dự kiến đọc: số trang tối đa, hoặc ít hơn nếu website không có nhiều trang tới vậy. */
+function dh_goal(array $job): int
+{
+    return max((int) $job['pages_done'], min((int) $job['max_pages'], (int) $job['pages_total']));
+}
+
+/** Việc quét đã xong / đã dừng mà còn đọc thêm được (website, chưa đủ số tên miền)? */
+function dh_can_continue(?array $job): bool
+{
+    return $job && $job['mode'] !== 'wayback' && in_array($job['status'], ['done', 'stopped'], true) && !(int) $job['domains_full'];
+}
+
+/**
+ * Quét tiếp một lô đã xong / đã dừng: nâng số trang tối đa, đổi bộ lọc, đọc sitemap nếu chưa đọc.
+ * Trang đã đọc không đọc lại; tên miền đã có giữ nguyên.
+ */
+function dh_continue(array $job, int $maxPages, array $opt): void
+{
+    $note = preg_replace('/(?:^|\.\s)(?:Đã đọc đủ|Lô đã đủ)[^.]*/u', '', (string) $job['note']);
+    $note = trim((string) preg_replace('/^\.\s*/', '', (string) $note));
+    // Bộ lọc mới có thể nhận lại trang đã bỏ; đọc lại file sitemap để lấy trang hợp bộ lọc mới (trang trùng tự bỏ)
+    q("UPDATE dh_pages SET state = 0 WHERE job_id = ? AND (state = 4 OR kind = 'm')", [$job['id']]);
+    q('UPDATE dh_jobs SET sitemap_files = 0 WHERE id = ?', [$job['id']]);
+    q('UPDATE dh_jobs SET max_pages = ?, only_paths = ?, skip_paths = ?, use_sitemap = ?, skip_lang = ?, status = ?, next_at = ?, finished_at = NULL, note = ? WHERE id = ?',
+        [$maxPages, dh_paths_str($opt['only'] ?? []), dh_paths_str($opt['skip'] ?? []), empty($opt['sitemap']) ? 0 : 1, empty($opt['lang']) ? 0 : 1, 'queued', now(), $note !== '' ? $note : null, $job['id']]);
 }
 
 /* ---------- Chỉ số Wayback cho từng tên miền ---------- */

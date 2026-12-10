@@ -117,12 +117,13 @@ function dc_create_html(string $new): string
             . '<p class="hint">Công cụ đọc website, đi theo link nội bộ và gom mọi tên miền mà website trỏ link ra ngoài, rồi check từng tên. Website cũ thường trỏ tới nhiều website đã bỏ: nguồn tên miền hết hạn rất tốt. Website đã chết thì quét bằng <b>Wayback Machine</b> (bản lưu của archive.org).</p>'
             . '<div class="lc-grid"><label>Website cần quét<input name="target" required placeholder="vd. tenmien-cu.com" spellcheck="false" autocomplete="off"></label>'
             . '<label>Số trang tối đa<input type="number" name="max_pages" min="20" max="' . DH_LIMIT_PAGES . '" step="10" value="' . DH_DEFAULT_PAGES . '"></label></div>'
+            . dh_filter_fields(null)
             . '<fieldset class="dc-modes"><legend>Quét từ</legend>';
         foreach (DH_MODES as $k => $label) {
-            $tip = ['site' => 'đọc thẳng website, khoảng 1 trang / giây, theo robots.txt', 'wayback' => 'đọc bản lưu trên archive.org, khoảng 14 trang / phút (archive.org giới hạn), tối đa ' . lc_n(DH_LIMIT_WB) . ' trang', 'both' => 'website trước, thêm bản lưu Wayback để lấy cả link đã bị gỡ'][$k];
+            $tip = ['site' => 'đọc thẳng website theo robots.txt, khoảng 2.000 trang / giờ', 'wayback' => 'đọc bản lưu trên archive.org, khoảng 14 trang / phút (archive.org giới hạn), tối đa ' . lc_n(DH_LIMIT_WB) . ' trang', 'both' => 'website trước, thêm bản lưu Wayback để lấy cả link đã bị gỡ'][$k];
             $h  .= '<label class="chk"><input type="radio" name="mode" value="' . $k . '"' . ($k === 'site' ? ' checked' : '') . '> <b>' . e($label) . '</b> <span class="muted">' . e($tip) . '</span></label>';
         }
-        $h .= '</fieldset>' . $name . '<p class="hint">Bỏ qua sẵn các tên miền lớn chắc chắn còn sống (Google, Facebook, YouTube, Wikipedia, báo lớn…). Tối đa ' . lc_n(DH_MAX_DOMAINS) . ' tên miền một lô. Đóng trang thì công cụ vẫn quét nền mỗi phút.</p>'
+        $h .= '</fieldset>' . $name . '<p class="hint">Bỏ qua sẵn các tên miền lớn chắc chắn còn sống (Google, Facebook, YouTube, Wikipedia, báo lớn…). Tối đa ' . lc_n(DH_LIMIT_PAGES) . ' trang và ' . lc_n(DH_MAX_DOMAINS) . ' tên miền một lô; quét xong mà còn trang chưa đọc thì bấm <b>Quét tiếp</b>. Đóng trang thì công cụ vẫn quét nền mỗi phút.</p>'
             . '<p class="lc-actions"><button class="btn">Bắt đầu quét</button></p></form></section>';
         return $h;
     }
@@ -160,7 +161,7 @@ function page_dc_list(): void
         $job = dh_job_for((int) $b['id']);
         $src = DC_SOURCES[$b['source'] ?? ''] ?? '';
         $sub = array_filter([$src !== '' && ($b['source'] ?? '') !== 'paste' ? $src . ($b['target'] ? ': ' . $b['target'] : '') : '', (string) $b['note']]);
-        $st  = $job && in_array($job['status'], ['queued', 'running'], true) ? lc_badge('Đang quét ' . lc_n((int) $job['pages_done']) . '/' . lc_n((int) $job['pages_total']) . ' trang', 'warning')
+        $st  = $job && in_array($job['status'], ['queued', 'running'], true) ? lc_badge('Đang quét ' . lc_n((int) $job['pages_done']) . '/' . lc_n(dh_goal($job)) . ' trang', 'warning')
             : ($s['queue'] ? lc_badge('Đang check ' . lc_n($s['total'] - $s['queue']) . '/' . lc_n($s['total']), 'warning') : ($s['error'] ? lc_badge(lc_n($s['error']) . ' chưa kiểm tra được', 'serious') : lc_badge('Xong', 'good')));
         $h  .= '<tr data-dc-row="' . (int) $b['id'] . '"><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $b['id'] . '" aria-label="Chọn lô ' . e($b['name']) . '"></td><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(dc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($sub ? '<small class="cellnote">' . e(implode(' · ', $sub)) . '</small>' : '') . '</td>'
             . '<td class="num">' . lc_n($s['total']) . '</td><td class="num"><b class="goodnum">' . lc_n($s['available'] + $s['maybe_free']) . '</b></td><td class="num">' . lc_n($s['pending_del'] + $s['redemption']) . '</td><td class="num">' . lc_n($s['expired']) . '</td>'
@@ -202,6 +203,89 @@ function do_dc_create(): never
     redirect('/domains/' . $id);
 }
 
+/** Ô lọc khi quét website: chỉ quét / bỏ qua đường dẫn, đọc sitemap, bỏ bản dịch. $job = null khi tạo lô mới. */
+function dh_filter_fields(?array $job): string
+{
+    $only = $job ? implode(', ', dh_paths($job['only_paths'])) : '';
+    $skip = $job ? implode(', ', dh_paths($job['skip_paths'])) : '';
+    return '<div class="lc-grid"><label>Chỉ quét đường dẫn chứa<input name="only_paths" maxlength="500" value="' . e($only) . '" placeholder="vd. /currencies/, /exchanges/ (để trống = mọi trang)" spellcheck="false" autocomplete="off"></label>'
+        . '<label>Bỏ qua đường dẫn chứa<input name="skip_paths" maxlength="500" value="' . e($skip) . '" placeholder="vd. /tag/, /page/, ?sort=" spellcheck="false" autocomplete="off"></label></div>'
+        . '<p class="dc-opts"><label class="chk"><input type="checkbox" name="sitemap" value="1" checked> <b>Đọc sitemap.xml trước</b> <span class="muted">lấy ngay toàn bộ trang website khai báo (kể cả sitemap ở tên miền con), không phải đi dò từng link</span></label>'
+        . '<label class="chk"><input type="checkbox" name="lang" value="1" checked> <b>Bỏ qua bản dịch</b> <span class="muted">không đọc /vi/, /ja/, /ar/… vì link ra ngoài thường trùng bản gốc (tự tắt nếu trang chủ nằm trong thư mục ngôn ngữ)</span></label></p>'
+        . '<p class="hint">Lọc đường dẫn: gõ một phần địa chỉ, cách nhau bằng dấu phẩy. Trang chủ và file sitemap luôn được đọc.</p>';
+}
+
+/** Bộ lọc gửi lên từ form tạo lô / quét tiếp. */
+function dh_filter_post(): array
+{
+    return [
+        'only'    => dh_paths_parse((string) ($_POST['only_paths'] ?? '')),
+        'skip'    => dh_paths_parse((string) ($_POST['skip_paths'] ?? '')),
+        'sitemap' => !empty($_POST['sitemap']),
+        'lang'    => !empty($_POST['lang']),
+    ];
+}
+
+/** Một dòng tóm tắt việc quét (trang đã đọc, sitemap, bộ lọc, kết quả). */
+function dh_job_summary(array $job): string
+{
+    $wb   = $job['mode'] === 'wayback';
+    $left = in_array($job['status'], ['done', 'stopped'], true) ? (int) val("SELECT COUNT(*) FROM dh_pages WHERE job_id = ? AND state = 0 AND kind <> 'm'", [$job['id']]) : -1;
+    $read = $left === 0 ? 'đã đọc hết ' . lc_n((int) $job['pages_done']) : 'đã đọc ' . lc_n((int) $job['pages_done']) . '/' . lc_n((int) $job['max_pages']);
+    $h    = e(DC_SOURCES[$job['mode']] ?? '') . ' <b>' . e($job['target']) . '</b>: ' . $read . ' trang'
+        . ((int) $job['pages_failed'] ? ' (' . lc_n((int) $job['pages_failed']) . ' trang lỗi)' : '');
+    if ($left > 0 && $job['status'] === 'stopped') {
+        $h .= ', còn ' . lc_n($left) . ' trang chưa đọc';
+    }
+    if (!$wb && (int) $job['use_sitemap']) {
+        $h .= ' · sitemap: ' . ((int) $job['sitemap_files'] ? lc_n((int) $job['sitemap_files']) . ' file, ' . lc_n((int) $job['sitemap_urls']) . ' trang' : 'chưa có');
+    }
+    if ($only = dh_paths($job['only_paths'])) {
+        $h .= ' · chỉ quét: ' . e(implode(', ', $only));
+    }
+    if ($skip = dh_paths($job['skip_paths'])) {
+        $h .= ' · bỏ qua: ' . e(implode(', ', $skip));
+    }
+    $h .= ' · ' . lc_n((int) $job['links_ext']) . ' link ra ngoài, ' . lc_n((int) $job['domains_new']) . ' tên miền'
+        . ($job['status'] === 'stopped' ? '. Đã dừng.' : ($job['status'] === 'done' ? '. Quét xong ' . e(lc_dt($job['finished_at'])) . '.' : '.'))
+        . ($job['note'] ? ' ' . e(rtrim((string) $job['note'], '.')) . '.' : '');
+    return $h;
+}
+
+/** Ô "Quét tiếp" cho lô quét website đã xong / đã dừng. */
+function dh_continue_html(int $id, array $job): string
+{
+    $done = (int) $job['pages_done'];
+    if ($done >= DH_LIMIT_PAGES) {
+        return '<p class="hint">Lô đã đọc đủ ' . lc_n(DH_LIMIT_PAGES) . ' trang (tối đa một lô). Muốn đọc thêm thì tạo lô mới với bộ lọc đường dẫn khác.</p>';
+    }
+    $next = min(DH_LIMIT_PAGES, max((int) $job['max_pages'], $done) + 5000);
+    return '<details class="panel dc-more"><summary><b>Quét tiếp</b> <span class="muted">đọc thêm trang chưa đọc, giữ nguyên ' . lc_n((int) $job['domains_new']) . ' tên miền đã có</span></summary>'
+        . '<form method="post" action="' . e(dc_url($id, '/continue')) . '">' . csrf_field()
+        . '<p class="hint">Trang đã đọc không đọc lại. Có sitemap thì công cụ lấy thêm trang từ sitemap; dùng bộ lọc đường dẫn để dồn lượt cho trang có giá trị (vd. trang coin, trang sàn).</p>'
+        . '<div class="lc-grid"><label>Số trang tối đa (tính cả ' . lc_n($done) . ' trang đã đọc)<input type="number" name="max_pages" min="' . ($done + 10) . '" max="' . DH_LIMIT_PAGES . '" step="10" value="' . $next . '"></label></div>'
+        . dh_filter_fields($job) . '<p class="lc-actions"><button class="btn">Quét tiếp</button></p></form></details>';
+}
+
+/** Quét tiếp lô quét website. */
+function do_dc_continue(int $id): never
+{
+    dc_batch($id);
+    $job = dh_job_for($id);
+    if (!dh_can_continue($job)) {
+        flash($job && (int) $job['domains_full'] ? 'Lô đã đủ ' . lc_n(DH_MAX_DOMAINS) . ' tên miền, không quét tiếp được. Hãy tạo lô mới với bộ lọc đường dẫn khác.' : 'Lô này không quét tiếp được.', 'err');
+        redirect('/domains/' . $id);
+    }
+    $max = max((int) $job['pages_done'] + 10, min(DH_LIMIT_PAGES, (int) ($_POST['max_pages'] ?? 0)));
+    if ($max > DH_LIMIT_PAGES) {
+        flash('Lô đã đọc đủ ' . lc_n(DH_LIMIT_PAGES) . ' trang (tối đa một lô).', 'err');
+        redirect('/domains/' . $id);
+    }
+    dh_continue($job, $max, dh_filter_post());
+    flash('Đang quét tiếp ' . $job['target'] . ', tối đa ' . lc_n($max) . ' trang. Tên miền mới được thêm và check ngay trong lúc quét.');
+    redirect('/domains/' . $id);
+}
+
 /** Tạo lô quét website / Wayback. */
 function do_dh_create_site(): never
 {
@@ -214,7 +298,7 @@ function do_dh_create_site(): never
     $mode = isset(DH_MODES[$_POST['mode'] ?? '']) ? (string) $_POST['mode'] : 'site';
     $max  = max(20, min($mode === 'wayback' ? DH_LIMIT_WB : DH_LIMIT_PAGES, (int) ($_POST['max_pages'] ?? DH_DEFAULT_PAGES)));
     $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 150) ?: 'Quét ' . $target[0] . ' ' . lc_dt(now(), 'd/m/Y H:i');
-    $id   = dh_create_job((int) $user['id'], $target[0], $mode, $max, $name);
+    $id   = dh_create_job((int) $user['id'], $target[0], $mode, $max, $name, dh_filter_post());
     if ($note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 300)) {
         q('UPDATE dc_batches SET note = ? WHERE id = ?', [$note, $id]);
     }
@@ -272,9 +356,9 @@ function dc_progress(int $id, array $s, ?array $job): array
     if ($job && in_array($job['status'], ['queued', 'running'], true)) {
         $wait  = $job['next_at'] && strtotime($job['next_at'] . ' UTC') > time() + 5;
         $label = ($job['status'] === 'queued' && !(int) $job['pages_total'] ? 'Đang bắt đầu quét ' . $job['target']
-            : 'Đang quét ' . $job['target'] . ': đã đọc ' . lc_n((int) $job['pages_done']) . '/' . lc_n((int) $job['pages_total']) . ' trang, tìm thấy ' . lc_n($s['total']) . ' tên miền'
+            : 'Đang quét ' . $job['target'] . ': đã đọc ' . lc_n((int) $job['pages_done']) . '/' . lc_n(dh_goal($job)) . ' trang, tìm thấy ' . lc_n($s['total']) . ' tên miền'
               . ($s['queue'] ? ', đã check ' . lc_n($s['total'] - $s['queue']) : '')) . ($wait ? ' (archive.org bắt chờ, tự chạy tiếp)' : '') . '…';
-        $pct = (int) $job['pages_total'] ? 100 * (int) $job['pages_done'] / max(1, (int) $job['pages_total']) : 2;
+        $pct = (int) $job['pages_total'] ? min(100, 100 * (int) $job['pages_done'] / max(1, dh_goal($job))) : 2;
         return [true, $label, $pct];
     }
     if ($s['queue']) {
@@ -316,9 +400,10 @@ function page_dc_batch(int $id): void
             . '<p class="hint">Mỗi máy chủ chỉ được hỏi chậm để không bị chặn: tra tên miền khoảng 1 tên / giây, archive.org khoảng 14 lượt / phút. Đóng trang thì công cụ vẫn chạy nền mỗi phút.</p><p class="flash warn" data-dc-error hidden></p></div>';
     }
     if ($job) {
-        $h .= '<p class="hint dc-jobnote">' . e(DC_SOURCES[$job['mode']] ?? '') . ' <b>' . e($job['target']) . '</b>: đã đọc ' . lc_n((int) $job['pages_done']) . ' trang'
-            . ((int) $job['pages_failed'] ? ' (' . lc_n((int) $job['pages_failed']) . ' trang lỗi)' : '') . ', ' . lc_n((int) $job['links_ext']) . ' link ra ngoài, ' . lc_n((int) $job['domains_new']) . ' tên miền'
-            . ($job['status'] === 'stopped' ? '. Đã dừng.' : ($job['status'] === 'done' ? '. Quét xong ' . e(lc_dt($job['finished_at'])) . '.' : '.')) . ($job['note'] ? ' ' . e($job['note']) . '.' : '') . '</p>';
+        $h .= '<p class="hint dc-jobnote">' . dh_job_summary($job) . '</p>';
+        if (dh_can_continue($job)) {
+            $h .= dh_continue_html($id, $job);
+        }
     }
     $h .= '<div data-dc-kpis>' . dc_kpis_html($s) . '</div>';
     $sorts = '';

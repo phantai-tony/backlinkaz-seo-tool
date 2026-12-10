@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.9.0 (10/12/2026)
+
+- Quét domain từ website **đọc sitemap.xml trước** (cả sitemap ở tên miền con và file .xml.gz), lấy ngay toàn bộ trang website khai báo.
+- Ô **Chỉ quét đường dẫn chứa** / **Bỏ qua đường dẫn chứa** (vd. `/currencies/, /exchanges/`) và tùy chọn **Bỏ qua bản dịch** (`/vi/`, `/ja/`…).
+- Trần một lô quét website tăng lên **30.000 trang**; nút **Quét tiếp** cho lô đã xong / đã dừng (không đọc lại trang cũ, giữ tên miền đã có).
+- Báo rõ khi lô đủ 10.000 tên miền; cron dành thêm thời gian rảnh cho quét website (nhanh khoảng gấp đôi). Schema 8.
+
 ## v0.8.3 (09/12/2026)
 
 - Danh sách lô **Tên miền**: nút **Xóa** trên từng lô và **Xóa lô đã chọn** cho nhiều lô (có hộp xác nhận).

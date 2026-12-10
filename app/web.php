@@ -41,7 +41,7 @@ function route(): void
         $path === '/domain-check' => $post ? do_dc_create() : page_dc_list(),
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
-        (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
+        (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback|continue)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
         $path === '/email-finder' => $post ? do_em_create() : page_em_list(),
         (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),

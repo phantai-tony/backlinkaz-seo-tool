@@ -58,6 +58,10 @@ $em = em_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
 if ($em) {
     echo 'email sites: ' . $em . "\n";
 }
+// Thời gian còn lại của phút (các hàng khác đã xong việc) dành tiếp cho quét website, chừa 15 giây cho quét site SEO
+if (($rest = $budget - (time() - $started) - 15) >= 5) {
+    $hp += dh_run_queue($rest);
+}
 if ($hp || $wb) {
     echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
 }
