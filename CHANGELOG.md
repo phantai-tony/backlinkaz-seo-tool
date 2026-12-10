@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.9.2 (10/12/2026)
+
+- Trang lô check tên miền: tick tên rồi bấm **Xuất Excel tên đã chọn** hoặc **CSV** để tải file chỉ gồm các tên đó.
+- Khi đang lọc (theo kết quả hoặc đuôi), có nút **Xuất N tên đang xem**: tải mọi tên theo bộ lọc, gồm cả các trang sau. Nút Xuất Excel / CSV ở đầu trang vẫn xuất cả lô.
+
 ## v0.9.1 (10/12/2026)
 
 - Ba cách tạo lô check tên miền (Dán danh sách, Quét domain từ website, Nhập file backlink) thành nút có biểu tượng và màu riêng (xanh dương, xanh ngọc, tím); tab lọc kết quả có số đếm tô màu theo nhóm.

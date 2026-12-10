@@ -111,6 +111,14 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.9.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.9.2: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+## Thay đổi ở v0.9.2
+
+- Thanh chọn ở trang lô `/domains/{id}` có **Xuất Excel tên đã chọn** / **CSV** (POST `/domains/{id}/export` với `ids[]`, `fmt`) và, khi đang lọc, **Xuất N tên đang xem** (POST với `scope=view`, `v`, `tld`). File tên `check-ten-mien-da-chon-…` / `check-ten-mien-dang-xem-…`, cùng cột như file xuất cả lô. Nút xuất ở đầu trang (GET) vẫn xuất cả lô.
+
 ## Nâng cấp lên v0.9.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.9.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
