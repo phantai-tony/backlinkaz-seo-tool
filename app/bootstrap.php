@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.17.1';
-const APP_SCHEMA  = 17;
+const APP_VERSION = '0.18.0';
+const APP_SCHEMA  = 18;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 18: link ra ngoài (app/ExtLinks.php)
+    $tables = array_merge($tables, el_schema($pk, $tail));
     // Schema 17: dung lượng ảnh đo trong lần quét (Jobs::heavyImages)
     $tables[] = "CREATE TABLE IF NOT EXISTS img_sizes (site_id BIGINT NOT NULL, img_hash CHAR(40) NOT NULL, url VARCHAR(700) NOT NULL, bytes INT NULL)$tail";
     foreach ($tables as $sql) {
@@ -201,7 +203,7 @@ function db_migrate(PDO $pdo): void
         'marks_key' => 'CREATE UNIQUE INDEX marks_key ON marks (site_id, code, url_id)',
         'scans_site' => 'CREATE INDEX scans_site ON scans (site_id, id)',
         'img_sizes_key' => 'CREATE UNIQUE INDEX img_sizes_key ON img_sizes (site_id, img_hash)',
-    ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes();
+    ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

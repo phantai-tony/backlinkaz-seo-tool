@@ -182,7 +182,7 @@ final class Crawler
             // v0.17.0
             'redirect_hops' => 0, 'redirect_code' => 0, 'title_count' => 0, 'desc_count' => 0, 'canonical_count' => 0, 'canonicals' => [],
             'h2_count' => 0, 'heading_skip' => '', 'hreflang_bad' => [], 'nofollow_internal' => 0, 'anchor_generic' => [], 'anchor_empty' => [],
-            'img_no_size' => 0, 'img_urls' => [], 'mixed' => [], 'insecure_forms' => 0, 'sec_missing' => [], 'body_hash' => null,
+            'img_no_size' => 0, 'img_urls' => [], 'mixed' => [], 'insecure_forms' => 0, 'sec_missing' => [], 'body_hash' => null, 'ext' => [],
         ];
         if ($out['blocked']) {
             return $out;
@@ -359,6 +359,13 @@ final class Crawler
                 }
             } else {
                 $out['links_external']++;
+                if (count($out['ext']) < 100 && !isset($out['ext'][$abs])) {
+                    $anchor = $text($a);
+                    if ($anchor === '' && ($im = $a->getElementsByTagName('img')->item(0)) instanceof DOMElement) {
+                        $anchor = trim($im->getAttribute('alt')) ?: '[ảnh]';
+                    }
+                    $out['ext'][$abs] = [mb_substr($anchor, 0, 180), strtolower(trim($a->getAttribute('rel')))];
+                }
             }
         }
         $out['links']          = array_keys($out['links']);
