@@ -115,6 +115,17 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.24.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.24.0:
+
+```
+apt install -y hunspell-en-us hunspell-en-gb hunspell-es
+bash /root/deploy-tool.sh
+```
+
+Lệnh `apt` chỉ cài file từ điển (khoảng 10 MB, không chạy nền) và chỉ cần chạy một lần. Không cài thì mục chính tả tự tắt, các mục khác vẫn chạy. Sau đó bấm Ctrl + F5. Không đổi cấu trúc bảng. Kết quả có từ lần quét kế tiếp của mỗi website. Từ đúng mà bị báo (tên riêng, thuật ngữ) thì thêm vào Cài đặt → Kiểm tra chính tả → Từ bỏ qua.
+
 ## Nâng cấp lên v0.23.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.5 rồi tới v0.23.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 23 (thêm một cột vào bảng `img_sizes`) ở lần mở tool đầu tiên. Các mục kiểm tra mới có kết quả từ lần quét kế tiếp của mỗi website. Cảnh báo lỗi mức Cao mới có từ lần quét kế tiếp. Các mục kiểm tra mới đều ở mức Trung bình hoặc Thấp, nên không gây cảnh báo nhầm ngay sau khi nâng cấp.

@@ -2,6 +2,24 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.24.0 (11/12/2026)
+
+Thêm 7 loại kiểm tra (tổng 79). Phần này đọc từ HTML trong lần quét như cũ: không cần Chrome, không tốn thêm tài nguyên đáng kể.
+
+- **Khả năng tiếp cận (WCAG 2.2, phần đọc được từ HTML)**, nằm trong nhóm tiêu chí mới "Khả năng tiếp cận (WCAG)", đều ở mức Thấp:
+  - **Chặn phóng to trên điện thoại:** viewport có user-scalable=no hoặc maximum-scale nhỏ hơn 2 (tiêu chí 1.4.4).
+  - **Ô nhập liệu không có nhãn:** không có label, aria-label, title hay placeholder (1.3.1, 4.1.2). Bỏ qua ô ẩn và ô chống spam.
+  - **Nút không có tên đọc được:** ví dụ nút chỉ có biểu tượng (4.1.2).
+  - **Iframe không có tiêu đề** (4.1.2).
+  - **Trang không khai báo ngôn ngữ (lang)** (3.1.1). Trang có hreflang đã được báo ở mục lang không khớp hreflang.
+  - **Có tabindex lớn hơn 0** (2.4.3).
+  - Độ tương phản màu chưa kiểm tra, vì cần chạy trình duyệt.
+- **Kiểm tra chính tả title, meta description và H1** (mức Thấp, theo câu hỏi tự đánh giá nội dung của Google):
+  - Dùng từ điển Hunspell (đọc bằng PHP trong app/Spell.php, không cần cài chương trình hunspell), theo ngôn ngữ của trang. Có tiếng Anh (en_US, en_GB: chấp nhận cả licence lẫn license) và tiếng Tây Ban Nha; trang tiếng Tây Ban Nha chấp nhận cả từ tiếng Anh. Không kiểm tra tiếng Việt.
+  - Có gợi ý từ đúng, ví dụ "recieve → receive", "regulaton → regulation".
+  - Tự bỏ qua: viết tắt (FCA, MT4), từ có chữ hoa giữa từ (cTrader), từ trong tên miền, và tên riêng. Tên riêng là từ viết hoa giữa câu trong mô tả, hoặc từ lặp ở từ 2 trang mà không giống từ nào trong từ điển, như tên sàn. Lỗi gõ lặp do mẫu tiêu đề vẫn được báo.
+  - Cài đặt có mục "Kiểm tra chính tả": xem từ điển nào đang có trên máy chủ, và nhập danh sách từ bỏ qua dùng chung cho mọi website.
+
 ## v0.23.0 (11/12/2026)
 
 Thêm 6 loại kiểm tra (tổng 72) và cảnh báo lỗi mức Cao mới. Tất cả chạy trong lần quét như cũ, chỉ thêm 4 lượt tải trang chủ mỗi lần quét.

@@ -450,8 +450,22 @@ function page_settings(): void
         . '<label>API key<input type="password" name="psi_key" placeholder="' . (ps_enabled() ? 'Đã lưu. Để trống nếu không đổi' : 'Dán API key (AIza…)') . '" autocomplete="new-password"><span class="hint">Được mã hoá khi lưu và không hiển thị lại.</span></label>'
         . (ps_enabled() ? '<label class="chk"><input type="checkbox" name="clear_psi" value="1"> Xoá API key đã lưu (tắt đo tốc độ)</label>' : '')
         . '<div class="lc-grid"><label>Số trang đo mỗi website<input type="number" name="psi_pages" min="5" max="200" value="' . ps_pages() . '"><span class="hint">Các trang nhiều lượt nhấp nhất. Mỗi trang 10–40 giây.</span></label><label>Đo lại sau (ngày)<input type="number" name="psi_days" min="1" max="60" value="' . ps_days() . '"></label></div>'
-        . '<p><span class="chip' . (ps_enabled() ? ' ok">' . icon('check') . 'Đo tốc độ đang bật' : '">Đo tốc độ chưa bật') . '</span></p></section><section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
+        . '<p><span class="chip' . (ps_enabled() ? ' ok">' . icon('check') . 'Đo tốc độ đang bật' : '">Đo tốc độ chưa bật') . '</span></p></section>' . settings_spell_panel() . '<section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
     render('Cài đặt', $h, ['nav' => 'settings']);
+}
+
+/** v0.24.0: từ điển chính tả đang có trên máy chủ và danh sách từ bỏ qua. */
+function settings_spell_panel(): string
+{
+    $have  = Spell::available();
+    $names = ['en' => 'Tiếng Anh', 'es' => 'Tiếng Tây Ban Nha'];
+    $list  = '';
+    foreach ($names as $k => $n) {
+        $list .= '<li>' . $n . ': ' . (isset($have[$k]) ? '<span class="chip ok">' . icon('check') . e(implode(', ', $have[$k])) . '</span>' : '<span class="chip">Chưa có từ điển</span>') . '</li>';
+    }
+    return '<section class="panel"><h2>Kiểm tra chính tả</h2><p>Audit kiểm tra chính tả title, meta description và H1 theo ngôn ngữ của trang, bằng từ điển Hunspell có sẵn trên máy chủ. Không kiểm tra tiếng Việt.</p><ul class="plain">' . $list . '</ul>'
+        . (count($have) < 2 || count($have['en'] ?? []) < 2 ? '<p class="hint">Cài thêm từ điển (chạy trên VPS của công cụ, cần quyền root): <code>apt install -y hunspell-en-us hunspell-en-gb hunspell-es</code>. Chỉ là file từ điển, không chạy nền, khoảng 10 MB.</p>' : '')
+        . '<label>Từ bỏ qua<textarea name="spell_ignore" rows="4" placeholder="Mỗi dòng một từ: tên thương hiệu, thuật ngữ…" spellcheck="false">' . e(implode("\n", spell_ignore())) . '</textarea><span class="hint">Dùng chung cho mọi website. Từ xuất hiện ở từ 2 trang trở lên của một website (tên sàn, thương hiệu) đã được bỏ qua tự động.</span></label></section>';
 }
 
 /* ---------- audit criteria ---------- */
