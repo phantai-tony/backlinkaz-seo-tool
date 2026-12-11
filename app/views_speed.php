@@ -202,3 +202,77 @@ function do_structure_json(int $id): never
     echo json_encode(['nodes' => array_map(fn($n) => ['id' => (int) $n['id'], 'p' => (string) (parse_url((string) $n['url'], PHP_URL_PATH) ?: '/'), 'd' => $n['d'] === null ? -1 : (int) $n['d'], 's' => (int) $n['s'], 'c' => (int) $n['c']], $nodes), 'edges' => $edges], JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+
+/* ---------- Google Analytics 4 (v0.21.0) ---------- */
+
+/** Ô GA4 ở Tổng quan: số liệu nếu đã chọn property; chọn property; hoặc nút cấp quyền. */
+function gx_ga_panel(array $site): string
+{
+    $id = (int) $site['id'];
+    $h  = '<section class="panel gx-ga"><div class="panelhead"><h2>Google Analytics 4</h2></div>';
+    if ($site['ga_property'] !== '') {
+        $t  = ga_totals($id);
+        $h .= '<p class="hint">' . e($site['ga_name'] ?: $site['ga_property']) . ($site['ga_at'] ? ' · cập nhật ' . fmt_date($site['ga_at']) : ' · đang lấy số liệu…') . '</p>';
+        if ($site['ga_error']) {
+            $h .= '<p class="flash err">' . e((string) $site['ga_error']) . '</p>';
+        }
+        if (($t['s'] ?? 0) > 0) {
+            $h .= '<ul class="cwv-sum"><li><b>' . gx_n((int) $t['os']) . '</b> phiên tự nhiên ' . gx_delta((int) $t['os'], (int) $t['os_prev']) . '</li><li><b>' . gx_n((float) $t['ok']) . '</b> chuyển đổi tự nhiên ' . gx_delta((float) $t['ok'], (float) $t['ok_prev']) . '</li>'
+                . ((float) $t['orev'] > 0 ? '<li><b>' . gx_n((float) $t['orev']) . '</b> doanh thu tự nhiên</li>' : '') . '<li><b>' . gx_n((int) $t['s']) . '</b> phiên mọi kênh</li></ul><p class="hint">28 ngày, theo trang đích. Chuyển đổi = sự kiện chính (key events) trong GA4.</p>';
+        }
+        return $h . '<form method="post" action="' . e(url('/sites/' . $id . '/ga')) . '" class="gx-gaform">' . csrf_field() . '<button class="textbtn" name="a" value="sync">Lấy lại số liệu</button> <button class="textbtn danger" name="a" value="off" data-confirm="Bỏ kết nối GA4 của website này?">Bỏ kết nối</button></form></section>';
+    }
+    $user = current_user();
+    $accs = array_values(array_filter(rows('SELECT id, email FROM google_accounts WHERE user_id = ?', [$user['id']]), fn($a) => ga_can((int) $a['id'])));
+    if (!$accs) {
+        return $h . '<p>Xem phiên truy cập, chuyển đổi, doanh thu theo từng trang để ưu tiên trang ra khách.</p><ol class="howto"><li>Quản trị viên bật <b>Google Analytics Admin API</b> và <b>Google Analytics Data API</b> trong dự án Google Cloud, thêm quyền <code>analytics.readonly</code> ở Data Access.</li><li>Bấm nút dưới đây, đăng nhập tài khoản Google xem được GA4 của website.</li></ol><p><a class="btn quiet" href="' . e(url('/google/connect', ['ga' => 1, 'site' => $id])) . '">' . icon('link') . 'Cho phép đọc Google Analytics</a></p></section>';
+    }
+    $opts = '';
+    $errs = [];
+    foreach ($accs as $a) {
+        $err   = null;
+        $props = ga_properties((int) $a['id'], $err);
+        if ($err !== null) {
+            $errs[] = $a['email'] . ': ' . $err;
+        }
+        foreach ($props as $pid => $name) {
+            $opts .= '<option value="' . (int) $a['id'] . '|' . e($pid) . '">' . e($a['email'] . ' · ' . $name) . '</option>';
+        }
+    }
+    if ($opts === '') {
+        return $h . '<p class="muted">Tài khoản Google đã kết nối chưa xem được property GA4 nào.' . ($errs ? ' ' . e(implode('; ', $errs)) : '') . '</p><p><a class="btn quiet" href="' . e(url('/google/connect', ['ga' => 1, 'site' => $id])) . '">Kết nối tài khoản Google khác</a></p></section>';
+    }
+    return $h . '<form method="post" action="' . e(url('/sites/' . $id . '/ga')) . '">' . csrf_field() . '<input type="hidden" name="a" value="set"><label>Property GA4 của website<select name="prop">' . $opts . '</select></label><p><button class="btn quiet">Kết nối</button></p></form></section>';
+}
+
+function do_site_ga(int $id): never
+{
+    $site = own_site($id);
+    $a    = (string) ($_POST['a'] ?? '');
+    if ($a === 'off') {
+        q("UPDATE sites SET ga_account_id = NULL, ga_property = '', ga_name = '', ga_at = NULL, ga_error = NULL WHERE id = ?", [$id]);
+        q('DELETE FROM ga_pages WHERE site_id = ?', [$id]);
+        flash('Đã bỏ kết nối GA4.');
+        redirect('/sites/' . $id);
+    }
+    if ($a === 'sync' && $site['ga_property'] !== '') {
+        Jobs::enqueue($id, 'ga');
+        Jobs::run(20, $id);
+        flash('Đã lấy lại số liệu GA4.');
+        redirect('/sites/' . $id);
+    }
+    [$acc, $prop] = array_pad(explode('|', (string) ($_POST['prop'] ?? ''), 2), 2, '');
+    $acc          = (int) $acc;
+    $user         = current_user();
+    if (!$acc || !preg_match('#^properties/\d+$#', $prop) || !val('SELECT id FROM google_accounts WHERE id = ? AND user_id = ?', [$acc, $user['id']])) {
+        flash('Chọn property GA4 chưa đúng.', 'err');
+        redirect('/sites/' . $id);
+    }
+    $name = ga_properties($acc)[$prop] ?? $prop;
+    q('UPDATE sites SET ga_account_id = ?, ga_property = ?, ga_name = ?, ga_at = NULL, ga_error = NULL WHERE id = ?', [$acc, $prop, short($name, 180), $id]);
+    Jobs::enqueue($id, 'ga');
+    Jobs::run(20, $id);
+    flash('Đã kết nối GA4: ' . $name . '.');
+    redirect('/sites/' . $id);
+}

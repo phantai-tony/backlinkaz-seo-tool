@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.20.0';
-const APP_SCHEMA  = 20;
+const APP_VERSION = '0.21.0';
+const APP_SCHEMA  = 21;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 21: Google Analytics 4 (app/Analytics.php)
+    $tables = array_merge($tables, ga_schema($pk, $tail));
     // Schema 20: PageSpeed Insights (app/PageSpeed.php)
     $tables = array_merge($tables, ps_schema($pk, $tail));
     // Schema 19: hreflang của từng trang (thẻ đáp lại)
@@ -193,6 +195,12 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE urls ADD COLUMN link_score INT NULL',
         // v0.20.0: lượt đo PageSpeed gần nhất của website
         'ALTER TABLE sites ADD COLUMN psi_at DATETIME NULL',
+        // v0.21.0: Google Analytics 4
+        'ALTER TABLE sites ADD COLUMN ga_account_id BIGINT NULL',
+        "ALTER TABLE sites ADD COLUMN ga_property VARCHAR(40) NOT NULL DEFAULT ''",
+        "ALTER TABLE sites ADD COLUMN ga_name VARCHAR(190) NOT NULL DEFAULT ''",
+        'ALTER TABLE sites ADD COLUMN ga_at DATETIME NULL',
+        'ALTER TABLE sites ADD COLUMN ga_error VARCHAR(250) NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -214,6 +222,7 @@ function db_migrate(PDO $pdo): void
         'img_sizes_key' => 'CREATE UNIQUE INDEX img_sizes_key ON img_sizes (site_id, img_hash)',
         'url_hreflang_url' => 'CREATE INDEX url_hreflang_url ON url_hreflang (site_id, url_id)',
         'psi_site_url' => 'CREATE INDEX psi_site_url ON psi (site_id, url_id, strategy)',
+        'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
     ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {

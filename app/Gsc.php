@@ -31,13 +31,15 @@ final class Gsc
         return url('/google/callback');
     }
 
-    public static function authUrl(string $state, bool $write = false): string
+    public static function authUrl(string $state, bool $write = false, bool $ga = false): string
     {
         return self::AUTH . '?' . http_build_query([
             'client_id'     => google_client_id(),
             'redirect_uri'  => self::redirectUri(),
             'response_type' => 'code',
-            'scope'         => $write ? self::SCOPE_WRITE : self::SCOPE,
+            // v0.21.0: thêm quyền đọc Google Analytics khi người dùng kết nối GA4; giữ các quyền đã cho trước đó
+            'scope'         => ($write ? self::SCOPE_WRITE : self::SCOPE) . ($ga ? ' https://www.googleapis.com/auth/analytics.readonly' : ''),
+            'include_granted_scopes' => 'true',
             'access_type'   => 'offline',
             'prompt'        => 'consent',
             'state'         => $state,
@@ -128,6 +130,12 @@ final class Gsc
         }
         q('UPDATE google_accounts SET access_token = ?, expires_at = ? WHERE id = ?', [secret_box($tok['access_token']), gmdate('Y-m-d H:i:s', time() + (int) ($tok['expires_in'] ?? 3000)), $accountId]);
         return $tok['access_token'];
+    }
+
+    /** Gọi API Google khác (Analytics) bằng tài khoản đã kết nối. */
+    public static function request(int $accountId, string $method, string $url, ?array $body = null): array
+    {
+        return self::call($accountId, $method, $url, $body);
     }
 
     private static function call(int $accountId, string $method, string $url, ?array $body = null, bool $emptyBody = false): array

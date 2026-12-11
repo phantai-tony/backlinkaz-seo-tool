@@ -169,6 +169,17 @@ final class Jobs
         }
     }
 
+    /** Google Analytics 4 (v0.21.0): một lần gọi runReport cho cả website, mỗi ngày. */
+    private static function jobGa(array $site): array
+    {
+        $err = ga_sync($site);
+        if ($err !== null) {
+            q('UPDATE sites SET ga_error = ?, ga_at = ? WHERE id = ?', [short($err, 240), now(), $site['id']]);
+            return ['done', $err];
+        }
+        return ['done', 'Đã lấy số liệu GA4'];
+    }
+
     /** PageSpeed Insights (v0.20.0): đo từng trang một (10–40 giây / trang, máy chủ Google đo), lưu và cập nhật lỗi tốc độ khi xong. */
     private static function jobPsi(array $site): array
     {

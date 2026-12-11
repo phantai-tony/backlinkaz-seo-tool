@@ -21,6 +21,12 @@ foreach (rows('SELECT id, last_sitemap_at FROM sites') as $s) {
         Jobs::enqueue((int) $s['id'], 'sitemap');
     }
 }
+// Google Analytics 4 (v0.21.0): mỗi website đã chọn property, mỗi ngày một lần
+foreach (rows("SELECT id, ga_at FROM sites WHERE ga_property <> '' AND ga_account_id IS NOT NULL") as $s) {
+    if (!$s['ga_at'] || strtotime($s['ga_at'] . ' UTC') < time() - 20 * 3600) {
+        Jobs::enqueue((int) $s['id'], 'ga');
+    }
+}
 // PageSpeed Insights (v0.20.0): mỗi website một lượt đo mỗi psi_days ngày, khi đã có API key
 if (ps_enabled()) {
     foreach (rows('SELECT id, psi_at FROM sites') as $s) {
