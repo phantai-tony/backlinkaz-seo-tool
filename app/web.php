@@ -91,6 +91,7 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/url/(\d+)$#', $path, $m) => page_url((int) $m[1], (int) $m[2]),
         (bool) preg_match('#^/sites/(\d+)/issues$#', $path, $m) => page_issues((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/insights$#', $path, $m) => page_insights((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/todo$#', $path, $m) => page_todo((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
         default => not_found(),

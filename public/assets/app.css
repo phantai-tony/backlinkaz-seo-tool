@@ -803,3 +803,16 @@ th.sortable[aria-sort]{color:var(--pri)}
 .dc-rewb-form label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .dc-rewb-form input{width:150px}
 .dc-rewb-form .hint{flex-basis:100%;margin:0}
+/* v0.17.1: Việc nên làm trước */
+.gx-todo .gx-chips{min-width:260px}
+.gx-chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;font-size:12px;line-height:1.5;text-decoration:none;border:1px solid var(--line,#dfe5ee);background:#f6f8fb;color:#334155;white-space:nowrap}
+.gx-chip:hover{text-decoration:underline}
+.gx-chip.s3{background:var(--bad-bg);border-color:#f3c3bd;color:var(--bad)}
+.gx-chip.s2{background:var(--warn-bg);border-color:#f1d49b;color:#7a4a05}
+.gx-chip.s1{background:#f1f4f8;color:#475569}
+.gx-chip.prac{border-style:dashed}
+.gx-chip.opp{background:var(--ok-bg);border-color:#b7dfc5;color:var(--ok)}
+.gx-todo td.num .sub{display:block;font-size:11px}
+.gx-todo details.gx-more{display:inline}
+.gx-todof{margin-top:4px}
+@media (max-width:720px){.gx-todo .gx-chips{min-width:0}.gx-chip{white-space:normal}}

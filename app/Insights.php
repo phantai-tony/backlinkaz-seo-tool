@@ -419,6 +419,95 @@ function gi_summary(int $siteId): array
     return $out;
 }
 
+/* ---------- Việc nên làm trước (v0.17.1) ---------- */
+
+/** Hệ số theo mức lỗi và nguồn quy tắc: lỗi theo tài liệu Google nặng hơn lỗi theo thực hành ngành cùng mức. */
+const GP_FACTOR = [3 => ['google' => 1.0, 'practice' => 1.0], 2 => ['google' => 0.6, 'practice' => 0.4], 1 => ['google' => 0.25, 'practice' => 0.1]];
+
+/**
+ * Gộp lỗi kỹ thuật chưa xử lý và cơ hội từ Search Console theo từng trang, xếp theo mức ảnh hưởng tới traffic.
+ * Điểm ưu tiên = (lượt nhấp 28 ngày + lượt hiển thị 28 ngày / 100 + 0,1) × hệ số lỗi nặng nhất của trang
+ *              + lượt nhấp có thể lấy lại / có thêm từ các cơ hội (tụt traffic, CTR thấp, từ khóa sắp lên trang 1).
+ * Trả về danh sách trang: url, url_id, title, clicks, impressions, position, issues[], opps[], gain, score.
+ */
+function gi_todo(int $siteId): array
+{
+    static $cache = [];
+    if (isset($cache[$siteId])) {
+        return $cache[$siteId];
+    }
+    $cat     = Checks::catalog();
+    $traffic = [];
+    foreach (gi_pages($siteId) as $g) {
+        $traffic[$g['page_hash']] = $g;
+    }
+    $pages = [];
+    $add   = function (string $hash, string $url, ?int $urlId, ?string $title) use (&$pages, $traffic): void {
+        if (!isset($pages[$hash])) {
+            $t            = $traffic[$hash] ?? null;
+            $pages[$hash] = ['hash' => $hash, 'url' => $url, 'url_id' => $urlId, 'title' => $title, 'clicks' => (int) ($t['clicks'] ?? 0), 'impressions' => (int) ($t['impressions'] ?? 0),
+                'position' => isset($t['position']) ? (float) $t['position'] : null, 'clicks_prev' => (int) ($t['clicks_prev'] ?? 0), 'issues' => [], 'opps' => [], 'top' => 0.0, 'gain' => 0];
+        }
+        if ($urlId && !$pages[$hash]['url_id']) {
+            $pages[$hash]['url_id'] = $urlId;
+        }
+        if (($pages[$hash]['title'] ?? '') === '' && $title) {
+            $pages[$hash]['title'] = $title;
+        }
+    };
+    foreach (Marks::issues($siteId) as $i) {
+        if (!in_array($i['status'], ['open', 'doing', 'redo'], true)) {
+            continue;
+        }
+        $hash = sha1(Http::clean((string) $i['url']));
+        $add($hash, (string) $i['url'], (int) $i['url_id'], (string) $i['title']);
+        $sev                     = (int) $i['severity'];
+        $f                       = GP_FACTOR[$sev][$cat[$i['code']][1] ?? 'practice'] ?? 0.1;
+        $pages[$hash]['issues'][] = ['code' => $i['code'], 'sev' => $sev, 'detail' => (string) $i['detail'], 'status' => $i['status'], 'f' => $f];
+        $pages[$hash]['top']      = max($pages[$hash]['top'], $f);
+    }
+    if ($traffic) {
+        foreach (gi_decay($siteId)['items'] as $p) {
+            $add($p['page_hash'], $p['page'], $p['url_id'] ? (int) $p['url_id'] : null, $p['title']);
+            $pages[$p['page_hash']]['opps'][] = ['k' => 'decay', 'gain' => (int) $p['loss'], 'label' => 'Tụt traffic' . ($p['loss'] ? ' (mất ~' . lc_n((int) $p['loss']) . ' nhấp)' : '')];
+            $pages[$p['page_hash']]['gain'] += (int) $p['loss'];
+        }
+        foreach (gi_ctr($siteId)['items'] as $p) {
+            $add($p['page_hash'], $p['page'], $p['url_id'] ? (int) $p['url_id'] : null, $p['title']);
+            $pages[$p['page_hash']]['opps'][] = ['k' => 'ctr', 'gain' => (int) $p['gain'], 'label' => 'CTR thấp (+~' . lc_n((int) $p['gain']) . ' nhấp)'];
+            $pages[$p['page_hash']]['gain'] += (int) $p['gain'];
+        }
+        $near = [];
+        foreach (gi_near($siteId)['items'] as $q) {
+            $h          = gd_hash((string) $q['page']);
+            $near[$h] ??= ['page' => (string) $q['page'], 'n' => 0, 'gain' => 0];
+            $near[$h]['n']++;
+            $near[$h]['gain'] += (int) $q['gain'];
+        }
+        foreach ($near as $h => $x) {
+            $add($h, $x['page'], null, null);
+            $pages[$h]['opps'][] = ['k' => 'near', 'gain' => $x['gain'], 'label' => $x['n'] . ' từ khóa sắp lên trang 1 (+~' . lc_n($x['gain']) . ' nhấp)'];
+            $pages[$h]['gain']  += $x['gain'];
+        }
+        foreach (array_slice(gi_cannibal($siteId)['items'], 0, 200) as $c) {
+            foreach ($c['pages'] as $q) {
+                $h = gd_hash((string) $q['page']);
+                $add($h, (string) $q['page'], null, null);
+                $pages[$h]['opps'][] = ['k' => 'cannibal', 'gain' => 0, 'label' => 'Ăn thịt từ khóa “' . short((string) $c['keyword'], 40) . '”'];
+            }
+        }
+    }
+    foreach ($pages as &$p) {
+        // Trang chỉ có cơ hội (không lỗi kỹ thuật) vẫn được tính theo traffic với hệ số thấp nhất
+        $p['score'] = ($p['clicks'] + $p['impressions'] / 100 + 0.1) * ($p['top'] ?: ($p['opps'] ? 0.1 : 0)) + $p['gain'];
+        usort($p['issues'], fn($a, $b) => [$b['f'], $b['sev']] <=> [$a['f'], $a['sev']]);
+    }
+    unset($p);
+    $pages = array_values($pages);
+    usort($pages, fn($a, $b) => [$b['score'], $b['clicks'], $b['impressions'], count($b['issues'])] <=> [$a['score'], $a['clicks'], $a['impressions'], count($a['issues'])]);
+    return $cache[$siteId] = $pages;
+}
+
 /** Tên nước (mã ISO 3 chữ Search Console trả về). */
 function gi_country(string $code): string
 {

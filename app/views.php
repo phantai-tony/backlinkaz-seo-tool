@@ -196,7 +196,7 @@ function coverage_bar(array $st, ?int $siteId = null, bool $legend = true): stri
 function site_tabs(array $site, string $active): string
 {
     $h = '<nav class="tabs" aria-label="Mục của website">';
-    foreach (['' => 'Tổng quan', '/insights' => 'Cơ hội từ Google', '/issues' => 'Audit kỹ thuật', '/urls' => 'Trang', '/indexing' => 'Nạp index', '/keywords' => 'Từ khóa', '/scans' => 'Lịch sử quét'] as $path => $label) {
+    foreach (['' => 'Tổng quan', '/todo' => 'Việc nên làm', '/insights' => 'Cơ hội từ Google', '/issues' => 'Audit kỹ thuật', '/urls' => 'Trang', '/indexing' => 'Nạp index', '/keywords' => 'Từ khóa', '/scans' => 'Lịch sử quét'] as $path => $label) {
         $h .= '<a href="' . e(url('/sites/' . $site['id'] . $path)) . '"' . ($active === $path ? ' class="on" aria-current="page"' : '') . '>' . $label . '</a>';
     }
     return $h . '</nav>';
