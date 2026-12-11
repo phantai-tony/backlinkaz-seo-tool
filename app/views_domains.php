@@ -416,7 +416,51 @@ function do_dh_import(): never
 
 /* ---------- Trang một lô ---------- */
 
-const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'exp' => 'Ngày hết hạn', 'refs' => 'Số link nhiều nhất', 'dr' => 'DR Ahrefs cao nhất', 'ahrd' => 'RD Ahrefs nhiều nhất', 'rd' => 'RD chất lượng (ước tính) nhiều nhất', 'score' => 'Điểm CC cao nhất', 'age' => 'Lâu đời nhất (Wayback)'];
+const DC_SORTS = ['' => 'Thứ tự tìm thấy', 'name' => 'Tên miền A → Z', 'verdict' => 'Kết quả', 'created' => 'Ngày đăng ký', 'exp' => 'Ngày hết hạn', 'registrar' => 'Nhà đăng ký', 'refs' => 'Số link nhiều nhất', 'dr' => 'DR Ahrefs cao nhất', 'ahrd' => 'RD Ahrefs nhiều nhất', 'rd' => 'RD chất lượng (ước tính) nhiều nhất', 'score' => 'Điểm CC cao nhất', 'age' => 'Lâu đời nhất (Wayback)'];
+
+/** Cách xếp: [cột SQL, chiều mặc định]. Ô trống luôn nằm cuối. */
+const DC_SORT_COLS = [
+    ''          => ['sort', 'asc'],
+    'name'      => ['domain', 'asc'],
+    'verdict'   => ['verdict', 'asc'],
+    'created'   => ['created_on', 'asc'],
+    'exp'       => ['expires_on', 'asc'],
+    'registrar' => ['registrar', 'asc'],
+    'refs'      => ['refs', 'desc'],
+    'dr'        => ['ah_dr', 'desc'],
+    'ahrd'      => ['ah_rd', 'desc'],
+    'rd'        => ['cc_rd', 'desc'],
+    'score'     => ['cc_score', 'desc'],
+    'age'       => ['wb_first', 'asc'],
+];
+
+/** ORDER BY cho trang lô. Kết quả xếp theo thứ tự nhóm trên trang (mua được trước). */
+function dc_order_sql(string $sort, string $dir): string
+{
+    $d   = $dir === 'desc' ? 'DESC' : 'ASC';
+    $col = DC_SORT_COLS[$sort][0] ?? 'sort';
+    if ($sort === 'verdict') {
+        $case = 'CASE verdict';
+        foreach (array_keys(DC_VERDICTS) as $i => $k) {
+            $case .= " WHEN '" . $k . "' THEN " . $i;
+        }
+        return $case . ' ELSE 99 END ' . $d . ', sort';
+    }
+    if ($sort === '') {
+        return 'sort ' . $d . ', id ' . $d;
+    }
+    return '(' . $col . ' IS NULL), ' . $col . ' ' . $d . ($sort === 'dr' ? ', ah_rd DESC' : ($sort === 'score' ? ', cc_rd DESC' : '')) . ', sort';
+}
+
+/** Tiêu đề cột bấm được để xếp (bấm lại để đảo chiều). */
+function dc_th(int $id, string $label, string $key, string $sort, string $dir, array $keep, string $class = ''): string
+{
+    $on   = $sort === $key;
+    $def  = DC_SORT_COLS[$key][1];
+    $next = $on ? ($dir === 'asc' ? 'desc' : 'asc') : $def;
+    $q    = array_filter(['v' => $keep['v'] ?? null, 'tld' => $keep['tld'] ?? null, 'sort' => $key ?: null, 'dir' => $next !== $def ? $next : null]);
+    return '<th class="' . trim($class . ' sortable') . '"' . ($on ? ' aria-sort="' . ($dir === 'asc' ? 'ascending' : 'descending') . '"' : '') . '><a href="' . e(dc_url($id, '', $q)) . '" title="Xếp theo ' . e(mb_strtolower($label)) . '">' . e($label) . '</a></th>';
+}
 
 /** Điều kiện lọc theo tab. */
 function dc_view_where(string $v, string $tld = ''): string
@@ -462,9 +506,10 @@ function page_dc_batch(int $id): void
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $w     = 'batch_id = ?' . dc_view_where($v, $tld);
     $n     = (int) val("SELECT COUNT(*) FROM dc_items WHERE $w", [$id]);
-    $order = ['exp' => '(expires_on IS NULL), expires_on, sort', 'refs' => 'refs DESC, sort', 'rd' => '(cc_rd IS NULL), cc_rd DESC, sort', 'dr' => '(ah_dr IS NULL), ah_dr DESC, ah_rd DESC, sort', 'ahrd' => '(ah_rd IS NULL), ah_rd DESC, sort', 'score' => '(cc_score IS NULL), cc_score DESC, cc_rd DESC, sort', 'age' => '(wb_first IS NULL), wb_first, sort'][$sort] ?? 'sort, id';
+    $dir   = in_array($_GET['dir'] ?? '', ['asc', 'desc'], true) ? (string) $_GET['dir'] : DC_SORT_COLS[$sort][1];
+    $order = dc_order_sql($sort, $dir);
     $items = rows("SELECT * FROM dc_items WHERE $w ORDER BY $order LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
-    $keep  = array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $sort ?: null]);
+    $keep  = array_filter(['v' => $v ?: null, 'tld' => $tld ?: null, 'sort' => $sort ?: null, 'dir' => $dir !== DC_SORT_COLS[$sort][1] ? $dir : null]);
 
     $h                    = '';
     [$busy, $label, $pct] = dc_progress($id, $s, $job);
@@ -490,21 +535,21 @@ function page_dc_batch(int $id): void
     if ($tld !== '' && !isset($tlds[$tld])) {
         $tlds[$tld] = 0;
     }
-    $opts = '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]))) . '">Mọi đuôi (' . lc_n(array_sum($tlds)) . ')</option>';
+    $opts = '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null, 'dir' => $keep['dir'] ?? null]))) . '">Mọi đuôi (' . lc_n(array_sum($tlds)) . ')</option>';
     foreach ($tlds as $t => $c) {
-        $opts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'tld' => $t, 'sort' => $sort ?: null]))) . '"' . ($t === $tld ? ' selected' : '') . '>.' . e($t) . ' (' . lc_n($c) . ')</option>';
+        $opts .= '<option value="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'tld' => $t, 'sort' => $sort ?: null, 'dir' => $keep['dir'] ?? null]))) . '"' . ($t === $tld ? ' selected' : '') . '>.' . e($t) . ' (' . lc_n($c) . ')</option>';
     }
     $pers = '';
     foreach (DC_PER_PAGE as $k) {
         $pers .= '<option value="' . e(dc_url($id, '', $keep + ['n' => $k])) . '"' . ($k === $per ? ' selected' : '') . '>' . lc_n($k) . ' / trang</option>';
     }
     $tabStats = $tld !== '' ? dc_stats_tld($id, $tld, $s) : $s;
-    $h .= '<div class="toolbar dc-toolbar"><nav class="seg-control dc-vtabs" aria-label="Lọc theo kết quả">' . dc_tabs_html($id, $tabStats, $v, array_filter(['tld' => $tld ?: null, 'sort' => $sort ?: null])) . '</nav>'
+    $h .= '<div class="toolbar dc-toolbar"><nav class="seg-control dc-vtabs" aria-label="Lọc theo kết quả">' . dc_tabs_html($id, $tabStats, $v, array_filter(['tld' => $tld ?: null, 'sort' => $sort ?: null, 'dir' => $keep['dir'] ?? null])) . '</nav>'
         . '<div class="dc-pick"><label class="dc-sort' . ($tld !== '' ? ' on' : '') . '">Đuôi <select data-dc-go aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
         . '<label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label>'
         . '<label class="dc-sort">Hiển thị <select data-dc-go aria-label="Số tên mỗi trang">' . $pers . '</select></label></div></div>';
     if ($tld !== '') {
-        $h .= '<p class="hint dc-tldnote">Đang xem đuôi <b>.' . e($tld) . '</b>: ' . lc_n($n) . ' tên. <a href="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null]))) . '">Bỏ lọc đuôi</a></p>';
+        $h .= '<p class="hint dc-tldnote">Đang xem đuôi <b>.' . e($tld) . '</b>: ' . lc_n($n) . ' tên. <a href="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null, 'dir' => $keep['dir'] ?? null]))) . '">Bỏ lọc đuôi</a></p>';
     }
 
     $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="tld" value="' . e($tld) . '">'
@@ -516,7 +561,9 @@ function page_dc_batch(int $id): void
         . ($v !== '' || $tld !== '' ? '<button class="btn quiet" type="submit" name="scope" value="view" formaction="' . e(dc_url($id, '/export')) . '" title="Tải file Excel gồm mọi tên theo bộ lọc đang xem (mọi trang)">Xuất ' . lc_n($n) . ' tên đang xem</button>' : '')
         . '<button class="btn quiet" type="submit" name="scope" value="view" data-lc-confirm="Check lại ' . lc_n($n) . ' tên miền đang xem?">Check lại ' . lc_n($n) . ' tên đang xem</button>'
         . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(dc_url($id, '/remove')) . '" data-dc-need data-lc-confirm="Xóa các tên miền đã chọn khỏi lô?" disabled>Xóa tên đã chọn</button></div>';
-    $h .= '<section class="panel flush"><table class="lc-table dc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả tên miền trên trang này"></th><th class="num">#</th><th>Tên miền</th><th>Kết quả</th><th>Ngày đăng ký</th><th>Ngày hết hạn</th><th>Còn lại</th><th>Lịch sử Wayback</th><th>Nhà đăng ký</th></tr></thead><tbody' . ($busy && $v === '' && $sort === '' && $page === 1 && $n < $per ? ' data-dc-append' : '') . '>';
+    $h .= '<section class="panel flush"><table class="lc-table dc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả tên miền trên trang này"></th>' . dc_th($id, '#', '', $sort, $dir, $keep, 'num') . dc_th($id, 'Tên miền', 'name', $sort, $dir, $keep) . dc_th($id, 'Kết quả', 'verdict', $sort, $dir, $keep)
+        . dc_th($id, 'Ngày đăng ký', 'created', $sort, $dir, $keep) . dc_th($id, 'Ngày hết hạn', 'exp', $sort, $dir, $keep) . dc_th($id, 'Còn lại', 'exp', $sort, $dir, $keep)
+        . dc_th($id, 'Lịch sử Wayback', 'age', $sort, $dir, $keep) . dc_th($id, 'Nhà đăng ký', 'registrar', $sort, $dir, $keep) . '</tr></thead><tbody' . ($busy && $v === '' && $sort === '' && $dir === 'asc' && $page === 1 && $n < $per ? ' data-dc-append' : '') . '>';
     foreach ($items as $i => $it) {
         $no = ($page - 1) * $per + $i + 1;
         $h .= '<tr data-dc-row="' . (int) $it['id'] . '" data-no="' . $no . '">' . dc_row_html($it, $no) . '</tr>';

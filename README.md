@@ -113,6 +113,13 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.11.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.11.1 (gồm cả v0.11.0): `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+- Trang lô `/domains/{id}`: tiêu đề cột là link `?sort=name|verdict|created|exp|registrar|age&dir=asc|desc` (`DC_SORT_COLS`, ô trống luôn cuối; kết quả xếp theo thứ tự nhóm trong `DC_VERDICTS`).
+- `/refdomains`: sắp xếp và lọc đuôi ngay trên trình duyệt (`table[data-sort-table]`, `select[data-rd-tld]` trong `public/assets/domains.js`); nút xuất gửi các tên đang hiện theo thứ tự đang xếp.
+
 ## Nâng cấp lên v0.11.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.11.0: `bash /root/deploy-tool.sh`. Schema 10: thêm 4 cột `ah_*` vào `dc_items`. Lần chạy cron đầu tiên sau khi cập nhật (`dc_fix_once`, đánh dấu bằng setting `dc_fix_011`): tên là đuôi tên miền chuyển sang "Không hợp lệ", tên "Có thể đăng ký" được xếp hàng check lại.

@@ -68,16 +68,30 @@ function page_rd(): void
         . '<span class="hint">Nhận cả URL; tên miền con được tính theo tên miền chính. Tra xong ngay, không giới hạn số lần.</span></label>'
         . '<p class="lc-actions"><button class="btn"' . (cc_meta() ? '' : ' disabled') . '>Tra ref domain</button></p></form></section>';
     if ($list) {
-        $keep = '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '">';
-        $h   .= '<section class="panel flush"><div class="panelhead pad"><h2>Kết quả <span class="muted">(' . lc_n(count($list)) . ' tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
-            . '<form method="post" action="' . e(url('/refdomains')) . '" class="rd-exp">' . csrf_field() . $keep
+        $keep = '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '" data-rd-domains>';
+        $tlds = [];
+        foreach ($list as $d) {
+            $t        = substr($d, strpos($d, '.') + 1);
+            $tlds[$t] = ($tlds[$t] ?? 0) + 1;
+        }
+        arsort($tlds);
+        $opts = '<option value="">Mọi đuôi (' . lc_n(count($list)) . ')</option>';
+        foreach ($tlds as $t => $c) {
+            $opts .= '<option value="' . e((string) $t) . '">.' . e((string) $t) . ' (' . lc_n($c) . ')</option>';
+        }
+        $sortTh = fn(string $label, string $type, string $cls = '') => '<th' . ($cls ? ' class="' . $cls . '"' : '') . ' data-sort="' . $type . '" title="Bấm để sắp xếp">' . $label . '</th>';
+        $h   .= '<section class="panel flush"><div class="panelhead pad rd-head"><h2>Kết quả <span class="muted">(<span data-rd-shown>' . lc_n(count($list)) . '</span> tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
+            . '<label class="dc-sort">Đuôi <select data-rd-tld aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
+            . '<form method="post" action="' . e(url('/refdomains')) . '" class="rd-exp" data-rd-export>' . csrf_field() . $keep
             . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form></div>'
-            . '<table class="lc-table rd-table"><thead><tr><th class="num">#</th><th>Tên miền</th><th class="num">RD chất lượng (ước tính)</th><th>Điểm CC</th><th class="num">Hạng</th>' . (cc_has_edges() ? '<th></th>' : '') . '</tr></thead><tbody>';
+            . '<p class="hint rd-tip">Bấm tiêu đề cột để sắp xếp. Xuất file theo đúng các tên đang hiện (đã lọc đuôi) và thứ tự đang xếp.</p>'
+            . '<table class="lc-table rd-table" data-sort-table><thead><tr>' . $sortTh('#', 'num', 'num') . $sortTh('Tên miền', 'text') . $sortTh('RD chất lượng (ước tính)', 'num', 'num')
+            . $sortTh('Điểm CC', 'num') . $sortTh('Hạng', 'num', 'num') . (cc_has_edges() ? '<th></th>' : '') . '</tr></thead><tbody>';
         foreach ($list as $i => $d) {
             $r  = $hit[$d] ?? null;
-            $h .= '<tr><td class="num muted">' . ($i + 1) . '</td><td><b>' . e($d) . '</b></td>'
-                . '<td class="num">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted" title="Không có trong dữ liệu: chưa thấy website nào trỏ tới">0</span>') . '</td>'
-                . '<td>' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td><td class="num">' . ($r && $r['pos'] ? '#' . lc_n($r['pos']) : '<span class="muted">—</span>') . '</td>'
+            $h .= '<tr data-tld="' . e(substr($d, strpos($d, '.') + 1)) . '" data-domain="' . e($d) . '"><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($d) . '"><b>' . e($d) . '</b></td>'
+                . '<td class="num" data-v="' . ($r ? $r['rd'] : 0) . '">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted" title="Không có trong dữ liệu: chưa thấy website nào trỏ tới">0</span>') . '</td>'
+                . '<td data-v="' . ($r['score'] ?? '') . '">' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td><td class="num" data-v="' . ($r && $r['pos'] ? -$r['pos'] : '') . '">' . ($r && $r['pos'] ? '#' . lc_n($r['pos']) : '<span class="muted">—</span>') . '</td>'
                 . (cc_has_edges() ? '<td class="nowrap">' . ($r && $r['rd'] ? '<form method="post" action="' . e(url('/refdomains/lists')) . '">' . csrf_field() . '<input type="hidden" name="domain" value="' . e($d) . '"><button class="textbtn">Lấy danh sách</button></form>' : '') . '</td>' : '')
                 . '</tr>';
         }
@@ -191,9 +205,9 @@ function page_rd_list(int $id): void
         $h   .= '<p class="hint">' . lc_n((int) $l['total']) . ' tên miền trỏ link tới <b>' . e($l['domain']) . '</b> (bản ' . e((string) $l['release_name']) . '), xếp theo điểm CC rồi số ref domain của chính tên đó. '
             . ((int) $l['total'] > CC_LIST_SHOW ? 'Trang này hiện ' . lc_n(CC_LIST_SHOW) . ' tên đầu; tải file để có đủ.' : '') . '</p>'
             . '<p class="lc-actions"><a class="btn quiet" href="' . e(url('/refdomains/lists/' . $id, ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(url('/refdomains/lists/' . $id, ['fmt' => 'csv'])) . '">Xuất CSV</a></p>'
-            . '<section class="panel flush"><table class="lc-table rd-table"><thead><tr><th class="num">#</th><th>Ref domain</th><th class="num">Ref domain của tên đó</th><th>Điểm CC</th></tr></thead><tbody>';
+            . '<section class="panel flush"><table class="lc-table rd-table" data-sort-table><thead><tr><th class="num" data-sort="num">#</th><th data-sort="text">Ref domain</th><th class="num" data-sort="num">Ref domain của tên đó</th><th data-sort="num">Điểm CC</th></tr></thead><tbody>';
         foreach ($rows as $i => $r) {
-            $h .= '<tr><td class="num muted">' . ($i + 1) . '</td><td><a href="https://' . e($r[0]) . '/" target="_blank" rel="noopener noreferrer nofollow">' . e($r[0]) . '</a></td><td class="num">' . lc_n($r[1]) . '</td><td>' . rd_score_html($r[2], null) . '</td></tr>';
+            $h .= '<tr><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($r[0]) . '"><a href="https://' . e($r[0]) . '/" target="_blank" rel="noopener noreferrer nofollow">' . e($r[0]) . '</a></td><td class="num" data-v="' . $r[1] . '">' . lc_n($r[1]) . '</td><td data-v="' . ($r[2] ?? '') . '">' . rd_score_html($r[2], null) . '</td></tr>';
         }
         $h .= (!$rows ? '<tr><td colspan="4" class="muted">Không có tên miền nào trỏ tới trong bản dữ liệu này.</td></tr>' : '') . '</tbody></table></section>';
     }

@@ -104,3 +104,56 @@
     });
   }
 })();
+
+/* Bảng sắp xếp / lọc ngay trên trình duyệt (Check ref domain, danh sách ref domain) */
+(function () {
+  Array.prototype.forEach.call(document.querySelectorAll('table[data-sort-table]'), function (t) {
+    var tb = t.tBodies[0];
+    Array.prototype.forEach.call(t.querySelectorAll('th[data-sort]'), function (th) {
+      th.classList.add('sortable');
+      th.tabIndex = 0;
+      var go = function () {
+        var col = th.cellIndex, num = th.getAttribute('data-sort') === 'num', cur = th.getAttribute('aria-sort');
+        // Lần bấm đầu: số lớn trước, chữ A→Z trước; bấm lại thì đảo chiều
+        var dir = cur === 'descending' ? 1 : cur === 'ascending' ? -1 : (num ? -1 : 1);
+        Array.prototype.forEach.call(t.querySelectorAll('th[aria-sort]'), function (x) { x.removeAttribute('aria-sort'); });
+        th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
+        var rows = Array.prototype.slice.call(tb.rows);
+        rows.sort(function (a, b) {
+          var x = a.cells[col] ? a.cells[col].getAttribute('data-v') : '', y = b.cells[col] ? b.cells[col].getAttribute('data-v') : '';
+          if (x === '' && y !== '') return 1; // ô trống luôn ở cuối
+          if (y === '' && x !== '') return -1;
+          if (num) return ((+x) - (+y)) * dir;
+          return String(x).localeCompare(String(y)) * dir;
+        });
+        rows.forEach(function (r) { tb.appendChild(r); });
+      };
+      th.addEventListener('click', go);
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+  });
+  var tld = document.querySelector('select[data-rd-tld]'), shown = document.querySelector('[data-rd-shown]');
+  if (tld) {
+    tld.addEventListener('change', function () {
+      var n = 0;
+      Array.prototype.forEach.call(document.querySelectorAll('table[data-sort-table] tbody tr'), function (r) {
+        var ok = !tld.value || r.getAttribute('data-tld') === tld.value;
+        r.hidden = !ok;
+        if (ok) n++;
+      });
+      if (shown) shown.textContent = n.toLocaleString('vi-VN');
+    });
+  }
+  // Xuất file theo các tên đang hiện, đúng thứ tự đang xếp
+  var exp = document.querySelector('form[data-rd-export]');
+  if (exp) {
+    exp.addEventListener('submit', function () {
+      var list = [];
+      Array.prototype.forEach.call(document.querySelectorAll('table[data-sort-table] tbody tr'), function (r) {
+        if (!r.hidden && r.getAttribute('data-domain')) list.push(r.getAttribute('data-domain'));
+      });
+      var inp = exp.querySelector('[data-rd-domains]');
+      if (inp && list.length) inp.value = list.join('\n');
+    });
+  }
+})();

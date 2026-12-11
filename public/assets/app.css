@@ -652,3 +652,15 @@ a.src{display:inline-block}
 .dc-ah{color:var(--ink)}
 .dc-dr{color:#9a3412}
 .dc-dr.hi{color:#c2410c;background:#ffedd5;padding:0 5px;border-radius:4px}
+/* Tiêu đề cột sắp xếp được (v0.11.1) */
+th.sortable{white-space:nowrap}
+th.sortable a{color:inherit;text-decoration:none}
+th.sortable a:hover,th.sortable[tabindex]:hover{color:var(--pri);cursor:pointer}
+th.sortable[tabindex]{cursor:pointer;user-select:none}
+th.sortable::after{content:"↕";margin-left:4px;font-size:11px;opacity:.35}
+th.sortable[aria-sort=ascending]::after{content:"▲";opacity:.9;color:var(--pri)}
+th.sortable[aria-sort=descending]::after{content:"▼";opacity:.9;color:var(--pri)}
+th.sortable[aria-sort]{color:var(--pri)}
+.rd-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.rd-head h2{margin-right:auto}
+.rd-tip{padding:6px 20px 0;margin:0 0 8px}
