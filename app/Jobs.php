@@ -27,8 +27,8 @@ final class Jobs
             // The scan goes first: it is what someone is watching. Questions to Google wait their turn,
             // otherwise a long round of them (seconds per page) would hold the scan back.
             $job = $onlySite
-                ? row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? AND site_id = ? ORDER BY (type = 'gsc'), id LIMIT 1", [now(), $onlySite])
-                : row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? ORDER BY (type = 'gsc'), run_after, id LIMIT 1", [now()]);
+                ? row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? AND site_id = ? ORDER BY (type IN ('gsc','gscdata')), id LIMIT 1", [now(), $onlySite])
+                : row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? ORDER BY (type IN ('gsc','gscdata')), run_after, id LIMIT 1", [now()]);
             if (!$job) {
                 break;
             }
@@ -64,7 +64,7 @@ final class Jobs
             }
             return (int) $id;
         }
-        q('INSERT INTO urls (site_id, url, url_hash, in_sitemap, depth) VALUES (?,?,?,?,?)', [$siteId, $url, $hash, $inSitemap ? 1 : 0, $depth]);
+        q('INSERT INTO urls (site_id, url, url_hash, in_sitemap, depth, first_seen) VALUES (?,?,?,?,?,?)', [$siteId, $url, $hash, $inSitemap ? 1 : 0, $depth, now()]);
         return (int) db()->lastInsertId();
     }
 
@@ -79,6 +79,7 @@ final class Jobs
         Scans::start($siteId);
         q('UPDATE sites SET sitemaps = ? WHERE id = ?', [json_encode(array_slice($roots, 0, 10)), $siteId]);
         q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
+        q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
         q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
         self::addUrl($siteId, $site['home_url'], false, 0);
         foreach ($found as $u) {
@@ -109,10 +110,13 @@ final class Jobs
         foreach ($batch as $u) {
             $p                    = Crawler::page($u['url'], $robots);
             [$indexable, $reason] = Checks::indexability($p, $u['url']);
+            // Trang đọc được: ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước (để so traffic trước và sau khi sửa)
+            $hash = $p['http_status'] === 200 && $p['text'] !== '' ? gd_track_changes($siteId, $u, $p) : ($u['content_hash'] ?? null);
             q(
-                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=? WHERE id=?',
-                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $u['id']]
+                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=? WHERE id=?',
+                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $u['id']]
             );
+            $linkIds = [];
             q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
             foreach (Checks::pageIssues($p, $u['url'], (bool) $u['in_sitemap'], $indexable, $reason) as $code => $found) {
                 [$detail, $sev] = is_array($found) ? $found : [$found, $catalog[$code][0]];
@@ -129,12 +133,26 @@ final class Jobs
                 }
                 if ($id) {
                     q('UPDATE urls SET inlinks = inlinks + 1 WHERE id = ?', [$id]);
+                    $linkIds[] = (int) $id;
                 }
             }
+            gd_save_links($siteId, (int) $u['id'], $linkIds);
             usleep((int) cfg('crawl_delay_ms', 250) * 1000);
         }
         $left = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND crawled_at IS NULL', [$siteId]);
         return ['again', 'Còn ' . $left . ' URL'];
+    }
+
+    /** Số liệu Search Analytics cho phần audit (app/GscData.php): mỗi ngày một lần, chia nhiều lượt ngắn. */
+    private static function jobGscdata(array $site): array
+    {
+        if (!$site['google_account_id'] || $site['gsc_property'] === '' || !Gsc::enabled()) {
+            return ['done', 'Chưa kết nối Search Console'];
+        }
+        if (!gd_due($site)) {
+            return ['done', 'Số liệu còn mới'];
+        }
+        return gd_sync($site, 8);
     }
 
     /** Step 3 (only with Search Console connected): Google's own index status, then the queries. */
@@ -150,18 +168,7 @@ final class Jobs
         if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$siteId])) {
             return ['again', 'Chờ quét xong', 30];
         }
-        if (!$site['last_gsc_at'] || strtotime($site['last_gsc_at'] . ' UTC') < time() - 86400) {
-            foreach (Gsc::queries($acc, $site['gsc_property']) as $r) {
-                [$kw, $page] = [$r['keys'][0] ?? '', $r['keys'][1] ?? ''];
-                if ($kw === '') {
-                    continue;
-                }
-                $hash = sha1(mb_strtolower($kw) . '|' . $page);
-                q("DELETE FROM keywords WHERE site_id = ? AND kw_hash = ? AND source = 'gsc'", [$siteId, $hash]);
-                q("INSERT INTO keywords (site_id, keyword, kw_hash, source, clicks, impressions, position, ctr, page, updated_at) VALUES (?,?,?,'gsc',?,?,?,?,?,?)", [$siteId, short($kw, 250), $hash, (int) ($r['clicks'] ?? 0), (int) ($r['impressions'] ?? 0), round((float) ($r['position'] ?? 0), 2), round((float) ($r['ctr'] ?? 0), 4), short($page, 690), now()]);
-            }
-            q('UPDATE sites SET last_gsc_at = ? WHERE id = ?', [now(), $siteId]);
-        }
+        // Từ khóa và số liệu hiệu suất: việc gscdata (app/GscData.php), mỗi ngày một lần.
         $today = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND gsc_checked_at >= ?', [$siteId, gmdate('Y-m-d 00:00:00')]);
         $room  = max(0, (int) cfg('gsc_daily_limit', 1800) - $today);
         // A page is asked about again when Google's answer is older than the latest scan (so a rescan verifies

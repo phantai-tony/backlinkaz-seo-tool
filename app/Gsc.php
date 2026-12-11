@@ -14,6 +14,13 @@ final class Gsc
     // Needed for one thing only: asking Google to fetch a sitemap again. Requested when the user turns that on.
     private const SCOPE_WRITE = 'openid email https://www.googleapis.com/auth/webmasters';
 
+    /** Gốc địa chỉ API (đổi được trong config.php để chạy thử với máy chủ giả lập). */
+    private static function api(string $which): string
+    {
+        $base = rtrim((string) cfg('gsc_api_base', ''), '/');
+        return $which === 'inspect' ? ($base !== '' ? $base : 'https://searchconsole.googleapis.com') : ($base !== '' ? $base : 'https://www.googleapis.com') . '/webmasters/v3';
+    }
+
     public static function enabled(): bool
     {
         return google_client_id() !== '' && google_client_secret() !== '';
@@ -136,7 +143,7 @@ final class Gsc
     /** Search Console properties this Google account can read: [siteUrl => permissionLevel]. */
     public static function properties(int $accountId): array
     {
-        [$status, $data] = self::call($accountId, 'GET', 'https://www.googleapis.com/webmasters/v3/sites');
+        [$status, $data] = self::call($accountId, 'GET', self::api('webmasters') . '/sites');
         $out             = [];
         foreach ($data['siteEntry'] ?? [] as $s) {
             if (($s['permissionLevel'] ?? '') !== 'siteUnverifiedUser') {
@@ -160,7 +167,7 @@ final class Gsc
     /** Index status of one URL as Google reports it. Null when the call failed (quota, permission). */
     public static function inspect(int $accountId, string $property, string $url): ?array
     {
-        [$status, $data] = self::call($accountId, 'POST', 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', ['inspectionUrl' => $url, 'siteUrl' => $property]);
+        [$status, $data] = self::call($accountId, 'POST', self::api('inspect') . '/v1/urlInspection/index:inspect', ['inspectionUrl' => $url, 'siteUrl' => $property]);
         $r               = $data['inspectionResult']['indexStatusResult'] ?? null;
         if ($status !== 200 || !is_array($r)) {
             return null;
@@ -174,19 +181,50 @@ final class Gsc
             'indexing'   => (string) ($r['indexingState'] ?? ''),
             'robots'     => (string) ($r['robotsTxtState'] ?? ''),
             'link'       => (string) ($data['inspectionResult']['inspectionResultLink'] ?? ''),
+            'rich'       => self::richResults($data['inspectionResult']['richResultsResult'] ?? null),
         ];
+    }
+
+    /** Dữ liệu có cấu trúc Google đọc được: [verdict, [[loại, [[mức, thông báo], …]], …]] hoặc null khi trang không có. */
+    private static function richResults(?array $r): ?array
+    {
+        if (!$r) {
+            return null;
+        }
+        $items = [];
+        foreach ($r['detectedItems'] ?? [] as $d) {
+            $issues = [];
+            foreach ($d['items'] ?? [] as $it) {
+                foreach ($it['issues'] ?? [] as $is) {
+                    $issues[] = [(string) ($is['severity'] ?? ''), short((string) ($is['issueMessage'] ?? ''), 200)];
+                }
+            }
+            $items[] = [(string) ($d['richResultType'] ?? ''), array_slice($issues, 0, 20)];
+        }
+        return [(string) ($r['verdict'] ?? ''), $items];
+    }
+
+    /**
+     * Search Analytics: một lần hỏi (tối đa 25.000 dòng). $body theo tài liệu searchAnalytics.query.
+     * Trả về [các dòng, mã HTTP]; lỗi thì dòng rỗng.
+     */
+    public static function analytics(int $accountId, string $property, array $body): array
+    {
+        [$status, $data] = self::call($accountId, 'POST', self::api('webmasters') . '/sites/' . rawurlencode($property) . '/searchAnalytics/query', $body + ['rowLimit' => 25000, 'dataState' => 'final']);
+        return [$status === 200 ? ($data['rows'] ?? []) : [], $status];
     }
 
     /** Store one inspection result on the page's row. */
     public static function saveInspection(int $urlId, array $r): void
     {
-        q('UPDATE urls SET gsc_verdict = ?, gsc_coverage = ?, gsc_last_crawl = ?, gsc_canonical = ?, gsc_fetch = ?, gsc_indexing = ?, gsc_robots = ?, gsc_link = ?, gsc_checked_at = ? WHERE id = ?', [$r['verdict'], short($r['coverage'], 190), $r['last_crawl'], short($r['canonical'], 690), substr($r['fetch'], 0, 40), substr($r['indexing'], 0, 40), substr($r['robots'], 0, 40), short($r['link'], 690), now(), $urlId]);
+        q('UPDATE urls SET gsc_verdict = ?, gsc_coverage = ?, gsc_last_crawl = ?, gsc_canonical = ?, gsc_fetch = ?, gsc_indexing = ?, gsc_robots = ?, gsc_link = ?, gsc_checked_at = ?, gsc_rich = ?, gsc_rich_verdict = ? WHERE id = ?', [$r['verdict'], short($r['coverage'], 190), $r['last_crawl'], short($r['canonical'], 690), substr($r['fetch'], 0, 40), substr($r['indexing'], 0, 40), substr($r['robots'], 0, 40), short($r['link'], 690), now(),
+            $r['rich'] ? json_encode($r['rich'][1], JSON_UNESCAPED_UNICODE) : null, $r['rich'] ? substr($r['rich'][0], 0, 20) : null, $urlId]);
     }
 
     /** Sitemaps Google has on file for the property, as Search Console lists them. Null when the call failed. */
     public static function sitemaps(int $accountId, string $property): ?array
     {
-        [$status, $data] = self::call($accountId, 'GET', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/sitemaps');
+        [$status, $data] = self::call($accountId, 'GET', self::api('webmasters') . '/sites/' . rawurlencode($property) . '/sitemaps');
         return $status === 200 ? ($data['sitemap'] ?? []) : null;
     }
 
@@ -196,14 +234,14 @@ final class Gsc
      */
     public static function submitSitemap(int $accountId, string $property, string $sitemapUrl): array
     {
-        [$status] = self::call($accountId, 'PUT', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/sitemaps/' . rawurlencode($sitemapUrl), null, true);
+        [$status] = self::call($accountId, 'PUT', self::api('webmasters') . '/sites/' . rawurlencode($property) . '/sitemaps/' . rawurlencode($sitemapUrl), null, true);
         return [$status >= 200 && $status < 300, $status];
     }
 
     /** Queries and their landing pages for the last 28 days. */
     public static function queries(int $accountId, string $property, int $limit = 1000): array
     {
-        [$status, $data] = self::call($accountId, 'POST', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($property) . '/searchAnalytics/query', [
+        [$status, $data] = self::call($accountId, 'POST', self::api('webmasters') . '/sites/' . rawurlencode($property) . '/searchAnalytics/query', [
             'startDate'  => gmdate('Y-m-d', time() - 30 * 86400),
             'endDate'    => gmdate('Y-m-d', time() - 2 * 86400),
             'dimensions' => ['query', 'page'],

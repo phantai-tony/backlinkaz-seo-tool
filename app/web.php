@@ -11,6 +11,7 @@ require_once __DIR__ . '/views_emails.php';
 require_once __DIR__ . '/views_refdomains.php';
 require_once __DIR__ . '/views_wayback.php';
 require_once __DIR__ . '/views_watch.php';
+require_once __DIR__ . '/views_insights.php';
 
 function route(): void
 {
@@ -89,6 +90,7 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/urls$#', $path, $m) => page_urls((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/url/(\d+)$#', $path, $m) => page_url((int) $m[1], (int) $m[2]),
         (bool) preg_match('#^/sites/(\d+)/issues$#', $path, $m) => page_issues((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/insights$#', $path, $m) => page_insights((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
         default => not_found(),
@@ -320,17 +322,23 @@ function do_site_action(int $id, string $action): never
         $acc          = (int) $acc;
         $mine = $acc ? row('SELECT id FROM google_accounts WHERE id = ? AND user_id = ?', [$acc, $site['user_id']]) : null;
         if ($mine && $prop !== '' && isset(Gsc::properties($acc)[$prop])) {
+            if ($prop !== $site['gsc_property']) {
+                gd_clear($id);
+            }
             q('UPDATE sites SET google_account_id = ?, gsc_property = ? WHERE id = ?', [$acc, short($prop, 250), $id]);
+            Jobs::enqueue($id, 'gscdata');
             Jobs::enqueue($id, 'gsc');
             flash('Đã gắn Search Console cho website này.');
         } else {
             q("UPDATE sites SET google_account_id = NULL, gsc_property = '' WHERE id = ?", [$id]);
+            gd_clear($id);
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
+        gd_clear($id);
         q('DELETE FROM sites WHERE id = ?', [$id]);
         flash('Đã xoá website và toàn bộ dữ liệu của nó.');
         redirect('/sites');

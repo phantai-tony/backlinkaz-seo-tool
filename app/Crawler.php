@@ -137,7 +137,7 @@ final class Crawler
             'http_status' => null, 'final_url' => '', 'content_type' => '', 'title' => '', 'description' => '', 'h1' => '', 'h1_count' => 0,
             'canonical' => '', 'robots_meta' => '', 'lang' => '', 'hreflang_count' => 0, 'words' => 0, 'images' => 0, 'images_no_alt' => 0,
             'links_internal' => 0, 'links_external' => 0, 'schema_types' => '', 'bytes' => 0, 'ms' => 0, 'links' => [], 'redirected' => false,
-            'blocked' => self::blocked($robots, $url), 'hreflang_self' => false, 'hreflang_xdefault' => false, 'hreflang_relative' => 0,
+            'blocked' => self::blocked($robots, $url), 'hreflang_self' => false, 'hreflang_xdefault' => false, 'hreflang_relative' => 0, 'text' => '',
         ];
         if ($out['blocked']) {
             return $out;
@@ -234,7 +234,10 @@ final class Crawler
             }
         }
         $main         = $xp->query('//main')->item(0) ?? $xp->query('//article')->item(0) ?? $xp->query('//body')->item(0);
-        $out['words'] = $main ? count(preg_split('/\s+/u', $text($main), -1, PREG_SPLIT_NO_EMPTY)) : 0;
+        $body         = $main ? $text($main) : '';
+        $out['words'] = $body !== '' ? count(preg_split('/\s+/u', $body, -1, PREG_SPLIT_NO_EMPTY)) : 0;
+        // Nội dung chính đã bỏ dấu, chữ thường: để đối chiếu từ khóa Search Console và gợi ý link nội bộ
+        $out['text']  = mb_substr(gd_fold($body), 0, GSC_TEXT_CHARS);
         return $out;
     }
 }

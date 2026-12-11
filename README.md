@@ -17,7 +17,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Nạp index | Danh sách URL Google chưa index kèm lý do Google đưa ra, gửi lại sitemap qua Search Console API, mở sẵn URL Inspection cho từng URL, đánh dấu đã yêu cầu và tự hỏi lại Google mỗi ngày | Màn hình và thao tác đã chạy thử; **các lệnh gọi tới Google chưa chạy thử** trên máy thử nghiệm (không có mạng tới Google) |
 | Tiêu chí audit | Trang `/criteria` trong menu, xem được cả khi chưa đăng nhập: với từng mục ghi điều kiện công cụ báo lỗi, nguồn nói gì kèm link tài liệu gốc, cách xử lý, điều công cụ chưa thấy được, cách tính điểm | Chạy được |
 | Từ khóa | Nhập file xuất từ Google Ads Keyword Planner, đối chiếu từng từ khóa với title và H1 để tìm từ khóa chưa có trang | Chạy được |
-| Search Console | Màn hình riêng trong menu, ba bước: bật kết nối cho hệ thống, kết nối tài khoản Google, chọn property cho từng website. Chỉ đọc: trạng thái index thật của từng URL (2.000 URL/ngày/site), từ khóa đang hiển thị 28 ngày | Màn hình và luồng chuyển sang Google đã chạy thử; **phần nhận dữ liệu từ Google chưa chạy thử** vì chưa có khoá |
+| Search Console | Màn hình riêng trong menu, ba bước: bật kết nối cho hệ thống, kết nối tài khoản Google, chọn property cho từng website. Chỉ đọc: trạng thái index thật của từng URL (2.000 URL/ngày/site), số liệu Search Analytics 16 tháng cho phần audit (tab Cơ hội từ Google: 13 nhóm phân tích theo trang và từ khóa) | Màn hình và luồng chuyển sang Google đã chạy thử; **phần nhận dữ liệu từ Google chưa chạy thử** vì chưa có khoá |
 | Cài đặt | Chỉ quản trị viên: nhập Client ID và Client secret của Google ngay trên giao diện (secret được mã hoá, không hiển thị lại), bật tắt việc tự đăng ký | Chạy được |
 | Check index | Dán danh sách backlink (Entity, Textlink báo, Báo PR…), hỏi Google từng link qua Serper.dev bằng `site:`, mở thử link để tách link chết, chuyển hướng, noindex; kiểm tra link về website khách (dofollow / nofollow); tự check lại theo mốc ngày; sửa tay kết quả; xóa link; xuất Excel/CSV; link báo cáo gửi khách. Chuyển từ CRM quantri.backlinkaz.com bản 1.74, chạy riêng | Chạy được (thử với Serper giả lập) |
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
@@ -114,6 +114,16 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.16.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.0: `bash /root/deploy-tool.sh`. Schema 15: thêm bảng `gsc_pages`, `gsc_days`, `gsc_page_days`, `gsc_dims`, `url_links`, `url_changes`; thêm cột `urls.body_fold`, `content_hash`, `first_seen`, `gsc_rich`, `gsc_rich_verdict`, `sites.gsc_sync`, `gsc_data_at`.
+
+- Sau khi cài: website đã kết nối Search Console tự lấy số liệu trong vòng vài phút (cron). Bấm **Quét lại toàn bộ** cho từng website để tool lưu nội dung và link nội bộ (cần cho nhóm “Từ khóa chưa có trong nội dung” và gợi ý link nội bộ); lịch sử sửa bài bắt đầu ghi từ lần quét sau đó.
+- `app/GscData.php`: `gd_sync()` chạy 14 bước (theo ngày 16 tháng; trang 28 ngày, 28 ngày trước, 90 ngày, 90 ngày trước; Discover, News, hình ảnh; từ khóa × trang; thiết bị, quốc gia cho website và từng trang; trang × ngày 180 ngày), mỗi lần hỏi 25.000 dòng, trạng thái lưu ở `sites.gsc_sync`. Số liệu kết thúc trước hôm nay 3 ngày (Google chốt số liệu sau 2–3 ngày).
+- `app/Insights.php`: các hàm `gi_*` cho 13 nhóm; tỷ lệ nhấp thường gặp theo vị trí ở `gi_ctr_expected()`.
+- `app/views_insights.php`: `/sites/<id>` (tổng quan), `/sites/<id>/insights?i=<nhóm>` (thêm `&export=csv`), `/sites/<id>/urls`, `/sites/<id>/url/<id>`.
+- Chạy thử với Search Console giả lập: `'gsc_api_base' => 'http://127.0.0.1:8092/gsc'` trong `config.php`.
 
 ## Nâng cấp lên v0.15.1
 
