@@ -195,7 +195,7 @@ function gx_opportunity_cards(int $siteId, array $sum): string
     foreach (GI_GROUPS as $g => $gname) {
         $h .= '<div class="gx-oppgroup"><h3>' . e($gname) . '</h3>';
         foreach (GI_CATS as $k => [$title, $desc, , $grp]) {
-            if ($grp !== $g) {
+            if ($grp !== $g || (in_array($k, ['conv', 'convrank'], true) && !ga_map($siteId))) {
                 continue;
             }
             [$n, $gain] = $sum[$k];
@@ -233,7 +233,7 @@ function gx_todo_table(int $siteId, array $rows, int $from = 1, string $head = '
         }
         $more = count($chips) > 6 ? '<details class="gx-more"><summary>+' . (count($chips) - 6) . ' việc khác</summary>' . implode('', array_slice($chips, 6)) . '</details>' : '';
         $h   .= '<tr><td class="num" data-v="' . ($from + $n) . '">' . ($from + $n) . '</td>' . gx_url($siteId, $r['url'], $r['url_id'], $r['title'])
-            . '<td class="num" data-v="' . $r['clicks'] . '">' . gx_n($r['clicks']) . ($r['clicks_prev'] ? '<span class="sub">' . gx_delta($r['clicks'], $r['clicks_prev']) . '</span>' : '') . '</td>'
+            . '<td class="num" data-v="' . $r['clicks'] . '">' . gx_n($r['clicks']) . ($r['clicks_prev'] ? '<span class="sub">' . gx_delta($r['clicks'], $r['clicks_prev']) . '</span>' : '') . (($r['conv'] ?? 0) > 0 ? '<span class="sub gx-conv">' . gx_n((float) $r['conv']) . ' chuyển đổi</span>' : '') . '</td>'
             . '<td class="num" data-v="' . $r['impressions'] . '">' . gx_n($r['impressions']) . '</td><td class="num" data-v="' . ($r['position'] ?? 999) . '">' . gx_pos($r['position']) . '</td>'
             . '<td class="gx-chips">' . implode('', array_slice($chips, 0, 6)) . $more . '</td></tr>';
     }
@@ -254,7 +254,7 @@ function page_todo(int $id): void
     $page  = min($pages, max(1, (int) ($_GET['p'] ?? 1)));
     $h     = '<section class="panel"><div class="panelhead"><h2>Việc nên làm trước</h2><span class="hint">' . gx_n(count($all)) . ' trang có việc cần làm</span></div>'
         . '<p class="hint">' . ($gsc
-            ? 'Trang mang nhiều lượt nhấp và hiển thị được xử lý trước. Thứ tự = (lượt nhấp 28 ngày + lượt hiển thị / 100) × mức lỗi nặng nhất của trang, cộng lượt nhấp có thể lấy lại hoặc có thêm từ các cơ hội (tụt traffic, CTR thấp, từ khóa sắp lên trang 1). Lỗi theo tài liệu Google được tính nặng hơn lỗi theo thực hành ngành cùng mức.'
+            ? 'Trang mang nhiều lượt nhấp và hiển thị được xử lý trước. Thứ tự = (lượt nhấp 28 ngày + lượt hiển thị / 100 + 5 × chuyển đổi GA4 nếu đã kết nối) × mức lỗi nặng nhất của trang, cộng lượt nhấp có thể lấy lại hoặc có thêm từ các cơ hội (tụt traffic, CTR thấp, từ khóa sắp lên trang 1). Lỗi theo tài liệu Google được tính nặng hơn lỗi theo thực hành ngành cùng mức.'
             : 'Website chưa có số liệu Search Console nên chỉ xếp theo mức lỗi. Kết nối Search Console để xếp theo lượt nhấp và hiển thị của từng trang.')
         . ' Lỗi đã chọn Đã xử lý hoặc Không xử lý không hiện ở đây.</p>'
         . '<div class="seg-control gx-todof"><a href="' . e(url('/sites/' . $id . '/todo')) . '"' . ($f === '' ? ' class="on"' : '') . '>Tất cả <span>' . gx_n(count($all)) . '</span></a><a href="' . e(url('/sites/' . $id . '/todo', ['f' => 'traffic'])) . '"' . ($f === 'traffic' ? ' class="on"' : '') . '>Trang có traffic <span>' . gx_n($nTraf) . '</span></a></div></section>';
@@ -323,6 +323,7 @@ function page_site(int $id): void
     $last  = Scans::latest($id);
     $delta = $last ? scan_delta($last) : '';
     $h    .= '<div class="stack"><section class="panel scorebox"><h2>Điểm audit kỹ thuật <small class="muted">tham khảo</small></h2><p class="score"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>/100</span></p><p class="hint">Tỷ lệ trang đã quét không có lỗi mức cao hoặc trung bình. Chỉ để nhìn nhanh; thước đo chính là lượt nhấp và thứ hạng trên Google.</p>' . ($delta !== '' ? '<p class="hint">So với lần quét trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Chi tiết</a></p>' : '') . '</section>';
+    $h .= gx_ga_panel($site);
     $h .= gx_speed_panel($id);
     if ($gsc === 'ready') {
         $h .= '<section class="panel"><h2>Quốc gia</h2>' . gx_bars(gx_country_rows(array_values(gi_dims($id, 'country'))), 6) . '</section><section class="panel"><h2>Thiết bị</h2>' . gx_bars(gx_device_rows(gi_dims($id, 'device'))) . '</section>';
@@ -402,6 +403,20 @@ function gx_insight_table(int $id, string $i, array $r): string
     $items = array_slice($items, 0, $max);
     $h  = '';
     switch ($i) {
+        case 'conv':
+            $h = $t('<th>Trang đích</th>' . $th('Phiên tự nhiên 28 ngày') . $th('Phiên tương tác') . $th('Sự kiện chính') . $th('Ước tính nếu chuyển đổi bằng trung bình'));
+            foreach ($items as $p) {
+                $h .= '<tr>' . gx_url($id, (string) ($p['url'] ?? $p['path']), $p['url_id'] ? (int) $p['url_id'] : null, (string) ($p['title'] ?? '')) . '<td class="num" data-v="' . (int) $p['os'] . '"><b>' . gx_n((int) $p['os']) . '</b> ' . gx_delta((int) $p['os'], (int) $p['os_prev']) . '</td>'
+                    . '<td class="num" data-v="' . (int) $p['oe'] . '">' . gx_n((int) $p['oe']) . '</td><td class="num"><b class="bad-text">0</b></td><td class="num" data-v="' . $p['lost'] . '">~' . gx_n($p['lost']) . '</td></tr>';
+            }
+            return '<p class="hint">Số liệu Google Analytics 4, kênh Organic Search, theo trang đích.</p>' . $h . $end . $more;
+        case 'convrank':
+            $h = $t('<th>Trang</th>' . $th('Vị trí') . $th('Hiển thị') . $th('Phiên tự nhiên') . $th('Sự kiện chính') . $th('Tỷ lệ chuyển đổi'));
+            foreach ($items as $p) {
+                $h .= '<tr>' . gx_url($id, (string) ($p['url'] ?? $p['page']), $p['url_id'] ? (int) $p['url_id'] : null, (string) ($p['title'] ?? '')) . '<td class="num" data-v="' . (-$p['position']) . '">' . gx_pos($p['position']) . '</td><td class="num" data-v="' . $p['impressions'] . '">' . gx_n($p['impressions']) . '</td>'
+                    . '<td class="num" data-v="' . (int) $p['os'] . '">' . gx_n((int) $p['os']) . '</td><td class="num" data-v="' . (float) $p['ok'] . '"><b>' . gx_n((float) $p['ok']) . '</b></td><td class="num" data-v="' . ((float) $p['ok'] / max(1, (int) $p['os'])) . '">' . gx_pct((float) $p['ok'] / max(1, (int) $p['os'])) . '</td></tr>';
+            }
+            return $h . $end . $more;
         case 'decay':
             $h = $t('<th>Trang</th>' . $th('Nhấp 28 ngày') . $th('Trước đó') . $th('Thay đổi') . $th('Hiển thị') . $th('Vị trí') . $th('Nhấp 90 ngày'));
             foreach ($items as $p) {
@@ -545,6 +560,18 @@ function gx_export(array $site, string $i, array $r): never
     $rows = [];
     $u    = fn($x) => (string) ($x['page'] ?? $x['url'] ?? '');
     switch ($i) {
+        case 'conv':
+            $rows[] = ['URL / đường dẫn', 'Title', 'Phiên tự nhiên 28 ngày', 'Phiên 28 ngày trước', 'Phiên tương tác', 'Ước tính chuyển đổi'];
+            foreach ($r['items'] as $p) {
+                $rows[] = [$p['url'] ?? $p['path'], $p['title'] ?? '', $p['os'], $p['os_prev'], $p['oe'], $p['lost']];
+            }
+            break;
+        case 'convrank':
+            $rows[] = ['URL', 'Title', 'Vị trí', 'Hiển thị', 'Phiên tự nhiên', 'Sự kiện chính'];
+            foreach ($r['items'] as $p) {
+                $rows[] = [$p['url'] ?? $p['page'], $p['title'] ?? '', $p['position'], $p['impressions'], $p['os'], $p['ok']];
+            }
+            break;
         case 'decay':
             $rows[] = ['URL', 'Title', 'Nhấp 28 ngày', 'Nhấp 28 ngày trước', 'Hiển thị', 'Hiển thị trước', 'Vị trí', 'Vị trí trước', 'Nhấp 90 ngày', 'Nhấp 90 ngày trước'];
             foreach ($r['items'] as $p) {
@@ -740,6 +767,7 @@ function page_url(int $id, int $urlId): void
         . ' <span class="chip">' . ($u['in_sitemap'] ? 'Trong sitemap' : 'Ngoài sitemap') . '</span> <span class="chip">' . (int) $u['inlinks'] . ' link nội bộ trỏ tới</span>'
         . ($u['link_score'] !== null ? ' <span class="chip" title="0–100, kiểu PageRank: trang được nhiều trang mạnh trỏ tới thì cao">Sức mạnh link nội bộ ' . (int) $u['link_score'] . '/100</span>' : '')
         . ($u['click_depth'] !== null ? ' <span class="chip">' . (int) $u['click_depth'] . ' lần bấm từ trang chủ</span>' : '')
+        . (($gp = ga_map($id)[$u['url_hash']] ?? null) ? ' <span class="chip">GA4: ' . gx_n((int) $gp['os']) . ' phiên tự nhiên, ' . gx_n((float) $gp['ok']) . ' chuyển đổi / 28 ngày</span>' : '')
         . (($ps = row("SELECT * FROM psi WHERE site_id = ? AND url_id = ? AND strategy = 'mobile' AND error = ''", [$id, $urlId])) ? ' <a class="chip" href="' . e(url('/sites/' . $id . '/speed')) . '">Tốc độ: ' . ($ps['f_scope'] === 'url' ? 'LCP ' . e(ps_ms($ps['f_lcp'] === null ? null : (int) $ps['f_lcp'])) . ', INP ' . e(ps_ms($ps['f_inp'] === null ? null : (int) $ps['f_inp'])) . ', CLS ' . e(ps_cls($ps['f_cls'] === null ? null : (float) $ps['f_cls'])) : 'điểm đo thử ' . (int) $ps['score'] . '/100') . '</a>' : '');
     $h = '<p class="crumb"><a href="' . e(url('/sites/' . $id . '/urls')) . '">Trang</a> / chi tiết</p><section class="panel gx-urlhead"><h2 class="urltitle"><a href="' . e($u['url']) . '" target="_blank" rel="noopener noreferrer">' . e($u['url']) . '</a></h2>'
         . ($u['title'] ? '<p class="gx-title">' . e($u['title']) . '</p>' : '') . '<p>' . $chips . ($u['gsc_link'] ? ' <a class="textbtn" href="' . e($u['gsc_link']) . '" target="_blank" rel="noopener noreferrer">Mở trong Search Console ↗</a>' : '') . '</p></section>';

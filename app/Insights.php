@@ -22,6 +22,8 @@ const GI_CATS = [
     'device'   => ['Chênh lệch mobile / desktop', 'Trên điện thoại trang đứng thấp hơn máy tính từ 3 bậc trở lên.', 'Kiểm tra trang trên điện thoại: tốc độ, nội dung bị ẩn, quảng cáo che nội dung, chữ quá nhỏ.', 'tech'],
     'media'    => ['Discover, News, Hình ảnh', 'Trang có lượt hiển thị trên Google Discover, Google News hoặc tìm kiếm hình ảnh.', 'Giữ ảnh lớn (rộng từ 1200px) cho Discover; ảnh mang traffic cần có alt mô tả đúng nội dung.', 'site'],
     'speed'    => ['Bài mới bao lâu có traffic', 'Số ngày từ lúc tool thấy bài tới lượt hiển thị và lượt nhấp đầu tiên trên Google (trong 180 ngày).', 'Bài lâu có lượt hiển thị: gửi lại sitemap, thêm link nội bộ từ trang chủ / chuyên mục, yêu cầu index.', 'site'],
+    'conv'     => ['Có traffic nhưng không chuyển đổi', 'Theo Google Analytics 4: trang đích có từ 100 phiên tự nhiên / 28 ngày nhưng không có sự kiện chính nào, trong khi website có chuyển đổi ở trang khác.', 'Thêm lời kêu gọi hành động rõ ràng (gọi điện, Zalo, form báo giá) ở đầu và cuối bài, link sang trang dịch vụ / sản phẩm liên quan; kiểm tra nút gọi, form có ghi nhận sự kiện trong GA4 không.', 'perf'],
+    'convrank' => ['Trang ra chuyển đổi chưa lên top 3', 'Theo Google Analytics 4: trang có tỷ lệ chuyển đổi từ tìm kiếm tự nhiên bằng hoặc cao hơn trung bình website, nhưng vị trí trung bình trên Google ở 4–20.', 'Ưu tiên đẩy thứ hạng: bổ sung nội dung theo từ khóa chính, thêm link nội bộ từ trang mạnh, cập nhật title; mỗi bậc tăng mang thêm khách thật.', 'perf'],
     'changes'  => ['Trước / sau khi sửa bài', 'Lần quét phát hiện title, H1, mô tả hoặc nội dung đã đổi; so lượt nhấp và vị trí 28 ngày trước và sau ngày đổi.', 'Thay đổi làm tụt: cân nhắc khôi phục bản cũ. Thay đổi làm tăng: áp dụng cách làm tương tự cho các bài khác.', 'site'],
 ];
 
@@ -499,9 +501,12 @@ function gi_todo(int $siteId): array
             }
         }
     }
+    $ga = ga_map($siteId);
     foreach ($pages as &$p) {
+        // GA4 (v0.21.0): mỗi sự kiện chính (chuyển đổi) từ tìm kiếm tự nhiên tính như 5 lượt nhấp: trang ra khách được làm trước
+        $p['conv'] = isset($ga[$p['hash']]) ? (float) $ga[$p['hash']]['ok'] : 0.0;
         // Trang chỉ có cơ hội (không lỗi kỹ thuật) vẫn được tính theo traffic với hệ số thấp nhất
-        $p['score'] = ($p['clicks'] + $p['impressions'] / 100 + 0.1) * ($p['top'] ?: ($p['opps'] ? 0.1 : 0)) + $p['gain'];
+        $p['score'] = ($p['clicks'] + $p['impressions'] / 100 + 5 * $p['conv'] + 0.1) * ($p['top'] ?: ($p['opps'] ? 0.1 : 0)) + $p['gain'];
         usort($p['issues'], fn($a, $b) => [$b['f'], $b['sev']] <=> [$a['f'], $a['sev']]);
     }
     unset($p);

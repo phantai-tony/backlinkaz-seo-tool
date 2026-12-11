@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.21.0 (11/12/2026)
+
+- **Google Analytics 4** cho từng website (ô GA4 ở Tổng quan): dùng chung tài khoản Google đã kết nối, thêm quyền đọc Analytics (nút "Cho phép đọc Google Analytics", giữ các quyền cũ); chọn property GA4 của website.
+  - Mỗi ngày lấy theo trang đích, 28 ngày và 28 ngày trước: phiên, phiên tương tác, sự kiện chính (chuyển đổi), doanh thu; tách riêng kênh Organic Search. Một lần gọi runReport cho cả website.
+  - Hai nhóm mới ở Cơ hội từ Google: **Có traffic nhưng không chuyển đổi** (từ 100 phiên tự nhiên, 0 sự kiện chính, ước tính chuyển đổi bị bỏ lỡ) và **Trang ra chuyển đổi chưa lên top 3** (tỷ lệ chuyển đổi ≥ trung bình website, vị trí 4–20). Xuất CSV được.
+  - Tab Việc nên làm: mỗi chuyển đổi tự nhiên tính như 5 lượt nhấp khi xếp ưu tiên; hiện số chuyển đổi dưới lượt nhấp. Trang chi tiết URL có chip GA4.
+  - Cần bật Google Analytics Admin API và Google Analytics Data API, thêm quyền analytics.readonly (hướng dẫn ở Cài đặt).
+- APP_SCHEMA 21: bảng ga_pages; cột sites.ga_account_id, ga_property, ga_name, ga_at, ga_error.
+
 ## v0.20.0 (11/12/2026)
 
 - **Tốc độ / Core Web Vitals** (tab Trang → Tốc độ): đo bằng PageSpeed Insights API (Google đo trên máy chủ của Google, VPS chỉ chờ kết quả) các trang nhiều lượt nhấp nhất của mỗi website, bản điện thoại.

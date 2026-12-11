@@ -95,6 +95,7 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/todo$#', $path, $m) => page_todo((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/outlinks$#', $path, $m) => page_outlinks((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed$#', $path, $m) => page_speed((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/ga$#', $path, $m) && $post => do_site_ga((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed/run$#', $path, $m) && $post => do_speed_run((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/structure$#', $path, $m) => page_structure((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/structure\.json$#', $path, $m) => do_structure_json((int) $m[1]),
@@ -172,7 +173,7 @@ function do_google_connect(): never
     $_SESSION['g_state'] = bin2hex(random_bytes(16));
     // "write" adds the one permission that is not read-only: submitting a sitemap. "site" is where to return to.
     $_SESSION['g_back']  = (int) ($_GET['site'] ?? 0);
-    header('Location: ' . Gsc::authUrl($_SESSION['g_state'], !empty($_GET['write'])));
+    header('Location: ' . Gsc::authUrl($_SESSION['g_state'], !empty($_GET['write']), !empty($_GET['ga'])));
     exit;
 }
 
@@ -356,7 +357,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi', 'ga_pages'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);
