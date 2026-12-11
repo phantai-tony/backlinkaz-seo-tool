@@ -265,26 +265,6 @@ function page_scan(int $id, int $scanId): void
 /* ---------- pages Google has not indexed ---------- */
 
 /** Search Console's wording for a page that is not indexed, in Vietnamese, with what Google's help says to do. */
-function gsc_explain(string $coverage): array
-{
-    $c = strtolower($coverage);
-    return match (true) {
-        str_contains($c, 'crawled - currently not indexed') => ['Google đã thu thập nhưng chưa index', 'Thường gặp và không hẳn là lỗi: Google không index mọi trang. Với trang quan trọng, xem lại nội dung và link nội bộ, rồi kiểm tra trong URL Inspection.'],
-        str_contains($c, 'discovered - currently not indexed') => ['Google đã biết URL nhưng chưa thu thập', 'Google hoãn thu thập, thường để không làm quá tải máy chủ. Chờ thêm; có thể yêu cầu index cho trang quan trọng.'],
-        str_contains($c, 'unknown to google') => ['Google chưa gặp URL này', 'Đưa URL vào sitemap, thêm link nội bộ trỏ tới, gửi lại sitemap, rồi yêu cầu index.'],
-        str_contains($c, 'duplicate without user-selected canonical') => ['Trang trùng lặp, chưa khai báo canonical', 'Google đã chọn một trang khác làm bản chính. Khai báo canonical nếu Google chọn sai, hoặc làm nội dung khác hẳn nếu đây không phải bản trùng.'],
-        str_contains($c, 'google chose different canonical') => ['Google chọn canonical khác với khai báo', 'So canonical Google chọn với canonical bạn khai báo trong URL Inspection; hai trang phải thật sự giống nhau thì Google mới theo khai báo.'],
-        str_contains($c, 'alternate page with proper canonical') => ['Bản thay thế, canonical đúng', 'Trang trỏ đúng về bản chính đã được index. Không cần làm gì.'],
-        str_contains($c, 'redirect') => ['Trang chuyển hướng', 'URL này không được index; trang đích có thể được. Sitemap nên chứa URL đích.'],
-        str_contains($c, 'soft 404') => ['Soft 404', 'Trang báo “không tìm thấy” nhưng trả mã 200. Trang đã mất thì trả 404; trang có nội dung thật thì bổ sung nội dung.'],
-        str_contains($c, 'not found') => ['Không tìm thấy (404)', 'Trang đã chuyển thì đặt chuyển hướng 301; sửa link nội bộ và sitemap còn trỏ tới URL này.'],
-        str_contains($c, 'noindex') => ['Bị loại do thẻ noindex', 'Muốn index thì gỡ noindex rồi yêu cầu index; nếu cố ý thì không cần làm gì.'],
-        str_contains($c, 'robots.txt') => ['Bị robots.txt chặn', 'Google không thu thập được. Muốn index thì bỏ dòng chặn.'],
-        str_contains($c, 'server error') => ['Lỗi máy chủ (5xx)', 'Kiểm tra máy chủ, tường lửa và chống DDoS có chặn Googlebot không.'],
-        default => [$coverage !== '' ? $coverage : 'Chưa index', 'Mở URL trong Search Console để xem chi tiết.'],
-    };
-}
-
 function page_indexing(int $id): void
 {
     $site = own_site($id);

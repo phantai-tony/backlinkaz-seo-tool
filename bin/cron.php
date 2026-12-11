@@ -30,6 +30,12 @@ foreach (rows("SELECT id FROM sites WHERE google_account_id IS NOT NULL AND gsc_
     }
     Jobs::enqueue((int) $s['id'], 'gsc');
 }
+// Số liệu Search Analytics cho audit: mỗi ngày một lần (app/GscData.php)
+foreach (rows("SELECT * FROM sites WHERE google_account_id IS NOT NULL AND gsc_property <> ''") as $s) {
+    if (gd_due($s)) {
+        Jobs::enqueue((int) $s['id'], 'gscdata');
+    }
+}
 // Check index / Check link (app/LinkCheck.php): link đang chờ và link tới hẹn check lại. Lấy tối đa 25 giây
 // khi có việc, phần còn lại của phút dành cho quét website. Hết credit Serper thì tạm dừng 15 phút (lc:state).
 $started = time();

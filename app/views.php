@@ -196,7 +196,7 @@ function coverage_bar(array $st, ?int $siteId = null, bool $legend = true): stri
 function site_tabs(array $site, string $active): string
 {
     $h = '<nav class="tabs" aria-label="Mục của website">';
-    foreach (['' => 'Tổng quan', '/issues' => 'Audit', '/urls' => 'Index', '/indexing' => 'Nạp index', '/scans' => 'Lịch sử quét', '/keywords' => 'Từ khóa'] as $path => $label) {
+    foreach (['' => 'Tổng quan', '/insights' => 'Cơ hội từ Google', '/issues' => 'Audit kỹ thuật', '/urls' => 'Trang', '/indexing' => 'Nạp index', '/keywords' => 'Từ khóa', '/scans' => 'Lịch sử quét'] as $path => $label) {
         $h .= '<a href="' . e(url('/sites/' . $site['id'] . $path)) . '"' . ($active === $path ? ' class="on" aria-current="page"' : '') . '>' . $label . '</a>';
     }
     return $h . '</nav>';
@@ -207,7 +207,7 @@ function site_frame(array $site, string $active, string $body, string $actions =
     $sub  = '<p class="sub">' . ($site['label'] !== '' ? e($site['label']) . ', ' : '') . 'quét gần nhất ' . fmt_date($site['last_crawl_at']) . '</p>';
     $tool = ['/indexing' => 'indexing', '/keywords' => 'keywords'][$active] ?? 'sites';
     render($site['domain'], site_tabs($site, $active) . $body, ['nav' => $tool, 'tool' => $tool, 'site' => $site['id'], 'sub' => $sub, 'actions' => $actions,
-        'crumbs' => [['Website & audit', '/sites']]]);
+        'crumbs' => [['Website & audit', '/sites']], 'js' => 'domains.js']);
 }
 
 /**
@@ -285,97 +285,6 @@ function page_dashboard(): void
         'sub' => '<p class="sub">' . count($sites) . ' website. Mỗi website được quét lại hằng tuần.</p>']);
 }
 
-function page_site(int $id): void
-{
-    $site = own_site($id);
-    $st   = site_stats($id);
-    $cat  = Checks::catalog();
-    $h    = '';
-    $h   .= scan_panel($id, $st);
-    $h .= '<section class="panel"><div class="panelhead"><h2>Khả năng index của ' . (int) $st['total'] . ' URL</h2><a href="' . e(url('/sites/' . $id . '/urls')) . '">Xem từng URL</a></div>' . coverage_bar($st, $id) . '<p class="hint">“Index được” nghĩa là trang đủ điều kiện để Google lập chỉ mục. Trang đã thực sự được index hay chưa do Search Console trả lời' . ($st['gsc_checked'] ? ': Google đã index <b>' . $st['gsc_indexed'] . '</b> trên ' . $st['gsc_checked'] . ' URL đã kiểm tra.' : '.') . '</p></section>';
-
-    $h .= '<div class="cols"><section class="panel"><div class="panelhead"><h2>Việc cần làm trước</h2><a href="' . e(url('/sites/' . $id . '/issues')) . '">Toàn bộ audit</a></div>';
-    if ($st['issues']) {
-        $h .= '<ul class="todo">';
-        foreach (array_slice($st['issues'], 0, 7) as $i) {
-            $c  = $cat[$i['code']] ?? [1, 'practice', $i['code'], ''];
-            $h .= '<li class="s' . (int) $i['severity'] . '"><a href="' . e(url('/sites/' . $id . '/issues', ['code' => $i['code']])) . '"><span class="t">' . e(issue_title($i['code'], (int) $i['severity'])) . ($i['redo'] ? ' ' . status_chip('redo') : ($i['doing'] ? ' ' . status_chip('doing') : '')) . '</span><span class="d">' . e($c[3]) . '</span></a><b>' . (int) $i['c'] . '<small>trang</small></b></li>';
-        }
-        $h .= '</ul>';
-    } else {
-        $h .= '<p class="muted">' . ($st['crawled'] ? ($st['groups'] ? 'Không còn lỗi nào cần xử lý.' : 'Không phát hiện lỗi nào trong các mục kiểm tra.') : 'Chưa có dữ liệu. Kết quả hiện ra khi lượt quét đầu tiên xong.') . '</p>';
-    }
-    if ($st['waiting'] || $st['accepted']) {
-        $h .= '<p class="hint decided">' . ($st['waiting'] ? '<a href="' . e(url('/sites/' . $id . '/issues', ['f' => 'done'])) . '">' . $st['waiting'] . ' lỗi đã xử lý</a>, chờ quét lại để xác nhận. ' : '') . ($st['accepted'] ? '<a href="' . e(url('/sites/' . $id . '/issues', ['f' => 'skip'])) . '">' . $st['accepted'] . ' lỗi không xử lý</a>, có ghi lý do.' : '') . '</p>';
-    }
-    $last  = Scans::latest($id);
-    $delta = $last ? scan_delta($last) : '';
-    $h    .= '</section><div class="stack"><section class="panel scorebox"><h2>Điểm audit</h2><p class="score"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>/100</span></p><p class="hint">Tỷ lệ trang đã quét không có lỗi mức cao hoặc trung bình. Lỗi đã chọn Không xử lý không tính.</p>' . ($delta !== '' ? '<p class="hint">Lần quét gần nhất so với lần trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Chi tiết</a></p>' : '') . '</section>';
-
-    $h .= '<section class="panel"><h2>Search Console</h2>';
-    if ($site['gsc_property'] !== '') {
-        $h .= '<p><span class="chip ok">' . icon('check') . 'Đã kết nối</span></p><p class="hint">' . e($site['gsc_property']) . '<br>Lấy dữ liệu gần nhất: ' . fmt_date($site['last_gsc_at']) . '</p><p><a href="' . e(url('/google')) . '">Đổi hoặc gỡ kết nối</a></p>';
-    } else {
-        $h .= '<p>Kết nối để có trạng thái index thật của từng URL và từ khóa website đang hiển thị.</p><p><a class="btn quiet" href="' . e(url('/google')) . '">' . icon('google') . 'Kết nối Search Console</a></p>';
-    }
-    $h .= '</section><section class="panel"><h2>Báo cáo cho khách</h2><p class="hint">Link chỉ xem, không cần đăng nhập.</p><div class="copyrow"><input readonly id="report-link" value="' . e(url('/r/' . $site['report_token'])) . '" aria-label="Link báo cáo"><button type="button" class="btn quiet" data-copy="report-link">Chép</button></div><p><a href="' . e(url('/r/' . $site['report_token'])) . '" target="_blank" rel="noopener">Mở báo cáo</a></p><form method="post" action="' . e(url('/sites/' . $id . '/token')) . '" data-confirm="Tạo link mới? Link cũ sẽ không mở được nữa.">' . csrf_field() . '<button class="textbtn">Thu hồi link này và tạo link mới</button></form></section></div></div>';
-
-    $full  = (int) $st['total'] >= (int) $site['max_urls'];
-    $limit = current_user()['is_admin']
-        ? '<form method="post" action="' . e(url('/sites/' . $id . '/limit')) . '" class="limitform">' . csrf_field() . '<label for="max-urls">Giới hạn URL mỗi lần quét</label><input id="max-urls" type="number" name="max_urls" min="50" max="' . (int) cfg('max_urls_limit', 5000) . '" step="50" value="' . (int) $site['max_urls'] . '"><button class="btn quiet">Lưu</button></form>'
-        : '<span class="hint">Giới hạn ' . (int) $site['max_urls'] . ' URL mỗi lần quét.</span>';
-    $h    .= '<section class="panel foot"><div><span class="hint">Sitemap đọc lúc ' . fmt_date($site['last_sitemap_at']) . '.' . ($full ? ' <b>Website đã chạm giới hạn ' . (int) $site['max_urls'] . ' URL</b>, nên có trang chưa được quét; tăng giới hạn rồi quét lại để quét hết.' : '') . '</span>' . $limit . '</div><form method="post" action="' . e(url('/sites/' . $id . '/delete')) . '" data-confirm="Xoá website này và toàn bộ dữ liệu của nó?">' . csrf_field() . '<button class="textbtn danger">Xoá website</button></form></section>';
-    site_frame($site, '', $h, rescan_form($id));
-}
-
-function page_urls(int $id): void
-{
-    $site   = own_site($id);
-    $where  = 'site_id = ?';
-    $params = [$id];
-    $f      = (string) ($_GET['f'] ?? '');
-    $search = trim((string) ($_GET['s'] ?? ''));
-    if (isset($_GET['reason'])) {
-        $where   .= ' AND indexable = 0 AND index_reason = ?';
-        $params[] = (string) $_GET['reason'];
-    } elseif ($f === 'ok') {
-        $where .= ' AND indexable = 1';
-    } elseif ($f === 'no') {
-        $where .= ' AND indexable = 0';
-    } elseif ($f === 'gno') {
-        $where .= " AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS'";
-    } elseif ($f === 'nomap') {
-        $where .= ' AND indexable = 1 AND in_sitemap = 0';
-    }
-    if ($search !== '') {
-        $where   .= ' AND (url LIKE ? OR title LIKE ?)';
-        $like     = '%' . str_replace(['%', '_'], ['\%', '\_'], $search) . '%';
-        $params[] = $like;
-        $params[] = $like;
-    }
-    $page  = max(1, (int) ($_GET['p'] ?? 1));
-    $total = (int) val("SELECT COUNT(*) FROM urls WHERE $where", $params);
-    $list  = rows("SELECT * FROM urls WHERE $where ORDER BY indexable, in_sitemap DESC, id LIMIT 100 OFFSET " . (($page - 1) * 100), $params);
-    $h     = '<div class="toolbar"><div class="seg-control">';
-    foreach (['' => 'Tất cả', 'ok' => 'Index được', 'no' => 'Không index được', 'nomap' => 'Ngoài sitemap', 'gno' => 'Google chưa index'] as $k => $label) {
-        $h .= '<a href="' . e(url('/sites/' . $id . '/urls', $k ? ['f' => $k] : [])) . '"' . ($f === $k && !isset($_GET['reason']) ? ' class="on"' : '') . '>' . $label . '</a>';
-    }
-    $h .= '</div><form method="get" class="search"><input type="search" name="s" value="' . e($search) . '" placeholder="Tìm theo URL hoặc title" aria-label="Tìm URL">' . ($f !== '' ? '<input type="hidden" name="f" value="' . e($f) . '">' : '') . '</form></div>';
-    if (isset($_GET['reason'])) {
-        $h .= '<p class="filternote">Đang lọc: ' . e(reason_label((string) $_GET['reason'])) . '. <a href="' . e(url('/sites/' . $id . '/urls')) . '">Bỏ lọc</a></p>';
-    }
-    $h .= '<section class="panel flush"><table><thead><tr><th>URL</th><th>HTTP</th><th>Khả năng index</th><th>Sitemap</th><th class="num">Link tới</th><th>Google</th></tr></thead><tbody>';
-    foreach ($list as $u) {
-        $g  = $u['gsc_checked_at'] ? ($u['gsc_verdict'] === 'PASS' ? '<span class="st ok">Đã index</span>' : '<span class="st bad">' . e($u['gsc_coverage'] ?: 'Chưa index') . '</span>') : '<span class="muted">–</span>';
-        $h .= '<tr><td class="urlcell"><a href="' . e(url('/sites/' . $id . '/url/' . $u['id'])) . '">' . e(url_label($u['url'], 70)) . '</a><span>' . e(short((string) $u['title'], 90)) . '</span></td><td>' . ($u['crawled_at'] ? (int) $u['http_status'] : '…') . '</td><td>' . ($u['crawled_at'] ? ($u['indexable'] ? '<span class="st ok">Index được</span>' : '<span class="st bad">' . e(reason_label($u['index_reason'])) . '</span>') : '<span class="muted">Chờ quét</span>') . '</td><td>' . ($u['in_sitemap'] ? 'Có' : '<span class="muted">Không</span>') . '</td><td class="num">' . (int) $u['inlinks'] . '</td><td>' . $g . '</td></tr>';
-    }
-    if (!$list) {
-        $h .= '<tr><td colspan="6" class="muted">Không có URL nào khớp bộ lọc.</td></tr>';
-    }
-    $h .= '</tbody></table></section>' . pager($total, $page, url('/sites/' . $id . '/urls', array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null], fn($v) => $v !== null && $v !== '')));
-    site_frame($site, '/urls', $h);
-}
-
 function pager(int $total, int $page, string $base): string
 {
     $pages = (int) ceil($total / 100);
@@ -385,46 +294,6 @@ function pager(int $total, int $page, string $base): string
         $h .= ($page > 1 ? '<a href="' . e($base . $sep . 'p=' . ($page - 1)) . '">Trang trước</a>' : '') . '<span>Trang ' . $page . '/' . $pages . '</span>' . ($page < $pages ? '<a href="' . e($base . $sep . 'p=' . ($page + 1)) . '">Trang sau</a>' : '');
     }
     return $h . '</p>';
-}
-
-/** One page in detail: what the check found and what to do about each point. */
-function page_url(int $id, int $urlId): void
-{
-    $site = own_site($id);
-    $u    = row('SELECT * FROM urls WHERE id = ? AND site_id = ?', [$urlId, $id]);
-    if (!$u) {
-        not_found();
-    }
-    $cat    = Checks::catalog();
-    $issues = rows('SELECT * FROM issues WHERE url_id = ? ORDER BY severity DESC', [$urlId]);
-    $marks  = Marks::forSite($id);
-    $h      = '<p class="crumb"><a href="' . e(url('/sites/' . $id . '/urls')) . '">Index</a> / chi tiết URL</p><section class="panel"><h2 class="urltitle"><a href="' . e($u['url']) . '" target="_blank" rel="noopener noreferrer">' . e($u['url']) . '</a></h2><p>' . ($u['crawled_at'] ? ($u['indexable'] ? '<span class="st ok">Index được</span>' : '<span class="st bad">' . e(reason_label($u['index_reason'])) . '</span>') : '<span class="muted">Chờ quét</span>') . ($u['gsc_checked_at'] ? ' <span class="st ' . ($u['gsc_verdict'] === 'PASS' ? 'ok' : 'bad') . '">Google: ' . e($u['gsc_coverage'] ?: $u['gsc_verdict']) . '</span>' : '') . '</p></section>';
-    $h     .= '<div class="cols"><section class="panel"><h2>Việc cần làm cho trang này</h2>';
-    if ($issues) {
-        $h .= '<ul class="todo detail">';
-        foreach ($issues as $i) {
-            $c  = $cat[$i['code']] ?? [1, 'practice', $i['code'], ''];
-            $h .= '<li class="s' . (int) $i['severity'] . '"><div><span class="t">' . e(issue_title($i['code'], (int) $i['severity'])) . ($i['detail'] !== '' ? ' <em>' . e($i['detail']) . '</em>' : '') . '</span><span class="d">' . e($c[3]) . '</span><div class="issue-meta">' . src_tag($c[1], $i['code']) . (($m = Marks::effective($marks, $i['code'], $urlId, $u['crawled_at']))['status'] !== 'open' ? status_chip($m['status'], $m['note']) : '') . '</div></div>' . sev_badge((int) $i['severity']) . '</li>';
-        }
-        $h .= '</ul>';
-    } else {
-        $h .= '<p class="muted">' . ($u['crawled_at'] ? 'Không phát hiện lỗi nào trong các mục kiểm tra.' : 'Trang chưa được quét.') . '</p>';
-    }
-    $h   .= '</section><section class="panel"><h2>Dữ liệu đọc được</h2><dl class="facts">';
-    $rows = [
-        'HTTP' => $u['http_status'] . ($u['final_url'] && !Checks::same($u['final_url'], $u['url']) ? ' → ' . $u['final_url'] : ''),
-        'Title, ' . mb_strlen((string) $u['title']) . ' ký tự' => $u['title'], 'Meta description, ' . mb_strlen((string) $u['description']) . ' ký tự' => $u['description'],
-        'H1, ' . (int) $u['h1_count'] . ' thẻ' => $u['h1'], 'Canonical' => $u['canonical'], 'Robots' => $u['robots_meta'], 'Ngôn ngữ, số hreflang' => trim($u['lang'] . ', ' . (int) $u['hreflang_count'], ', '),
-        'Số từ nội dung chính' => $u['words'], 'Ảnh, trong đó thiếu alt' => $u['images'] . ', ' . $u['images_no_alt'], 'Link nội bộ, ra ngoài, trỏ tới' => $u['links_internal'] . ', ' . $u['links_external'] . ', ' . $u['inlinks'],
-        'Dữ liệu có cấu trúc' => $u['schema_types'], 'Trong sitemap' => $u['in_sitemap'] ? 'Có' : 'Không', 'Thời gian tải HTML' => $u['ms'] . ' ms', 'Quét lúc' => fmt_date($u['crawled_at']),
-    ];
-    if ($u['gsc_checked_at']) {
-        $rows += ['Google nói' => $u['gsc_coverage'], 'Google thu thập lần cuối' => fmt_date($u['gsc_last_crawl']), 'Canonical Google chọn' => $u['gsc_canonical'], 'Google hỏi lúc' => fmt_date($u['gsc_checked_at'])];
-    }
-    foreach ($rows as $k => $v) {
-        $h .= '<dt>' . e($k) . '</dt><dd>' . ((string) $v === '' ? '<span class="muted">–</span>' : e($v)) . '</dd>';
-    }
-    site_frame($site, '/urls', $h . '</dl></section></div>');
 }
 
 function page_keywords(int $id): void

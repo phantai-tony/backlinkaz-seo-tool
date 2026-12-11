@@ -2,6 +2,18 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.16.0 (11/12/2026)
+
+Audit website dùng số liệu thật của Search Console (website đã kết nối Search Console):
+
+- **Tổng quan** mới: lượt nhấp, hiển thị, CTR, vị trí trung bình 28 ngày so với 28 ngày trước; biểu đồ 16 tháng theo tuần; ô **Cơ hội từ Google** (số mục và lượt nhấp có thể thêm của từng nhóm); quốc gia, thiết bị; lỗi kỹ thuật, điểm audit, khả năng index gom lại một chỗ.
+- Tab mới **Cơ hội từ Google** với 13 nhóm phân tích, mỗi nhóm có giải thích, cách xử lý, bảng sắp xếp được và Xuất CSV:
+  trang đang tụt traffic (28 ngày và 90 ngày), CTR thấp so với vị trí, từ khóa sắp lên trang 1 (vị trí 8–20), từ khóa chưa có trong nội dung / title / H1 (so không phân biệt dấu), trang không có lượt hiển thị 90 ngày, ăn thịt từ khóa, trang tiềm năng thiếu link nội bộ (kèm gợi ý bài đặt link), Google chưa index (gom theo lý do) và canonical Google chọn khác, lỗi dữ liệu có cấu trúc (theo URL Inspection), chênh lệch mobile / desktop, Discover / News / tìm kiếm hình ảnh, bài mới bao lâu có traffic, trước / sau khi sửa bài.
+- Tab **Trang** (trước là Index): thêm lượt nhấp, thay đổi, hiển thị, CTR, vị trí, từ khóa chính, số lỗi của từng trang; sắp xếp theo cột; lọc thêm Có lượt nhấp, Đang tụt, 0 hiển thị.
+- **Chi tiết URL** mới: số liệu 28 ngày, biểu đồ 180 ngày theo ngày có đánh dấu ngày sửa bài, danh sách việc nên làm cho trang (gộp mọi nhóm phân tích + lỗi kỹ thuật), từ khóa của trang kèm ghi chú (sắp lên trang 1, thiếu trong nội dung, chia với trang khác), quốc gia, thiết bị, trang đang trỏ link tới và gợi ý đặt thêm link, lịch sử sửa bài trước / sau, dữ liệu có cấu trúc Google đọc được.
+- Số liệu lấy bằng Search Analytics API mỗi ngày một lần ở nền (việc `gscdata`), giữ 16 tháng theo ngày cho cả website, 180 ngày theo ngày cho từng trang, tối đa 50.000 cặp từ khóa × trang.
+- Khi quét website, tool lưu thêm nội dung chính (bỏ dấu, tối đa 20.000 ký tự), link nội bộ giữa các trang, và ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước. Schema 15.
+
 ## v0.15.1 (11/12/2026)
 
 - Bỏ công cụ **Ước tính traffic** (v0.15.0): dữ liệu miễn phí chỉ cho bậc, không có số traffic cụ thể nên không dùng được cho việc đánh giá website. Gỡ trang `/traffic`, `/settings/traffic`, mục trong menu và phần cron.
