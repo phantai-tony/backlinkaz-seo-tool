@@ -154,6 +154,19 @@ final class Http
         return strtolower($p['scheme'] ?? 'https') . '://' . strtolower($p['host']) . (isset($p['port']) ? ':' . $p['port'] : '') . $path . (isset($p['query']) ? '?' . $p['query'] : '');
     }
 
+    /** Bỏ tham số theo dõi (utm_*, gclid, fbclid, msclkid…) khỏi URL; các tham số khác và thứ tự giữ nguyên. */
+    public static function stripTracking(string $url): string
+    {
+        $q = parse_url($url, PHP_URL_QUERY);
+        if ($q === null || $q === false || $q === '') {
+            return $url;
+        }
+        $keep = array_filter(explode('&', $q), fn($kv) => $kv !== '' && !preg_match('/^(utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|yclid|dclid|mc_cid|mc_eid|_ga|_gl)(=|$)/i', $kv));
+        $pos  = strpos($url, '?');
+        $hash = strpos($url, '#', $pos) !== false ? substr($url, strpos($url, '#', $pos)) : '';
+        return substr($url, 0, $pos) . ($keep ? '?' . implode('&', $keep) : '') . $hash;
+    }
+
     public static function host(string $url): string
     {
         return preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));

@@ -382,10 +382,17 @@ final class Crawler
             }
             if (Http::host($abs) === $host) {
                 $out['links_internal']++;
+                // Tham số theo dõi (utm_*, gclid…) không tạo ra trang mới: đi theo địa chỉ gốc để không quét trùng một trang
+                $abs  = Http::stripTracking($abs);
                 $file = (bool) preg_match('/\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|css|js)(\?|$)/i', $abs);
+                // Đường dẫn nội bộ của Cloudflare (che email, kiểm tra bot…) không phải trang của website
+                $cdn  = str_starts_with((string) parse_url($abs, PHP_URL_PATH), '/cdn-cgi/');
                 if (stripos($a->getAttribute('rel'), 'nofollow') !== false) {
-                    $out['nofollow_internal']++;
-                } elseif (!$file) {
+                    // nofollow tới đường dẫn robots.txt đã chặn (link affiliate /go/…) là cố ý: Google không thu thập nó, không mất gì
+                    if (!self::blocked($robots, $abs)) {
+                        $out['nofollow_internal']++;
+                    }
+                } elseif (!$file && !$cdn) {
                     $out['links'][$abs] = true;
                 }
                 if (!$file && Http::clean($abs) !== Http::clean($res['url'])) {

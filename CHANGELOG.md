@@ -2,6 +2,14 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.4 (11/12/2026)
+
+- Bớt 3 loại báo nhầm khi quét website (gặp khi audit brokerdossier.com):
+  - **Link nội bộ gắn nofollow:** không tính link tới đường dẫn robots.txt đã chặn, ví dụ link affiliate `/go/…`. Google không thu thập các đường dẫn này nên nofollow ở đó là cố ý.
+  - **Có link nội bộ trỏ tới trang lỗi:** không tính đường dẫn `/cdn-cgi/…` của Cloudflare (che email, kiểm tra bot). Trình quét cũng không đi theo các đường dẫn này nữa.
+  - **URL kèm tham số theo dõi** (`utm_*`, `gclid`, `fbclid`, `msclkid`…): trình quét đi theo địa chỉ gốc, nên `/trang/?utm_source=…` không còn bị tính là một trang riêng. Trước đây trang như vậy sinh lỗi hreflang thiếu thẻ đáp lại, title trùng hoặc nội dung trùng.
+  - Ở lần quét đầu tiên sau khi nâng cấp, các URL kèm tham số theo dõi do bản quét cũ lưu lại được xóa khỏi danh sách trang, cùng trạng thái xử lý đã đặt cho chúng.
+
 ## v0.22.3 (11/12/2026)
 
 - Vùng nội dung giãn hết chiều rộng màn hình (bỏ giới hạn 1.240 px): màn hình lớn hiện được nhiều cột, bảng ít phải cuộn ngang. Đoạn chữ giải thích, hướng dẫn giữ tối đa 120 ký tự mỗi dòng cho dễ đọc; biểu đồ hiệu suất cao tối đa 340 px (màn rất rộng thì biểu đồ nằm giữa).
