@@ -688,3 +688,6 @@ th.sortable[aria-sort]{color:var(--pri)}
 .rd-rename{display:flex;gap:8px;margin:0}
 .rd-rename input{width:280px;max-width:60vw}
 .flash form.inline{display:inline;margin-left:8px}
+/* v0.13.2: tên cần hỏi nhà đăng ký */
+.dc-vtabs a.t-info span{background:#e6edfd;color:var(--pri)}
+.dc-vtabs a.on.t-info{color:var(--pri)}

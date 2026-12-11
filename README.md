@@ -114,6 +114,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.13.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.13.2: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng. Lần chạy cron đầu tiên (`dc_fix_0132()`, cài đặt `dc_fix_0132`) chuyển các tên `available` ngoài `DC_FREE_RELIABLE` (com, net, org, info, biz) sang kết luận `ask_reg`.
+
 ## Nâng cấp lên v0.13.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.13.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng; chỉ chuyển công cụ `refdomain` sang nhóm `domain` trong `app/catalog.php`.

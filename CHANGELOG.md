@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.13.2 (11/12/2026)
+
+- Check tên miền: "Có thể đăng ký" chỉ còn dành cho đuôi .com, .net, .org, .info, .biz. Ở các đuôi khác (.pro, .xyz, .online, đuôi quốc gia…), RDAP "không tìm thấy" chưa chắc mua được: nhà quản lý đuôi có thể giữ lại hoặc bán giá cao mà RDAP / WHOIS không cho biết (như wallpapers.pro). Các tên này chuyển sang kết luận mới **"Có thể còn trống, hỏi nhà đăng ký"**: vẫn ở nhóm Đáng chú ý để mua nhưng đếm riêng. Các lô cũ tự chuyển.
+- Link **"hỏi nhà đăng ký ↗"** cạnh tên có thể đăng ký / cần hỏi / giá cao cấp: mở trang tìm tên miền của Namecheap để xem tên mua được không và giá.
+- Ô "Có thể đăng ký" trên đầu lô và danh sách lô chỉ đếm tên chắc chắn; số cần hỏi nhà đăng ký hoặc xác nhận tay (.vn) ghi riêng bên dưới.
+
 ## v0.13.1 (11/12/2026)
 
 - Chuyển **Check ref domain** từ nhóm Index & backlink sang nhóm **Tên miền** (menu bên trái, trang Tất cả công cụ, đường dẫn trên đầu trang), đứng sau Check tên miền hết hạn. Đường dẫn trang không đổi.
