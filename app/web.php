@@ -372,7 +372,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi', 'ga_pages', 'res_checks', 'cx_rules', 'cx_hits'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi', 'ga_pages', 'res_checks', 'cx_rules', 'cx_hits', 'renders'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);
@@ -637,8 +637,8 @@ function site_stats(int $id): array
     $s['accepted'] = array_sum(array_column($s['groups'], 'skip'));
     $s['waiting']  = array_sum(array_column($s['groups'], 'done'));
     $s['score']    = Checks::score($id);
-    $s['job']      = row("SELECT type, status, note FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') ORDER BY id DESC LIMIT 1", [$id]);
-    $s['busy']     = (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$id]);
+    $s['job']      = row("SELECT type, status, note FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','render','extlinks') ORDER BY id DESC LIMIT 1", [$id]);
+    $s['busy']     = (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','render','extlinks') AND status IN ('queued','running')", [$id]);
     // Pages whose index status Google confirmed since the latest scan began.
     $since          = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$id]);
     $s['gsc_fresh'] = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_checked_at >= ?', [$id, $since === '' ? '1970-01-01' : $since]);

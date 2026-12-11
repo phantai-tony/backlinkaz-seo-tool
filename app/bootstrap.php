@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.25.0';
-const APP_SCHEMA  = 24;
+const APP_VERSION = '0.26.0';
+const APP_SCHEMA  = 25;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
+    $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
     $tables   = array_merge($tables, cx_schema($pk, $tail));
     $tables[] = "CREATE TABLE IF NOT EXISTS res_checks (site_id BIGINT NOT NULL, res_hash CHAR(40) NOT NULL, url VARCHAR(700) NOT NULL, status INT NULL, at DATETIME NULL)$tail";
@@ -214,6 +216,10 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE sites ADD COLUMN scope_include TEXT',
         'ALTER TABLE sites ADD COLUMN scope_exclude TEXT',
         'ALTER TABLE sites ADD COLUMN max_depth INT NULL',
+        // v0.26.0: số thứ tự trang trong chuỗi phân trang; số trang dựng bằng Chrome mỗi lần quét; robots.txt và sitemap đọc được ở lần quét gần nhất
+        'ALTER TABLE urls ADD COLUMN paged INT NULL',
+        'ALTER TABLE sites ADD COLUMN render_max INT NOT NULL DEFAULT 0',
+        'ALTER TABLE sites ADD COLUMN crawl_files ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -238,7 +244,7 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
-    ] + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+    ] + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

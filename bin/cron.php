@@ -16,6 +16,11 @@ if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
     exit("already running\n");
 }
 setting_save('cron_at', (string) time()); // lets the tool tell the admin when cron is not running
+setting_save('cron_cli_at', (string) time()); // v0.26.0: cron dòng lệnh còn chạy (chỉ nó được mở Chrome để dựng trang)
+// v0.26.0: ghi lại máy chủ có Chrome để dựng trang hay không (hỏi phiên bản tối đa mỗi giờ một lần; không mở Chrome khi chưa website nào bật)
+if (val('SELECT id FROM sites WHERE render_max > 0 LIMIT 1') || Chrome::binary() !== (Render::state()['bin'] ?? null)) {
+    Render::probe();
+}
 foreach (rows('SELECT id, last_sitemap_at FROM sites') as $s) {
     if (!$s['last_sitemap_at'] || strtotime($s['last_sitemap_at'] . ' UTC') < time() - (int) cfg('rescan_days', 7) * 86400) {
         Jobs::enqueue((int) $s['id'], 'sitemap');

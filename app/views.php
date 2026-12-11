@@ -450,8 +450,24 @@ function page_settings(): void
         . '<label>API key<input type="password" name="psi_key" placeholder="' . (ps_enabled() ? 'Đã lưu. Để trống nếu không đổi' : 'Dán API key (AIza…)') . '" autocomplete="new-password"><span class="hint">Được mã hoá khi lưu và không hiển thị lại.</span></label>'
         . (ps_enabled() ? '<label class="chk"><input type="checkbox" name="clear_psi" value="1"> Xoá API key đã lưu (tắt đo tốc độ)</label>' : '')
         . '<div class="lc-grid"><label>Số trang đo mỗi website<input type="number" name="psi_pages" min="5" max="200" value="' . ps_pages() . '"><span class="hint">Các trang nhiều lượt nhấp nhất. Mỗi trang 10–40 giây.</span></label><label>Đo lại sau (ngày)<input type="number" name="psi_days" min="1" max="60" value="' . ps_days() . '"></label></div>'
-        . '<p><span class="chip' . (ps_enabled() ? ' ok">' . icon('check') . 'Đo tốc độ đang bật' : '">Đo tốc độ chưa bật') . '</span></p></section>' . settings_spell_panel() . '<section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
+        . '<p><span class="chip' . (ps_enabled() ? ' ok">' . icon('check') . 'Đo tốc độ đang bật' : '">Đo tốc độ chưa bật') . '</span></p></section>' . settings_spell_panel() . settings_render_panel() . '<section class="panel"><h2>Tài khoản</h2><label class="chk"><input type="checkbox" name="allow_register" value="1"' . (registration_open() ? ' checked' : '') . '> Cho phép người mới tự tạo tài khoản</label><p class="hint">Hiện có ' . (int) val('SELECT COUNT(*) FROM users') . ' tài khoản và ' . (int) val('SELECT COUNT(*) FROM sites') . ' website. Tắt mục này nếu chỉ dùng nội bộ.</p></section><p><button class="btn">Lưu cài đặt</button></p></form>';
     render('Cài đặt', $h, ['nav' => 'settings']);
+}
+
+/** v0.26.0: máy chủ có Chrome để dựng trang (render JavaScript) hay chưa, theo ghi nhận của cron dòng lệnh. */
+function settings_render_panel(): string
+{
+    $s    = Render::state();
+    $on   = (int) val('SELECT COUNT(*) FROM sites WHERE render_max > 0');
+    $sum  = (int) val('SELECT COALESCE(SUM(render_max), 0) FROM sites WHERE render_max > 0');
+    $chip = !empty($s['ok'])
+        ? '<span class="chip ok">' . icon('check') . 'Chrome ' . (int) $s['ver'] . ' sẵn sàng</span>'
+        : '<span class="chip">Chưa dựng trang được' . (($s['why'] ?? '') !== '' ? ': ' . e((string) $s['why']) : ($s ? '' : ': cron chưa kiểm tra máy chủ')) . '</span>';
+    $root = e(APP_ROOT);
+    return '<section class="panel" id="render"><h2>Dựng trang bằng Chrome (render JavaScript)</h2><p>Audit có thể mở từng trang bằng Chrome không giao diện ngay trên máy chủ, rồi so HTML gốc với trang sau khi JavaScript chạy. Mặc định tắt; bật cho từng website ở Tổng quan → Phạm vi quét.</p><p>' . $chip . '</p>'
+        . '<ul class="plain"><li>Đang bật cho ' . $on . ' website, tổng cộng tối đa ' . lc_n($sum) . ' trang mỗi lượt quét của các website đó.</li><li>Chỉ cron (dòng lệnh) mở Chrome; mỗi lúc một trình duyệt, một tab; không tải ảnh, video, font, khung nhúng.</li><li>Trong lúc dựng, Chrome dùng khoảng 300–500 MB RAM và một nhân CPU; xong lượt thì tắt hẳn. Công cụ không mở Chrome khi RAM trống dưới ' . (int) cfg('render_min_free_mb', RENDER_MIN_FREE) . ' MB hoặc máy chủ đang tải nặng; chờ quá 10 phút thì bỏ phần dựng trang của lần quét đó.</li>' . (!empty($s['ok']) ? '<li>Phiên bản ' . e((string) $s['ver']) . (($s['user'] ?? '') !== '' ? ', chạy dưới tài khoản không có quyền quản trị <code>' . e((string) $s['user']) . '</code>' : '') . '.</li>' : '') . (!empty($s['at']) ? '<li>Cron kiểm tra máy chủ lần cuối: ' . fmt_date(gmdate('Y-m-d H:i:s', (int) $s['at'])) . '.</li>' : '') . '</ul>'
+        . (empty($s['ok']) ? '<p class="hint">Cài Chrome (chạy trên VPS của công cụ, cần quyền root; khoảng 400 MB ổ đĩa, không chạy nền):<br><code>wget -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb &amp;&amp; apt install -y /tmp/chrome.deb &amp;&amp; rm /tmp/chrome.deb</code><br>Rồi kiểm tra: <code>php ' . $root . '/bin/render-check.php</code>. Lệnh này in ra phiên bản Chrome, thời gian và bộ nhớ dùng để dựng thử một trang.</p>' : '<p class="hint">Kiểm tra lại bất kỳ lúc nào trên VPS của công cụ: <code>php ' . $root . '/bin/render-check.php https://ten-mien/</code></p>')
+        . '</section>';
 }
 
 /** v0.24.0: từ điển chính tả đang có trên máy chủ và danh sách từ bỏ qua. */
@@ -508,7 +524,7 @@ function page_criteria(): void
         }
         $h .= '</section>';
     }
-    $h .= '<section class="panel"><h2>Công cụ chưa kiểm tra</h2><ul class="plain"><li>Core Web Vitals (LCP, INP, CLS) và trải nghiệm trên điện thoại: dùng PageSpeed Insights hoặc báo cáo Core Web Vitals trong Search Console.</li><li>Nội dung do JavaScript tạo sau khi tải trang: công cụ chỉ đọc HTML máy chủ trả về, Google thì có chạy JavaScript.</li><li>Chất lượng và độ hữu ích của nội dung, E-E-A-T: cần người đọc đánh giá.</li><li>Trang Google đã thật sự index: cần kết nối Search Console.</li></ul></section>';
+    $h .= '<section class="panel"><h2>Công cụ chưa kiểm tra</h2><ul class="plain"><li>Core Web Vitals chỉ đo ở các trang nhiều lượt nhấp nhất (qua PageSpeed Insights); các trang còn lại xem báo cáo Core Web Vitals trong Search Console.</li><li>Nội dung do JavaScript tạo: chỉ được xét khi website bật “Dựng trang bằng Chrome”, và chỉ ở các trang được dựng. Các mục kiểm tra khác vẫn tính theo HTML máy chủ trả về. Độ tương phản màu chưa được kiểm tra.</li><li>Chất lượng và độ hữu ích của nội dung, E-E-A-T: cần người đọc đánh giá.</li><li>Trang Google đã thật sự index: cần kết nối Search Console.</li></ul></section>';
 
     $sub = '<p class="sub">Công cụ kiểm tra những gì, theo quy tắc nào, và quy tắc đó lấy từ đâu.</p>';
     render('Tiêu chí audit', $h, $user ? ['nav' => 'criteria', 'sub' => $sub] : ['public' => true]);
