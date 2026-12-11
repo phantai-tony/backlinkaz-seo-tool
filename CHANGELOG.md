@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.3 (11/12/2026)
+
+- Vùng nội dung giãn hết chiều rộng màn hình (bỏ giới hạn 1.240 px): màn hình lớn hiện được nhiều cột, bảng ít phải cuộn ngang. Đoạn chữ giải thích, hướng dẫn giữ tối đa 120 ký tự mỗi dòng cho dễ đọc; biểu đồ hiệu suất cao tối đa 340 px (màn rất rộng thì biểu đồ nằm giữa).
+
 ## v0.22.2 (11/12/2026)
 
 - Tiêu đề nhóm rõ hơn: menu trái (Website & audit, Index & backlink, Từ khóa, Content, Tên miền…) chữ sáng, đậm, có vạch màu và đường kẻ ngăn nhóm; menu Cơ hội từ Google (Hiệu suất, Nội dung, Index & kỹ thuật, Toàn website) thành dải tiêu đề nền xám nhạt, chữ đậm, vạch màu riêng mỗi nhóm (xanh, cam, đỏ, xanh lá).

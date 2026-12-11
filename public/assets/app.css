@@ -80,7 +80,7 @@ p+p{margin-top:10px}
 .usermenu summary{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px}
 .avatar{width:34px;height:34px;border-radius:50%;background:#e6edfd;color:var(--pri);font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
 .usermenu .who{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.main{padding:22px 32px 56px;max-width:1240px;width:100%;box-sizing:border-box}
+.main{padding:22px 32px 56px;max-width:none;width:100%;box-sizing:border-box}
 .crumbs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--mut);margin-bottom:10px}
 .crumbs a{color:var(--mut)}
 .crumbs [aria-current]{color:var(--ink);overflow-wrap:anywhere}
@@ -901,3 +901,7 @@ th.sortable[aria-sort]{color:var(--pri)}
 .gi-nav .gi-ng-content::before{background:#d97706}
 .gi-nav .gi-ng-tech::before{background:#dc2626}
 .gi-nav .gi-ng-site::before{background:#16a34a}
+/* v0.22.3: nội dung giãn hết chiều rộng màn hình; đoạn chữ giải thích giữ độ dài dòng vừa đọc */
+.main .panel>p,.main .panel>.hint,.main p.hint,.main .sub,.main .howto,.main .critread{max-width:120ch}
+@media (min-width:1800px){.main{padding-left:40px;padding-right:40px}}
+.gchart{max-height:340px}
