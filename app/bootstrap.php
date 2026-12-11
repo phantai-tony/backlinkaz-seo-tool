@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.16.2';
-const APP_SCHEMA  = 16;
+const APP_VERSION = '0.17.0';
+const APP_SCHEMA  = 17;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 17: dung lượng ảnh đo trong lần quét (Jobs::heavyImages)
+    $tables[] = "CREATE TABLE IF NOT EXISTS img_sizes (site_id BIGINT NOT NULL, img_hash CHAR(40) NOT NULL, url VARCHAR(700) NOT NULL, bytes INT NULL)$tail";
     foreach ($tables as $sql) {
         $pdo->exec($sql);
     }
@@ -177,6 +179,9 @@ function db_migrate(PDO $pdo): void
         ...cc_columns(),
         ...ah_columns(),
         ...gd_columns($mysql),
+        // v0.17.0: số lần bấm từ trang chủ
+        'ALTER TABLE urls ADD COLUMN click_depth INT NULL',
+        'ALTER TABLE urls ADD COLUMN body_hash CHAR(40) NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -195,6 +200,7 @@ function db_migrate(PDO $pdo): void
         'sites_user' => 'CREATE INDEX sites_user ON sites (user_id)',
         'marks_key' => 'CREATE UNIQUE INDEX marks_key ON marks (site_id, code, url_id)',
         'scans_site' => 'CREATE INDEX scans_site ON scans (site_id, id)',
+        'img_sizes_key' => 'CREATE UNIQUE INDEX img_sizes_key ON img_sizes (site_id, img_hash)',
     ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes();
     foreach ($indexes as $sql) {
         try {

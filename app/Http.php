@@ -47,7 +47,8 @@ final class Http
             }
             $headers = [];
             $body    = '';
-            $ch      = curl_init($url);
+            // Ký tự ngoài ASCII (đường dẫn có dấu tiếng Việt…) gửi đi ở dạng mã hóa phần trăm như trình duyệt
+            $ch      = curl_init((string) preg_replace_callback('/[^\x00-\x7F]+/', fn($m) => rawurlencode($m[0]), $url));
             // Connect to the address that was just checked, so a second DNS answer cannot point elsewhere.
             $host = (string) parse_url($url, PHP_URL_HOST);
             if (!cfg('allow_private_hosts', false) && !filter_var($host, FILTER_VALIDATE_IP) && ($ips = gethostbynamel($host))) {

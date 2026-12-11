@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.17.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.17.0: `bash /root/deploy-tool.sh`. APP_SCHEMA 17 tự tạo bảng `img_sizes` và cột `urls.click_depth`, `urls.body_hash` ở lần mở tool đầu tiên. Các mục kiểm tra mới chỉ có sau lần quét tiếp theo của từng website (quét lại tay hoặc chờ lịch quét hằng tuần). Điểm audit có thể giảm vì có thêm lỗi mức Trung bình.
+
 ## Nâng cấp lên v0.16.2
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.2: `bash /root/deploy-tool.sh`. APP_SCHEMA 16: tự thêm cột `dh_jobs.blocked` ở lần mở tool đầu tiên, không cần chạy lệnh nào khác. Lô đã tạo trước đó (vd. lô coingecko.com báo "website có thể đã chết") cũng hiện nút "Quét lại bằng Wayback" vì không đọc được trang nào.

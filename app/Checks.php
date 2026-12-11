@@ -15,7 +15,7 @@ final class Checks
     /**
      * code => [severity, source, title, what to do] plus the details shown on the criteria page:
      * group, rule (exactly when the tool reports it), says (what the cited source says, paraphrased),
-     * url (the source), limit (what this check cannot see). Sources were read on 23/11/2026.
+     * url (the source), limit (what this check cannot see). Sources were read on 23/11/2026 (v0.17.0 checks: 11/12/2026).
      */
     public static function catalog(): array
     {
@@ -117,13 +117,139 @@ final class Checks
                 'group' => 'speed', 'rule' => 'Thời gian từ lúc gửi yêu cầu tới khi tải xong HTML, đo từ máy chủ của công cụ, lớn hơn 2 giây.',
                 'says' => 'Mốc 2 giây là quy ước của công cụ. Để tham khảo, web.dev coi thời gian tới byte đầu tiên (TTFB) từ 0,8 giây trở xuống là tốt, và TTFB không phải chỉ số Core Web Vitals.',
                 'url' => 'https://web.dev/articles/ttfb', 'limit' => 'Không phải Core Web Vitals và không phải trải nghiệm người dùng thật; một lần đo từ một vị trí. Dùng PageSpeed Insights để xem số liệu thật.'],
+
+            /* ---------- v0.17.0 ---------- */
+            'nofollow_meta' => [self::MED, 'google', 'Trang mang chỉ thị nofollow', 'Gỡ nofollow khỏi thẻ meta robots / X-Robots-Tag nếu muốn Google đi theo link trên trang.',
+                'group' => 'index', 'rule' => 'Trang index được nhưng thẻ meta robots, meta googlebot hoặc header X-Robots-Tag có nofollow.',
+                'says' => 'nofollow nghĩa là Google không đi theo các link trên trang; thiếu nó thì Google có thể dùng link trên trang để tìm trang được trỏ tới.',
+                'url' => $g . 'crawling-indexing/robots-meta-tag', 'limit' => 'Thường do plugin SEO đặt nhầm; có thể cố ý với trang đăng nhập, giỏ hàng.'],
+            'nosnippet' => [self::LOW, 'google', 'Trang chặn đoạn trích (nosnippet)', 'Gỡ nosnippet hoặc max-snippet:0 nếu muốn Google hiện mô tả trang trên kết quả tìm kiếm.',
+                'group' => 'index', 'rule' => 'Chỉ thị robots có nosnippet hoặc max-snippet:0.',
+                'says' => 'nosnippet: không hiện đoạn chữ hay video xem trước trên kết quả tìm kiếm, và nội dung không được dùng trực tiếp cho AI Overviews, AI Mode. max-snippet:0 tương đương nosnippet.',
+                'url' => $g . 'crawling-indexing/robots-meta-tag', 'limit' => ''],
+            'canonical_missing' => [self::LOW, 'practice', 'Không khai báo canonical', 'Thêm thẻ canonical tự trỏ về chính trang (đa số plugin SEO làm sẵn).',
+                'group' => 'index', 'rule' => 'Trang index được mà không có thẻ link rel=canonical và không có header Link canonical.',
+                'says' => 'Google nói khai báo canonical không bắt buộc, không có thì Google tự chọn bản đại diện. Công cụ vẫn nhắc vì canonical tự trỏ giúp gom tín hiệu khi URL có tham số (utm, ?ref…).',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => ''],
+            'canonical_bad' => [self::MED, 'practice', 'Canonical trỏ tới trang lỗi, bị chuyển hướng hoặc noindex', 'Sửa canonical trỏ thẳng tới trang đích đang trả 200 và index được.',
+                'group' => 'index', 'rule' => 'Canonical trỏ sang một URL khác mà lần quét này đã đọc và URL đó trả 4xx/5xx, chuyển hướng, mang noindex hoặc bị robots.txt chặn.',
+                'says' => 'Canonical là gợi ý bản đại diện; trỏ tới trang không index được thì gợi ý mâu thuẫn và Google có thể bỏ qua. Chuyển hướng vĩnh viễn được Google coi là tín hiệu canonical cho trang đích, nên trỏ thẳng tới đích cuối.',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => 'Chỉ xét được URL canonical nằm trong số trang đã quét.'],
+            'canonical_multiple' => [self::MED, 'google', 'Khai báo nhiều canonical khác nhau', 'Giữ một canonical duy nhất (thẻ link hoặc header HTTP, không dùng cả hai với địa chỉ khác nhau).',
+                'group' => 'index', 'rule' => 'Trang có từ hai canonical trỏ tới các địa chỉ khác nhau (nhiều thẻ link, hoặc thẻ link khác header HTTP).',
+                'says' => 'Google khuyên chọn một cách khai báo, không trỏ cùng một trang tới các canonical khác nhau bằng các cách khác nhau, vì dễ sinh lỗi.',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => ''],
+            'redirect_chain' => [self::MED, 'practice', 'Chuỗi chuyển hướng (từ 2 bước)', 'Cho URL đầu chuyển thẳng một bước tới đích cuối; sửa link nội bộ trỏ thẳng tới đích.',
+                'group' => 'index', 'rule' => 'URL phải qua từ 2 lần chuyển hướng mới tới trang cuối.',
+                'says' => 'Googlebot đi theo tối đa 10 lần chuyển hướng; mỗi bước thêm làm chậm trang và tốn lượt thu thập. Mốc 2 bước là quy ước của công cụ (giống Screaming Frog).',
+                'url' => $g . 'crawling-indexing/http-network-errors', 'limit' => ''],
+            'redirect_temp' => [self::LOW, 'google', 'Chuyển hướng tạm thời (302/303/307)', 'Nếu chuyển hẳn sang địa chỉ mới, đổi thành 301 hoặc 308.',
+                'group' => 'index', 'rule' => 'Bước chuyển hướng đầu tiên của URL dùng mã 302, 303 hoặc 307.',
+                'says' => 'Chuyển hướng vĩnh viễn (301, 308) là tín hiệu để trang đích thành bản đại diện; chuyển hướng tạm thời giữ URL cũ làm bản đại diện. Chỉ dùng vĩnh viễn khi chắc không đổi lại.',
+                'url' => $g . 'crawling-indexing/301-redirects', 'limit' => 'Chuyển hướng tạm thời có thể cố ý (bảo trì, khuyến mãi ngắn ngày).'],
+            'link_broken' => [self::MED, 'google', 'Có link nội bộ trỏ tới trang lỗi', 'Sửa hoặc gỡ các link trong danh sách; nếu trang đích đã chuyển, trỏ link tới địa chỉ mới.',
+                'group' => 'links', 'rule' => 'Trang có link nội bộ (thẻ a, không nofollow) tới URL trả 4xx/5xx hoặc không tải được trong lần quét này. Báo ở trang chứa link, kèm vài địa chỉ hỏng.',
+                'says' => 'Google bỏ qua nội dung của URL trả 4xx; link tới trang lỗi làm phí lượt thu thập và đưa người đọc tới trang hỏng.',
+                'url' => $g . 'crawling-indexing/http-network-errors', 'limit' => 'Chỉ xét link tới các URL nằm trong số trang đã quét (giới hạn số URL của website).'],
+            'link_redirect' => [self::LOW, 'practice', 'Có link nội bộ trỏ tới URL bị chuyển hướng', 'Đổi link trỏ thẳng tới địa chỉ đích cuối cùng.',
+                'group' => 'links', 'rule' => 'Trang có link nội bộ tới URL đang chuyển hướng sang địa chỉ khác.',
+                'says' => 'Link qua chuyển hướng vẫn hoạt động nhưng thêm một bước cho người đọc và Googlebot. Sửa link trỏ thẳng là thực hành phổ biến của các công cụ audit.',
+                'url' => $g . 'crawling-indexing/301-redirects', 'limit' => ''],
+            'deep_page' => [self::LOW, 'practice', 'Trang nằm sâu (từ 4 lần bấm từ trang chủ)', 'Đặt link tới trang từ trang chủ, chuyên mục hoặc bài liên quan để rút ngắn đường đi.',
+                'group' => 'links', 'rule' => 'Đi theo link nội bộ từ trang chủ, cần ít nhất 4 lần bấm mới tới trang. Không xét khi website chạm giới hạn số URL.',
+                'says' => 'Google cần link để tìm trang; mọi trang quan trọng nên có link từ ít nhất một trang khác. Mốc 4 lần bấm là quy ước của công cụ: trang càng sâu thường càng ít được thu thập và nhận ít sức mạnh link nội bộ.',
+                'url' => $g . 'crawling-indexing/links-crawlable', 'limit' => 'Chỉ tính link trong HTML, không tính link do JavaScript tạo.'],
+            'anchor_poor' => [self::LOW, 'google', 'Link nội bộ dùng chữ chung chung hoặc không có chữ', 'Viết chữ link mô tả trang đích (vd. "bảng giá hút bể phốt" thay cho "xem thêm"); link ảnh thì thêm alt.',
+                'group' => 'links', 'rule' => 'Trang có link nội bộ với chữ như "xem thêm", "tại đây", "chi tiết", "read more", "click here"…, hoặc link không có chữ, không có alt ảnh, không có title.',
+                'says' => 'Chữ link tốt là chữ mô tả, ngắn gọn, liên quan tới trang đích; "Click here", "Read more" là ví dụ chữ link kém. Với link ảnh, Google dùng alt của ảnh làm chữ link; link trống là kém.',
+                'url' => $g . 'crawling-indexing/links-crawlable', 'limit' => 'Nút "Xem thêm" trong danh sách bài thường là do giao diện; ưu tiên sửa link trong nội dung bài.'],
+            'nofollow_internal' => [self::LOW, 'google', 'Link nội bộ gắn nofollow', 'Bỏ rel="nofollow" khỏi link trỏ tới trang của chính website.',
+                'group' => 'links', 'rule' => 'Trang có link tới trang cùng website mang rel="nofollow".',
+                'says' => 'Google khuyên chỉ dùng nofollow khi không tin nguồn được trỏ tới, không dùng tràn lan; link nội bộ không cần nofollow.',
+                'url' => $g . 'crawling-indexing/links-crawlable', 'limit' => 'Link đăng nhập, giỏ hàng gắn nofollow là cố ý, không cần sửa.'],
+            'desc_short' => [self::LOW, 'practice', 'Meta description ngắn hơn 70 ký tự', 'Viết mô tả đủ ý (thường 120–160 ký tự): trang có gì, vì sao nên bấm.',
+                'group' => 'meta', 'rule' => 'Meta description có từ 1 tới 69 ký tự.',
+                'says' => 'Google không đặt giới hạn độ dài mô tả. Mốc 70 ký tự là quy ước của công cụ: mô tả quá ngắn thường không đủ ý nên Google hay tự lấy đoạn khác trên trang.',
+                'url' => $g . 'appearance/snippet', 'limit' => ''],
+            'title_multiple' => [self::LOW, 'practice', 'Có nhiều thẻ title', 'Giữ một thẻ title trong phần head; thường do theme và plugin SEO cùng in title.',
+                'group' => 'meta', 'rule' => 'Phần head có từ hai thẻ title.',
+                'says' => 'HTML chỉ cho một thẻ title. Có nhiều thẻ thì không chắc Google lấy thẻ nào; đây là lỗi thường gặp khi theme và plugin SEO cùng in title.',
+                'url' => $g . 'appearance/title-link', 'limit' => ''],
+            'desc_multiple' => [self::LOW, 'practice', 'Có nhiều meta description', 'Giữ một meta description; tắt chức năng in mô tả trùng ở theme hoặc plugin.',
+                'group' => 'meta', 'rule' => 'Trang có từ hai thẻ meta name="description".',
+                'says' => 'Nhiều mô tả khiến không chắc Google dùng mô tả nào. Thường do hai plugin SEO cùng chạy.',
+                'url' => $g . 'appearance/snippet', 'limit' => ''],
+            'h1_dup' => [self::LOW, 'practice', 'H1 trùng với trang khác', 'Viết H1 riêng cho từng trang, nói rõ nội dung trang đó.',
+                'group' => 'content', 'rule' => 'Từ hai trang index được trở lên dùng cùng một H1.',
+                'says' => 'Google không có quy định về H1 trùng. Đây là thực hành phổ biến: H1 trùng thường cho thấy các trang na ná nhau hoặc giao diện in sẵn H1.',
+                'url' => '', 'limit' => ''],
+            'h2_missing' => [self::LOW, 'practice', 'Bài dài nhưng không có H2', 'Chia bài thành các mục có tiêu đề H2 để người đọc lướt nhanh.',
+                'group' => 'content', 'rule' => 'Trang index được, nội dung chính từ 500 từ trở lên mà không có thẻ H2.',
+                'says' => 'Tiêu đề mục giúp người đọc và trình đọc màn hình nắm cấu trúc bài. Google không xác nhận H2 là yếu tố xếp hạng.',
+                'url' => 'https://web.dev/articles/headings-and-landmarks', 'limit' => ''],
+            'heading_skip' => [self::LOW, 'practice', 'Tiêu đề nhảy cấp (vd. H2 rồi H4)', 'Dùng tiêu đề theo thứ tự: H1, rồi H2, rồi H3; không nhảy cấp chỉ để đổi cỡ chữ (dùng CSS).',
+                'group' => 'content', 'rule' => 'Trong trang, một tiêu đề sâu hơn tiêu đề ngay trước nó từ 2 cấp trở lên.',
+                'says' => 'Thứ tự tiêu đề liền mạch giúp người dùng trình đọc màn hình đi theo cấu trúc trang. Google không xác nhận đây là yếu tố xếp hạng.',
+                'url' => 'https://web.dev/articles/headings-and-landmarks', 'limit' => 'Tiêu đề trong widget, footer cũng được tính.'],
+            'dup_content' => [self::MED, 'google', 'Nội dung trùng hoàn toàn với trang khác', 'Giữ một trang, các trang còn lại chuyển hướng 301 hoặc đặt canonical về trang giữ lại.',
+                'group' => 'content', 'rule' => 'Từ hai trang index được (nội dung chính từ 50 từ) có phần nội dung chính giống hệt nhau sau khi bỏ dấu, chữ hoa và khoảng trắng.',
+                'says' => 'Google tự gom các trang trùng nội dung và chọn một bản đại diện; khai báo canonical giúp gom tín hiệu link về đúng trang và đỡ tốn lượt thu thập.',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => 'Chỉ bắt trùng hoàn toàn; trang gần giống nhau chưa xét.'],
+            'url_upper' => [self::LOW, 'google', 'URL có chữ hoa', 'Dùng đường dẫn chữ thường; chuyển hướng 301 bản chữ hoa về bản chữ thường.',
+                'group' => 'url', 'rule' => 'Đường dẫn của URL index được có chữ in hoa.',
+                'says' => 'URL phân biệt chữ hoa, chữ thường: /APPLE và /apple là hai URL khác nhau. Nếu máy chủ coi như nhau, nên đưa về một kiểu chữ.',
+                'url' => $g . 'crawling-indexing/url-structure', 'limit' => ''],
+            'url_underscore' => [self::LOW, 'google', 'URL dùng dấu gạch dưới', 'Dùng gạch ngang (-) để ngăn cách từ trong đường dẫn.',
+                'group' => 'url', 'rule' => 'Đường dẫn của URL index được có dấu _.',
+                'says' => 'Google khuyên dùng gạch ngang thay gạch dưới để ngăn cách từ; gạch dưới thường bị đọc như nối liền hai từ.',
+                'url' => $g . 'crawling-indexing/url-structure', 'limit' => 'Đổi URL đã có thứ hạng thì phải chuyển hướng 301; cân nhắc trước khi sửa trang cũ.'],
+            'url_params' => [self::LOW, 'google', 'URL index được có tham số (?…)', 'Nếu tham số không đổi nội dung (utm, sắp xếp…), đặt canonical về bản không tham số và không link nội bộ tới bản có tham số.',
+                'group' => 'url', 'rule' => 'URL index được có phần ?tham_số.',
+                'says' => 'URL phức tạp, nhiều tham số dễ sinh nhiều URL gần trùng, phí lượt thu thập; nên bỏ tham số không làm đổi nội dung.',
+                'url' => $g . 'crawling-indexing/url-structure', 'limit' => 'Trang lọc, phân trang dùng tham số có thể là cố ý.'],
+            'url_long' => [self::LOW, 'practice', 'URL dài hơn 115 ký tự', 'Rút gọn đường dẫn, giữ vài từ chính.',
+                'group' => 'url', 'rule' => 'URL index được dài hơn 115 ký tự.',
+                'says' => 'Google khuyên URL đơn giản, dễ đọc. Mốc 115 ký tự là quy ước của công cụ (giống Screaming Frog).',
+                'url' => $g . 'crawling-indexing/url-structure', 'limit' => ''],
+            'url_nonascii' => [self::LOW, 'google', 'URL có ký tự chưa mã hóa (dấu tiếng Việt…)', 'Dùng đường dẫn không dấu, hoặc để link và sitemap ghi bản đã mã hóa phần trăm (%C3%A1…).',
+                'group' => 'url', 'rule' => 'Địa chỉ trong link nội bộ hoặc sitemap có ký tự ngoài bảng ASCII chưa mã hóa.',
+                'says' => 'Ký tự ngoài bảng ASCII trong URL phải được mã hóa phần trăm; dùng chữ của ngôn ngữ người đọc trong URL thì được.',
+                'url' => $g . 'crawling-indexing/url-structure', 'limit' => ''],
+            'hreflang_bad_code' => [self::MED, 'google', 'Mã hreflang không hợp lệ', 'Dùng mã ngôn ngữ ISO 639-1 (vi, en), có thể thêm vùng ISO 3166-1 (en-GB); không dùng mã vùng đứng một mình hay UK, EU.',
+                'group' => 'intl', 'rule' => 'Giá trị hreflang không có dạng ngôn ngữ 2 chữ (+ vùng 2 chữ), hoặc dùng vùng EU, UN, UK.',
+                'says' => 'Mã đầu là ngôn ngữ ISO 639-1, mã sau (không bắt buộc) là vùng ISO 3166-1 Alpha 2; không được ghi mã quốc gia một mình. Mã ngoài chuẩn như es-419 không được hỗ trợ; vùng EU, UN, UK bị bỏ qua.',
+                'url' => $g . 'specialty/international/localized-versions', 'limit' => ''],
+            'img_no_size' => [self::LOW, 'practice', 'Ảnh không khai báo width và height', 'Thêm width và height (hoặc aspect-ratio trong CSS) cho ảnh để trang không nhảy bố cục khi tải.',
+                'group' => 'speed', 'rule' => 'Trang có thẻ img (trừ SVG, ảnh base64) thiếu width hoặc height.',
+                'says' => 'Ảnh không có kích thước làm nội dung bị đẩy khi ảnh tải xong, làm tăng chỉ số CLS (một trong ba Core Web Vitals).',
+                'url' => 'https://web.dev/articles/optimize-cls', 'limit' => 'Kích thước đặt bằng CSS (aspect-ratio) công cụ chưa thấy được.'],
+            'img_heavy' => [self::LOW, 'practice', 'Ảnh nặng hơn 200 KB', 'Nén ảnh, đổi sang WebP/AVIF, cắt đúng kích thước hiển thị.',
+                'group' => 'speed', 'rule' => 'Ảnh trên trang có dung lượng (header Content-Length) lớn hơn 200 KB. Mỗi lần quét đo tối đa 300 ảnh khác nhau, mỗi trang tối đa 8 ảnh mới.',
+                'says' => 'Google khuyên tối ưu ảnh để trang tải nhanh. Mốc 200 KB là quy ước của công cụ.',
+                'url' => $g . 'appearance/google-images', 'limit' => 'Ảnh không trả Content-Length (một số CDN) thì không đo được.'],
+            'http_page' => [self::MED, 'google', 'Trang chạy http, không có HTTPS', 'Cài SSL và chuyển hướng 301 toàn bộ http sang https.',
+                'group' => 'security', 'rule' => 'Trang index được có địa chỉ cuối cùng bắt đầu bằng http://.',
+                'says' => 'Trang được phục vụ qua HTTPS là một phần của trải nghiệm trang mà hệ thống xếp hạng của Google xem xét.',
+                'url' => $g . 'appearance/page-experience', 'limit' => ''],
+            'mixed_content' => [self::MED, 'practice', 'Trang https tải tài nguyên http (mixed content)', 'Đổi các địa chỉ ảnh, script, CSS, iframe sang https (thường do link ảnh cũ trong bài).',
+                'group' => 'security', 'rule' => 'Trang https có img, script, CSS, iframe, video, audio với địa chỉ http://.',
+                'says' => 'Trình duyệt chặn script, CSS, iframe http trên trang https và tự nâng hoặc cảnh báo với ảnh, video; trang mất biểu tượng khóa an toàn.',
+                'url' => 'https://web.dev/articles/what-is-mixed-content', 'limit' => ''],
+            'insecure_form' => [self::MED, 'practice', 'Form gửi dữ liệu qua http', 'Đổi action của form sang https.',
+                'group' => 'security', 'rule' => 'Trang https có form với action bắt đầu bằng http://.',
+                'says' => 'Dữ liệu người dùng nhập bị gửi không mã hóa; Chrome cảnh báo trước khi gửi form không an toàn.',
+                'url' => 'https://web.dev/articles/what-is-mixed-content', 'limit' => ''],
+            'security_headers' => [self::LOW, 'practice', 'Thiếu header bảo mật', 'Thêm Strict-Transport-Security, X-Content-Type-Options: nosniff, X-Frame-Options (hoặc CSP frame-ancestors) ở cấu hình máy chủ hoặc plugin bảo mật.',
+                'group' => 'security', 'rule' => 'Trang chủ (https) thiếu một trong các header: Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options / CSP frame-ancestors. Chỉ báo ở trang chủ.',
+                'says' => 'Các header này giúp trình duyệt luôn dùng HTTPS, không đoán sai loại tệp và không cho trang khác nhúng website. Không phải yếu tố xếp hạng của Google.',
+                'url' => 'https://owasp.org/www-project-secure-headers/', 'limit' => ''],
         ];
     }
 
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ máy chủ'];
+        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)'];
     }
 
     /**
@@ -169,7 +295,8 @@ final class Checks
 
     public static function same(string $a, string $b): bool
     {
-        $n = fn(string $u): string => rtrim(preg_replace('#^https?://(www\.)?#', '', strtolower(Http::clean($u))), '/');
+        // Bỏ mã hóa phần trăm trước khi so: /b%C3%A0i/ và /bài/ là cùng một trang
+        $n = fn(string $u): string => rtrim(preg_replace('#^https?://(www\.)?#', '', mb_strtolower(rawurldecode(Http::clean($u)))), '/');
         return $n($a) === $n($b);
     }
 
@@ -177,7 +304,7 @@ final class Checks
      * Issues that can be decided from the page alone: code => detail, or code => [detail, severity]
      * when the severity depends on whether the site asks Google to index the URL (it is in the sitemap).
      */
-    public static function pageIssues(array $p, string $url, bool $inSitemap, bool $indexable, string $reason): array
+    public static function pageIssues(array $p, string $url, bool $inSitemap, bool $indexable, string $reason, bool $isHome = false): array
     {
         $issues = [];
         $where  = $inSitemap ? 'URL có trong sitemap' : 'Không có trong sitemap, có thể cố ý';
@@ -196,8 +323,87 @@ final class Checks
         if (($p['canonical'] ?? '') !== '' && stripos((string) $p['final_url'], 'https://') === 0 && stripos($p['canonical'], 'http://') === 0 && self::same($p['canonical'], $url)) {
             $issues['canonical_http'] = short($p['canonical'], 200);
         }
+        // v0.17.0: chuyển hướng, canonical mâu thuẫn (xét cả trang không index được)
+        if (($p['redirect_hops'] ?? 0) >= 2) {
+            $issues['redirect_chain'] = $p['redirect_hops'] . ' bước → ' . short($p['final_url'], 160);
+        }
+        if (in_array($p['redirect_code'] ?? 0, [302, 303, 307], true)) {
+            $issues['redirect_temp'] = 'HTTP ' . $p['redirect_code'] . ' → ' . short($p['final_url'], 160);
+        }
+        if (count($p['canonicals'] ?? []) > 1) {
+            $issues['canonical_multiple'] = short(implode(' | ', $p['canonicals']), 240);
+        }
+        if ($isHome && !empty($p['sec_missing']) && $p['http_status'] === 200) {
+            $issues['security_headers'] = 'Thiếu ' . implode(', ', $p['sec_missing']);
+        }
         if (!$indexable) {
             return $issues;
+        }
+        $rules = array_map('trim', explode(',', strtolower((string) $p['robots_meta'])));
+        if (in_array('nofollow', $rules, true) || in_array('none', $rules, true)) {
+            $issues['nofollow_meta'] = short($p['robots_meta'], 120);
+        }
+        if (in_array('nosnippet', $rules, true) || in_array('max-snippet:0', $rules, true)) {
+            $issues['nosnippet'] = short($p['robots_meta'], 120);
+        }
+        if (($p['canonical_count'] ?? 1) === 0 && ($p['canonical'] ?? '') === '') {
+            $issues['canonical_missing'] = '';
+        }
+        if (($p['title_count'] ?? 0) > 1) {
+            $issues['title_multiple'] = $p['title_count'] . ' thẻ title';
+        }
+        if (($p['desc_count'] ?? 0) > 1) {
+            $issues['desc_multiple'] = $p['desc_count'] . ' thẻ description';
+        }
+        if ($p['words'] >= 500 && ($p['h2_count'] ?? 1) === 0) {
+            $issues['h2_missing'] = $p['words'] . ' từ, 0 thẻ H2';
+        }
+        if (($p['heading_skip'] ?? '') !== '') {
+            $issues['heading_skip'] = short($p['heading_skip'], 120);
+        }
+        $examples = fn(array $list, int $n = 3): string => implode('; ', array_map(fn($x) => short((string) $x, 70), array_slice($list, 0, $n))) . (count($list) > $n ? '…' : '');
+        $generic  = $p['anchor_generic'] ?? [];
+        $empty    = $p['anchor_empty'] ?? [];
+        if ($generic || $empty) {
+            $issues['anchor_poor'] = trim(($generic ? count($generic) . ' link chữ chung chung: ' . $examples($generic, 2) : '') . ($empty ? ($generic ? '. ' : '') . count($empty) . ' link không có chữ: ' . $examples($empty, 2) : ''));
+        }
+        if (($p['nofollow_internal'] ?? 0) > 0) {
+            $issues['nofollow_internal'] = $p['nofollow_internal'] . ' link';
+        }
+        if (!empty($p['hreflang_bad'])) {
+            $issues['hreflang_bad_code'] = short(implode(', ', array_unique($p['hreflang_bad'])), 200);
+        }
+        if (($p['img_no_size'] ?? 0) > 0) {
+            $issues['img_no_size'] = $p['img_no_size'] . '/' . $p['images'] . ' ảnh';
+        }
+        if (!empty($p['img_heavy'])) {
+            $issues['img_heavy'] = count($p['img_heavy']) . ' ảnh: ' . $examples($p['img_heavy'], 2);
+        }
+        if (stripos((string) $p['final_url'], 'http://') === 0) {
+            $issues['http_page'] = '';
+        }
+        if (!empty($p['mixed'])) {
+            $issues['mixed_content'] = count($p['mixed']) . ' tài nguyên: ' . $examples($p['mixed'], 2);
+        }
+        if (($p['insecure_forms'] ?? 0) > 0) {
+            $issues['insecure_form'] = $p['insecure_forms'] . ' form';
+        }
+        // Địa chỉ URL (xét chính URL đã quét, không tính tên miền)
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        if (preg_match('/[A-Z]/', (string) preg_replace('/%[0-9A-Fa-f]{2}/', '', $path))) {
+            $issues['url_upper'] = short($path, 120);
+        }
+        if (str_contains($path, '_')) {
+            $issues['url_underscore'] = short($path, 120);
+        }
+        if ((string) parse_url($url, PHP_URL_QUERY) !== '') {
+            $issues['url_params'] = short('?' . parse_url($url, PHP_URL_QUERY), 120);
+        }
+        if (strlen($url) > 115) {
+            $issues['url_long'] = strlen($url) . ' ký tự';
+        }
+        if (preg_match('/[^\x00-\x7F]/', $url)) {
+            $issues['url_nonascii'] = short($path, 120);
         }
         $tl = mb_strlen($p['title']);
         $dl = mb_strlen($p['description']);
@@ -212,6 +418,8 @@ final class Checks
             $issues['desc_missing'] = '';
         } elseif ($dl > 160) {
             $issues['desc_long'] = $dl . ' ký tự';
+        } elseif ($dl < 70) {
+            $issues['desc_short'] = $dl . ' ký tự';
         }
         if ($p['h1_count'] === 0) {
             $issues['h1_missing'] = '';
@@ -245,8 +453,9 @@ final class Checks
     /** Checks that need the whole site: duplicate titles and descriptions, pages nobody links to. */
     public static function siteIssues(int $siteId): void
     {
-        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan')", [$siteId]);
-        foreach (['title' => 'title_dup', 'description' => 'desc_dup'] as $col => $code) {
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page')", [$siteId]);
+        self::linkIssues($siteId);
+        foreach (['title' => 'title_dup', 'description' => 'desc_dup', 'h1' => 'h1_dup'] as $col => $code) {
             $dups = rows("SELECT $col AS v, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND $col IS NOT NULL AND $col <> '' GROUP BY $col HAVING COUNT(*) > 1", [$siteId]);
             foreach ($dups as $d) {
                 foreach (rows("SELECT id FROM urls WHERE site_id = ? AND indexable = 1 AND $col = ?", [$siteId, $d['v']]) as $u) {
@@ -254,16 +463,101 @@ final class Checks
                 }
             }
         }
+        // Nội dung chính trùng hoàn toàn (body_hash = sha1 của toàn bộ chữ đã bỏ dấu, chữ thường, gom khoảng trắng)
+        foreach (rows("SELECT body_hash AS h, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND words >= 50 AND body_hash IS NOT NULL GROUP BY body_hash HAVING COUNT(*) > 1", [$siteId]) as $d) {
+            $same = rows('SELECT id, url FROM urls WHERE site_id = ? AND indexable = 1 AND words >= 50 AND body_hash = ? ORDER BY LENGTH(url), id', [$siteId, $d['h']]);
+            foreach ($same as $u) {
+                $other = array_values(array_filter($same, fn($x) => $x['id'] !== $u['id']));
+                self::add($siteId, (int) $u['id'], 'dup_content', 'Trùng với ' . short((string) parse_url((string) $other[0]['url'], PHP_URL_PATH), 120) . ($d['c'] > 2 ? ' và ' . ($d['c'] - 2) . ' trang khác' : ''));
+            }
+        }
+        self::canonicalTargets($siteId);
         $site = row('SELECT home_url, max_urls FROM sites WHERE id = ?', [$siteId]);
         $home = (string) ($site['home_url'] ?? '');
         // At the URL limit the crawl stopped adding pages, so a page may have links from pages never read.
         if ((int) val('SELECT COUNT(*) FROM urls WHERE site_id = ?', [$siteId]) >= (int) ($site['max_urls'] ?? 0)) {
+            q('UPDATE urls SET click_depth = NULL WHERE site_id = ?', [$siteId]);
             return;
         }
+        self::clickDepth($siteId, $home);
         foreach (rows('SELECT id, url FROM urls WHERE site_id = ? AND indexable = 1 AND inlinks = 0 AND crawled_at IS NOT NULL', [$siteId]) as $u) {
             if (!self::same($u['url'], $home)) {
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], 'orphan', self::catalog()['orphan'][0], '']);
             }
+        }
+    }
+
+    private static function add(int $siteId, int $urlId, string $code, string $detail): void
+    {
+        q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $urlId, $code, self::catalog()[$code][0], short($detail, 250)]);
+    }
+
+    /** Link nội bộ tới trang lỗi / trang chuyển hướng: báo ở trang chứa link (nơi cần sửa). */
+    private static function linkIssues(int $siteId): void
+    {
+        $sql = 'SELECT l.from_id, t.url, t.http_status FROM url_links l JOIN urls t ON t.id = l.to_id JOIN urls f ON f.id = l.from_id
+                WHERE l.site_id = ? AND f.crawled_at IS NOT NULL AND t.crawled_at IS NOT NULL AND %s ORDER BY l.from_id, t.id';
+        $kinds = [
+            'link_broken'   => '(t.http_status >= 400 OR t.http_status = 0)',
+            'link_redirect' => "t.index_reason = 'redirect'",
+        ];
+        foreach ($kinds as $code => $where) {
+            $by = [];
+            foreach (rows(sprintf($sql, $where), [$siteId]) as $r) {
+                $by[(int) $r['from_id']][] = short((string) (parse_url((string) $r['url'], PHP_URL_PATH) ?: '/'), 70) . ($code === 'link_broken' ? ' (' . ((int) $r['http_status'] ?: 'không tải được') . ')' : '');
+            }
+            foreach ($by as $from => $list) {
+                self::add($siteId, $from, $code, count($list) . ' link: ' . implode('; ', array_slice($list, 0, 3)) . (count($list) > 3 ? '…' : ''));
+            }
+        }
+    }
+
+    /** Canonical trỏ sang trang khác mà trang đó lỗi, chuyển hướng, noindex hoặc bị chặn. */
+    private static function canonicalTargets(int $siteId): void
+    {
+        $why = ['http_error' => 'trả lỗi', 'fetch_error' => 'không tải được', 'redirect' => 'bị chuyển hướng', 'noindex' => 'mang noindex', 'blocked_robots' => 'bị robots.txt chặn', 'canonical_other' => 'lại canonical sang trang khác'];
+        foreach (rows("SELECT id, canonical FROM urls WHERE site_id = ? AND index_reason = 'canonical_other' AND canonical <> ''", [$siteId]) as $u) {
+            $t = row('SELECT http_status, index_reason FROM urls WHERE site_id = ? AND url_hash = ? AND crawled_at IS NOT NULL', [$siteId, sha1(Http::clean((string) $u['canonical']))]);
+            if ($t && isset($why[$t['index_reason']])) {
+                self::add($siteId, (int) $u['id'], 'canonical_bad', short((string) $u['canonical'], 160) . ' ' . $why[$t['index_reason']] . ($t['index_reason'] === 'http_error' ? ' ' . $t['http_status'] : ''));
+            }
+        }
+    }
+
+    /** Số lần bấm từ trang chủ (đi theo link nội bộ), lưu vào urls.click_depth; báo trang index được từ 4 lần bấm. */
+    private static function clickDepth(int $siteId, string $home): void
+    {
+        q('UPDATE urls SET click_depth = NULL WHERE site_id = ?', [$siteId]);
+        $start = null;
+        foreach (rows('SELECT id, url FROM urls WHERE site_id = ? AND crawled_at IS NOT NULL ORDER BY depth, id LIMIT 50', [$siteId]) as $u) {
+            if (self::same((string) $u['url'], $home)) {
+                $start = (int) $u['id'];
+                break;
+            }
+        }
+        if (!$start) {
+            return;
+        }
+        $seen  = [$start => true];
+        $level = [$start];
+        for ($d = 0; $level && $d < 30; $d++) {
+            foreach (array_chunk($level, 500) as $chunk) {
+                q('UPDATE urls SET click_depth = ' . $d . ' WHERE id IN (' . implode(',', $chunk) . ')');
+            }
+            $next = [];
+            foreach (array_chunk($level, 500) as $chunk) {
+                foreach (rows('SELECT DISTINCT to_id FROM url_links WHERE site_id = ? AND from_id IN (' . implode(',', $chunk) . ')', [$siteId]) as $r) {
+                    $to = (int) $r['to_id'];
+                    if (!isset($seen[$to])) {
+                        $seen[$to] = true;
+                        $next[]    = $to;
+                    }
+                }
+            }
+            $level = $next;
+        }
+        foreach (rows('SELECT id, click_depth FROM urls WHERE site_id = ? AND indexable = 1 AND click_depth >= 4', [$siteId]) as $u) {
+            self::add($siteId, (int) $u['id'], 'deep_page', $u['click_depth'] . ' lần bấm từ trang chủ');
         }
     }
 

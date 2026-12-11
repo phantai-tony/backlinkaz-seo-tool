@@ -6,6 +6,8 @@
  */
 declare(strict_types=1);
 
+const IMG_HEAVY_BYTES = 200_000;
+
 final class Jobs
 {
     public static function enqueue(int $siteId, string $type, int $delaySeconds = 0): void
@@ -80,6 +82,7 @@ final class Jobs
         q('UPDATE sites SET sitemaps = ? WHERE id = ?', [json_encode(array_slice($roots, 0, 10)), $siteId]);
         q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
         q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
+        q('DELETE FROM img_sizes WHERE site_id = ?', [$siteId]); // đo lại dung lượng ảnh mỗi lần quét
         q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
         self::addUrl($siteId, $site['home_url'], false, 0);
         foreach ($found as $u) {
@@ -113,12 +116,13 @@ final class Jobs
             // Trang đọc được: ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước (để so traffic trước và sau khi sửa)
             $hash = $p['http_status'] === 200 && $p['text'] !== '' ? gd_track_changes($siteId, $u, $p) : ($u['content_hash'] ?? null);
             q(
-                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=? WHERE id=?',
-                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $u['id']]
+                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=?, body_hash=? WHERE id=?',
+                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $p['body_hash'], $u['id']]
             );
             $linkIds = [];
             q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
-            foreach (Checks::pageIssues($p, $u['url'], (bool) $u['in_sitemap'], $indexable, $reason) as $code => $found) {
+            $p['img_heavy'] = $indexable && $p['img_urls'] ? self::heavyImages($siteId, $p['img_urls']) : [];
+            foreach (Checks::pageIssues($p, $u['url'], (bool) $u['in_sitemap'], $indexable, $reason, Checks::same($u['url'], (string) $site['home_url'])) as $code => $found) {
                 [$detail, $sev] = is_array($found) ? $found : [$found, $catalog[$code][0]];
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], $code, $sev, short($detail, 250)]);
             }
@@ -141,6 +145,36 @@ final class Jobs
         }
         $left = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND crawled_at IS NULL', [$siteId]);
         return ['again', 'Còn ' . $left . ' URL'];
+    }
+
+    /**
+     * Ảnh nặng hơn IMG_HEAVY_BYTES trên một trang. Dung lượng lấy từ header Content-Length (chỉ tải vài KB đầu rồi ngắt),
+     * mỗi ảnh đo một lần mỗi lần quét; tối đa img_check_max ảnh / lần quét và 8 ảnh mới / trang để nhẹ cho VPS và website.
+     */
+    private static function heavyImages(int $siteId, array $imgs): array
+    {
+        $heavy  = [];
+        $new    = 0;
+        $budget = (int) cfg('img_check_max', 300);
+        foreach ($imgs as $img) {
+            $hash = sha1($img);
+            $have = row('SELECT bytes FROM img_sizes WHERE site_id = ? AND img_hash = ?', [$siteId, $hash]);
+            if (!$have) {
+                if ($new >= 8 || (int) val('SELECT COUNT(*) FROM img_sizes WHERE site_id = ?', [$siteId]) >= $budget) {
+                    continue;
+                }
+                $new++;
+                $res   = Http::get($img, 1, 8);
+                $len   = (int) ($res['headers']['content-length'][0] ?? 0);
+                $bytes = $res['status'] === 200 && $len > 0 ? $len : null;
+                q('INSERT INTO img_sizes (site_id, img_hash, url, bytes) VALUES (?,?,?,?)', [$siteId, $hash, short($img, 690), $bytes]);
+                $have = ['bytes' => $bytes];
+            }
+            if ($have['bytes'] !== null && (int) $have['bytes'] > IMG_HEAVY_BYTES) {
+                $heavy[] = basename((string) parse_url($img, PHP_URL_PATH)) . ' (' . lc_n((int) round($have['bytes'] / 1024)) . ' KB)';
+            }
+        }
+        return $heavy;
     }
 
     /** Số liệu Search Analytics cho phần audit (app/GscData.php): mỗi ngày một lần, chia nhiều lượt ngắn. */
