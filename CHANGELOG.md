@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.13.1 (11/12/2026)
+
+- Chuyển **Check ref domain** từ nhóm Index & backlink sang nhóm **Tên miền** (menu bên trái, trang Tất cả công cụ, đường dẫn trên đầu trang), đứng sau Check tên miền hết hạn. Đường dẫn trang không đổi.
+
 ## v0.13.0 (11/12/2026)
 
 - Check ref domain: **lịch sử tra**. Mỗi lần tra được lưu thành một lô (đặt tên được, mặc định là tên đầu tiên và số tên còn lại) kèm kết quả, ngày tra và bản dữ liệu Common Crawl. Trang Check ref domain có bảng "Lịch sử tra" (số tên, số tên có ref domain, RD cao nhất), mở lô xem lại, lọc đuôi, sắp xếp, xuất Excel / CSV mà không tra lại; đổi tên, xóa lô.

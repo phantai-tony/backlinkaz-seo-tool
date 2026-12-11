@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 function rd_render(string $title, string $body, array $crumbs = [], string $sub = ''): void
 {
-    render($title, $body, ['nav' => 'refdomain', 'tool' => 'refdomain', 'crumbs' => array_merge([['Index & backlink', '/tools']], $crumbs), 'js' => 'domains.js',
+    render($title, $body, ['nav' => 'refdomain', 'tool' => 'refdomain', 'crumbs' => array_merge([['Tên miền', '/tools']], $crumbs), 'js' => 'domains.js',
         'sub' => $sub !== '' ? $sub : '<p class="sub">Ước tính số website thật trỏ link về (RD chất lượng) và điểm uy tín của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl. Miễn phí; không thay được số của Ahrefs.</p>']);
 }
 
