@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.22.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Chỉ đổi giao diện.
+
 ## Nâng cấp lên v0.22.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.1: `bash /root/deploy-tool.sh`. Chỉ đổi giao diện (CSS, biểu tượng tab), không đổi cấu trúc bảng. Nếu trình duyệt còn giao diện cũ, bấm Ctrl + F5.

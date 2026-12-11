@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.2 (11/12/2026)
+
+- Tiêu đề nhóm rõ hơn: menu trái (Website & audit, Index & backlink, Từ khóa, Content, Tên miền…) chữ sáng, đậm, có vạch màu và đường kẻ ngăn nhóm; menu Cơ hội từ Google (Hiệu suất, Nội dung, Index & kỹ thuật, Toàn website) thành dải tiêu đề nền xám nhạt, chữ đậm, vạch màu riêng mỗi nhóm (xanh, cam, đỏ, xanh lá).
+
 ## v0.22.1 (11/12/2026)
 
 - Giao diện các tab của website (Tổng quan, Việc nên làm, Cơ hội từ Google, Audit kỹ thuật, Trang, Nạp index, Từ khóa, Lịch sử quét): dạng nút có biểu tượng trong khung trắng, tab đang mở tô màu chính chữ trắng, chữ các tab khác đậm hơn cho dễ đọc; không còn thanh cuộn ngang trên máy tính (hẹp thì xuống dòng); trên điện thoại vuốt ngang và tự cuộn tới tab đang mở.
