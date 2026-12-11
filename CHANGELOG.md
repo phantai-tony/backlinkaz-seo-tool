@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.15.1 (11/12/2026)
+
+- Bỏ công cụ **Ước tính traffic** (v0.15.0): dữ liệu miễn phí chỉ cho bậc, không có số traffic cụ thể nên không dùng được cho việc đánh giá website. Gỡ trang `/traffic`, `/settings/traffic`, mục trong menu và phần cron.
+- Lần chạy cron đầu tiên sau khi cập nhật tự dọn: xóa bảng `tr_lookups`, `tr_cf`, token Cloudflare đã lưu và thư mục `storage/traffic/`.
+
 ## v0.15.0 (11/12/2026)
 
 - Công cụ mới **Ước tính traffic** (`/traffic`, nhóm Website & audit): dán tối đa 10.000 website, xem **mức traffic toàn cầu** theo bậc Chrome UX Report (Top 1K, 5K, 10K… 1M; dữ liệu thật của người dùng Chrome, Google công bố hằng tháng), **xu hướng** so với 3 và 12 tháng trước, **thứ hạng Tranco**, điểm CC. Lọc đuôi, sắp xếp cột, xuất Excel / CSV; mỗi lần tra lưu thành lô (tra lại đúng danh sách cùng tháng dữ liệu thì mở lô cũ).
