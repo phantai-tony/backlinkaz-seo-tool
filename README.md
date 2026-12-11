@@ -24,7 +24,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
 | Khôi phục web từ Wayback | Tải lại website cũ của tên miền tại một bản lưu: gói HTML tĩnh (.zip) giữ giao diện và đường dẫn, file nhập WordPress (.xml) | Chạy được (thử với Wayback giả lập) |
-| Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết | Chạy được (thử với dữ liệu giả lập) |
+| Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết; lịch sử các lô đã tra | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
@@ -113,6 +113,14 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.13.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.13.0: `bash /root/deploy-tool.sh`. Schema 12: thêm bảng `rd_lookups` (tự tạo ở lần mở trang đầu tiên).
+
+- `/refdomains`: POST tra danh sách → lưu một dòng `rd_lookups` (kết quả dạng chữ "tên, ref domain, điểm, hạng" mỗi dòng, khoảng 30 byte / tên; 10.000 tên ≈ 300 KB) rồi chuyển tới `/refdomains/history/<id>`. Cùng người, cùng danh sách (md5 của danh sách đã sắp xếp) và cùng bản dữ liệu thì mở lô cũ, không tra lại.
+- `/refdomains/history/<id>`: xem lại, xuất file từ kết quả đã lưu, đổi tên, tra lại theo bản dữ liệu mới, xóa. `/refdomains?q=<tên>` tìm tên trong các lô đã tra.
+- Wayback: `wr_enqueue()` bỏ đường dẫn `/cdn-cgi/`.
 
 ## Nâng cấp lên v0.12.1
 

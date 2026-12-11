@@ -34,75 +34,266 @@ function rd_score_html(?int $score, ?int $pos): string
     return '<span class="badge ' . $tone . '" title="Hạng harmonic centrality #' . lc_n((int) $pos) . '">' . $score . '</span>';
 }
 
-/** Trang tra cứu: nhập danh sách tên miền -> bảng ref domain, điểm, hạng. POST với fmt=csv|xlsx thì tải file. */
+/** Đọc danh sách tên miền người dùng dán vào: [tên đã chuẩn hóa, số dòng bỏ]. */
+function rd_parse(string $raw): array
+{
+    $list = [];
+    $bad  = 0;
+    foreach (preg_split('/[\r\n,;\t]+/', $raw) as $t) {
+        $t = trim($t);
+        if ($t === '') {
+            continue;
+        }
+        $d = dc_norm($t);
+        $d ? $list[$d[0]] = true : $bad++;
+    }
+    return [array_slice(array_keys($list), 0, CC_MAX_LOOKUP), $bad];
+}
+
+/** Kết quả tra lưu trong lô: mỗi dòng "tên\trd\tđiểm\thạng" (rd rỗng = không có trong dữ liệu), mở đầu bằng "\n" để tìm theo tên. */
+function rd_pack(array $list, array $hit): string
+{
+    $s = '';
+    foreach ($list as $d) {
+        $r  = $hit[$d] ?? null;
+        $s .= "\n" . $d . "\t" . ($r ? $r['rd'] : '') . "\t" . ($r && $r['score'] !== null ? $r['score'] : '') . "\t" . ($r && $r['pos'] ? $r['pos'] : '');
+    }
+    return $s . "\n";
+}
+
+/** Giải nén kết quả lô: [danh sách tên theo thứ tự, [tên => ['rd','score','pos']] cho tên có trong dữ liệu]. */
+function rd_unpack(string $packed): array
+{
+    $list = [];
+    $hit  = [];
+    foreach (explode("\n", trim($packed, "\n")) as $line) {
+        $f = explode("\t", $line);
+        if ($f[0] === '') {
+            continue;
+        }
+        $list[] = $f[0];
+        if (($f[1] ?? '') !== '') {
+            $hit[$f[0]] = ['rd' => (int) $f[1], 'score' => ($f[2] ?? '') === '' ? null : (int) $f[2], 'pos' => ($f[3] ?? '') === '' ? null : (int) $f[3]];
+        }
+    }
+    return [$list, $hit];
+}
+
+function rd_lot(int $id, int $userId): ?array
+{
+    return row('SELECT * FROM rd_lookups WHERE id = ? AND user_id = ?', [$id, $userId]);
+}
+
+function rd_lot_url(int $id): string
+{
+    return url('/refdomains/history/' . $id);
+}
+
+/** Bảng kết quả (lọc đuôi, sắp xếp, xuất file, lấy danh sách). $export: địa chỉ nhận form xuất file. */
+function rd_results_html(array $list, array $hit, int $bad, string $export, string $title = 'Kết quả'): string
+{
+    $keep = '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '" data-rd-domains>';
+    $tlds = [];
+    foreach ($list as $d) {
+        $t        = substr($d, strpos($d, '.') + 1);
+        $tlds[$t] = ($tlds[$t] ?? 0) + 1;
+    }
+    arsort($tlds);
+    $opts = '<option value="">Mọi đuôi (' . lc_n(count($list)) . ')</option>';
+    foreach ($tlds as $t => $c) {
+        $opts .= '<option value="' . e((string) $t) . '">.' . e((string) $t) . ' (' . lc_n($c) . ')</option>';
+    }
+    $sortTh = fn(string $label, string $type, string $cls = '') => '<th' . ($cls ? ' class="' . $cls . '"' : '') . ' data-sort="' . $type . '" title="Bấm để sắp xếp">' . $label . '</th>';
+    $edges  = cc_has_edges();
+    $h      = '<section class="panel flush"><div class="panelhead pad rd-head"><h2>' . e($title) . ' <span class="muted">(<span data-rd-shown>' . lc_n(count($list)) . '</span> tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
+        . '<label class="dc-sort">Đuôi <select data-rd-tld aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
+        . '<form method="post" action="' . e($export) . '" class="rd-exp" data-rd-export>' . csrf_field() . $keep
+        . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form></div>'
+        . '<p class="hint rd-tip">Bấm tiêu đề cột để sắp xếp. Xuất file theo đúng các tên đang hiện (đã lọc đuôi) và thứ tự đang xếp.</p>'
+        . '<table class="lc-table rd-table" data-sort-table><thead><tr>' . $sortTh('#', 'num', 'num') . $sortTh('Tên miền', 'text') . $sortTh('RD chất lượng (ước tính)', 'num', 'num')
+        . $sortTh('Điểm CC', 'num') . $sortTh('Hạng', 'num', 'num') . ($edges ? '<th></th>' : '') . '</tr></thead><tbody>';
+    foreach ($list as $i => $d) {
+        $r  = $hit[$d] ?? null;
+        $h .= '<tr data-tld="' . e(substr($d, strpos($d, '.') + 1)) . '" data-domain="' . e($d) . '"><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($d) . '"><b>' . e($d) . '</b></td>'
+            . '<td class="num" data-v="' . ($r ? $r['rd'] : 0) . '">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted" title="Không có trong dữ liệu: chưa thấy website nào trỏ tới">0</span>') . '</td>'
+            . '<td data-v="' . ($r['score'] ?? '') . '">' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td><td class="num" data-v="' . ($r && $r['pos'] ? -$r['pos'] : '') . '">' . ($r && $r['pos'] ? '#' . lc_n($r['pos']) : '<span class="muted">—</span>') . '</td>'
+            . ($edges ? '<td class="nowrap">' . ($r && $r['rd'] ? '<form method="post" action="' . e(url('/refdomains/lists')) . '">' . csrf_field() . '<input type="hidden" name="domain" value="' . e($d) . '"><button class="textbtn">Lấy danh sách</button></form>' : '') . '</td>' : '')
+            . '</tr>';
+    }
+    return $h . '</tbody></table></section>';
+}
+
+/** Xuất file từ kết quả đã có; $_POST['domains'] (nếu có) quyết định các tên và thứ tự. */
+function rd_export(array $list, array $hit, string $release, string $name, string $fmt): never
+{
+    $want = rd_parse((string) ($_POST['domains'] ?? ''))[0];
+    if ($want) {
+        $in   = array_flip($list);
+        $list = array_values(array_filter($want, fn($d) => isset($in[$d])));
+    }
+    $rows = [['STT', 'Tên miền', 'RD chất lượng ước tính (Common Crawl)', 'Điểm CC (0-100)', 'Hạng harmonic centrality', 'Bản dữ liệu']];
+    foreach ($list as $i => $d) {
+        $r      = $hit[$d] ?? null;
+        $rows[] = [$i + 1, $d, $r ? $r['rd'] : 0, $r && $r['score'] !== null ? $r['score'] : '', $r && $r['pos'] ? $r['pos'] : '', $release];
+    }
+    rd_send_rows($rows, $name, $fmt, [6, 34, 16, 12, 16, 26]);
+}
+
+/** Trang tra cứu: ô nhập tên miền, lịch sử các lô đã tra, tìm một tên trong lịch sử. POST: tra và lưu thành lô mới. */
 function page_rd(): void
 {
     $user = require_login();
-    $raw  = (string) ($_POST['domains'] ?? '');
-    $list = [];
-    $bad  = 0;
-    if ($raw !== '') {
-        foreach (preg_split('/[\r\n,;\t]+/', $raw) as $t) {
-            $t = trim($t);
-            if ($t === '') {
-                continue;
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        do_rd_lookup($user);
+    }
+    $m   = cc_meta();
+    $h   = rd_data_note();
+    $h  .= '<section class="panel"><h2>Tra ref domain</h2><form method="post" action="' . e(url('/refdomains')) . '">' . csrf_field()
+        . '<label>Tên miền, mỗi dòng một tên (tối đa ' . lc_n(CC_MAX_LOOKUP) . ')<textarea name="domains" rows="7" required spellcheck="false" placeholder="tenmien.com&#10;https://www.website.vn/bai-viet&#10;shop.ten-mien.net"></textarea>'
+        . '<span class="hint">Nhận cả URL; tên miền con được tính theo tên miền chính. Mỗi lần tra được lưu thành một lô trong <b>Lịch sử tra</b> bên dưới để xem lại, không cần tra lại.</span></label>'
+        . '<label>Tên lô (không bắt buộc)<input name="name" maxlength="150" placeholder="Ví dụ: Lô coinmarketcap.com có thể đăng ký"></label>'
+        . '<p class="lc-actions"><button class="btn"' . ($m ? '' : ' disabled') . '>Tra ref domain</button></p></form></section>';
+
+    // Tìm một tên miền trong các lô đã tra
+    $qd = trim((string) ($_GET['q'] ?? ''));
+    $qn = $qd !== '' ? dc_norm($qd) : null;
+    $h .= '<section class="panel flush"><div class="panelhead pad rd-head"><h2>Lịch sử tra</h2>'
+        . '<form method="get" action="' . e(url('/refdomains')) . '" class="rd-find"><input type="search" name="q" value="' . e($qd) . '" placeholder="Tìm tên miền đã tra" aria-label="Tìm tên miền trong lịch sử tra"><button class="btn quiet">Tìm</button>'
+        . ($qd !== '' ? '<a class="textbtn" href="' . e(url('/refdomains')) . '">Bỏ tìm</a>' : '') . '</form></div>';
+    if ($qd !== '') {
+        if (!$qn) {
+            $h .= '<p class="pad hint">“' . e($qd) . '” không phải tên miền.</p></section>';
+        } else {
+            $pat  = '%' . "\n" . strtr($qn[0], ['!' => '!!', '%' => '!%', '_' => '!_']) . "\t%";
+            $hits = rows("SELECT id, name, release_name, created_at, results FROM rd_lookups WHERE user_id = ? AND results LIKE ? ESCAPE '!' ORDER BY id DESC LIMIT 50", [$user['id'], $pat]);
+            $h   .= '<table class="lc-table lc-list"><thead><tr><th>Ngày tra</th><th>Lô</th><th class="num">RD chất lượng (ước tính)</th><th>Điểm CC</th><th>Bản dữ liệu</th></tr></thead><tbody>';
+            foreach ($hits as $l) {
+                $r  = rd_unpack((string) preg_match('/\n(' . preg_quote($qn[0], '/') . '\t[^\n]*)/', (string) $l['results'], $mm) ? $mm[1] : '')[1][$qn[0]] ?? null;
+                $h .= '<tr><td class="nowrap">' . e(lc_dt($l['created_at'])) . '</td><td><a href="' . e(rd_lot_url((int) $l['id'])) . '"><b>' . e($l['name']) . '</b></a></td>'
+                    . '<td class="num">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted">0</span>') . '</td><td>' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td>'
+                    . '<td>' . e((string) $l['release_name']) . ($m && $l['release_name'] !== $m['release'] ? ' <span class="badge muted">bản cũ</span>' : '') . '</td></tr>';
             }
-            $d = dc_norm($t);
-            $d ? $list[$d[0]] = true : $bad++;
+            if (!$hits) {
+                $h .= '<tr><td colspan="5" class="muted">Chưa tra ' . e($qn[0]) . ' lần nào.</td></tr>';
+            }
+            $h .= '</tbody></table></section>';
         }
-        $list = array_slice(array_keys($list), 0, CC_MAX_LOOKUP);
-    }
-    $hit = $list ? cc_lookup($list) : [];
-    $fmt = (string) ($_POST['fmt'] ?? '');
-    if ($list && in_array($fmt, ['csv', 'xlsx'], true) && cc_meta()) {
-        $rows = [['STT', 'Tên miền', 'RD chất lượng ước tính (Common Crawl)', 'Điểm CC (0-100)', 'Hạng harmonic centrality', 'Bản dữ liệu']];
-        foreach ($list as $i => $d) {
-            $r      = $hit[$d] ?? null;
-            $rows[] = [$i + 1, $d, $r ? $r['rd'] : 0, $r && $r['score'] !== null ? $r['score'] : '', $r && $r['pos'] ? $r['pos'] : '', cc_meta()['release']];
+    } else {
+        $per   = 30;
+        $page  = max(1, (int) ($_GET['p'] ?? 1));
+        $total = (int) val('SELECT COUNT(*) FROM rd_lookups WHERE user_id = ?', [$user['id']]);
+        $list  = rows('SELECT id, name, n, bad, hits, top_rd, release_name, created_at, updated_at FROM rd_lookups WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
+        $h    .= '<table class="lc-table lc-list"><thead><tr><th>Ngày tra</th><th>Lô</th><th class="num">Số tên</th><th class="num">Có ref domain</th><th class="num">RD cao nhất</th><th>Bản dữ liệu</th><th><span class="sr-only">Xóa</span></th></tr></thead><tbody>';
+        foreach ($list as $l) {
+            $old = $m && $l['release_name'] !== $m['release'];
+            $h  .= '<tr><td class="nowrap">' . e(lc_dt($l['updated_at'] ?: $l['created_at'])) . '</td><td class="lc-name"><a href="' . e(rd_lot_url((int) $l['id'])) . '"><b>' . e($l['name']) . '</b></a></td>'
+                . '<td class="num">' . lc_n((int) $l['n']) . '</td><td class="num"><b class="goodnum">' . lc_n((int) $l['hits']) . '</b></td><td class="num">' . lc_n((int) $l['top_rd']) . '</td>'
+                . '<td class="nowrap">' . e((string) $l['release_name']) . ($old ? ' <span class="badge muted" title="Tra theo bản dữ liệu cũ; mở lô để tra lại theo bản mới">bản cũ</span>' : '') . '</td>'
+                . '<td class="nowrap"><form method="post" action="' . e(rd_lot_url((int) $l['id'])) . '" data-confirm="Xóa lô “' . e($l['name']) . '” khỏi lịch sử?">' . csrf_field() . '<button class="textbtn danger" name="act" value="delete">Xóa</button></form></td></tr>';
         }
-        rd_send_rows($rows, 'ref-domain-' . gmdate('Ymd-Hi', time() + 7 * 3600), $fmt, [6, 34, 16, 12, 16, 26]);
-    }
-    $h  = rd_data_note();
-    $h .= '<section class="panel"><h2>Tra ref domain</h2><form method="post" action="' . e(url('/refdomains')) . '">' . csrf_field()
-        . '<label>Tên miền, mỗi dòng một tên (tối đa ' . lc_n(CC_MAX_LOOKUP) . ')<textarea name="domains" rows="7" required spellcheck="false" placeholder="tenmien.com&#10;https://www.website.vn/bai-viet&#10;shop.ten-mien.net">' . e($raw) . '</textarea>'
-        . '<span class="hint">Nhận cả URL; tên miền con được tính theo tên miền chính. Tra xong ngay, không giới hạn số lần.</span></label>'
-        . '<p class="lc-actions"><button class="btn"' . (cc_meta() ? '' : ' disabled') . '>Tra ref domain</button></p></form></section>';
-    if ($list) {
-        $keep = '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '" data-rd-domains>';
-        $tlds = [];
-        foreach ($list as $d) {
-            $t        = substr($d, strpos($d, '.') + 1);
-            $tlds[$t] = ($tlds[$t] ?? 0) + 1;
+        if (!$list) {
+            $h .= '<tr><td colspan="7" class="muted">Chưa tra lô nào. Dán danh sách tên miền ở ô phía trên để bắt đầu.</td></tr>';
         }
-        arsort($tlds);
-        $opts = '<option value="">Mọi đuôi (' . lc_n(count($list)) . ')</option>';
-        foreach ($tlds as $t => $c) {
-            $opts .= '<option value="' . e((string) $t) . '">.' . e((string) $t) . ' (' . lc_n($c) . ')</option>';
-        }
-        $sortTh = fn(string $label, string $type, string $cls = '') => '<th' . ($cls ? ' class="' . $cls . '"' : '') . ' data-sort="' . $type . '" title="Bấm để sắp xếp">' . $label . '</th>';
-        $h   .= '<section class="panel flush"><div class="panelhead pad rd-head"><h2>Kết quả <span class="muted">(<span data-rd-shown>' . lc_n(count($list)) . '</span> tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
-            . '<label class="dc-sort">Đuôi <select data-rd-tld aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
-            . '<form method="post" action="' . e(url('/refdomains')) . '" class="rd-exp" data-rd-export>' . csrf_field() . $keep
-            . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form></div>'
-            . '<p class="hint rd-tip">Bấm tiêu đề cột để sắp xếp. Xuất file theo đúng các tên đang hiện (đã lọc đuôi) và thứ tự đang xếp.</p>'
-            . '<table class="lc-table rd-table" data-sort-table><thead><tr>' . $sortTh('#', 'num', 'num') . $sortTh('Tên miền', 'text') . $sortTh('RD chất lượng (ước tính)', 'num', 'num')
-            . $sortTh('Điểm CC', 'num') . $sortTh('Hạng', 'num', 'num') . (cc_has_edges() ? '<th></th>' : '') . '</tr></thead><tbody>';
-        foreach ($list as $i => $d) {
-            $r  = $hit[$d] ?? null;
-            $h .= '<tr data-tld="' . e(substr($d, strpos($d, '.') + 1)) . '" data-domain="' . e($d) . '"><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($d) . '"><b>' . e($d) . '</b></td>'
-                . '<td class="num" data-v="' . ($r ? $r['rd'] : 0) . '">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted" title="Không có trong dữ liệu: chưa thấy website nào trỏ tới">0</span>') . '</td>'
-                . '<td data-v="' . ($r['score'] ?? '') . '">' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td><td class="num" data-v="' . ($r && $r['pos'] ? -$r['pos'] : '') . '">' . ($r && $r['pos'] ? '#' . lc_n($r['pos']) : '<span class="muted">—</span>') . '</td>'
-                . (cc_has_edges() ? '<td class="nowrap">' . ($r && $r['rd'] ? '<form method="post" action="' . e(url('/refdomains/lists')) . '">' . csrf_field() . '<input type="hidden" name="domain" value="' . e($d) . '"><button class="textbtn">Lấy danh sách</button></form>' : '') . '</td>' : '')
-                . '</tr>';
-        }
-        $h .= '</tbody></table></section>';
+        $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/refdomains', $p > 1 ? ['p' => $p] : []));
     }
     $h .= '<section class="panel"><h2>Cách tính</h2><ul class="rd-how">'
         . '<li><b>RD chất lượng (ước tính)</b>: số tên miền khác có link trỏ tới tên miền này trong các trang Common Crawl thu thập 3 tháng của bản dữ liệu. Common Crawl chủ yếu đọc website thật, hầu như bỏ qua site tự sinh / spam, nên số này thường chỉ bằng một phần nhỏ “Ref. domains” của Ahrefs (với tên miền crypto hết hạn có khi chỉ 1%), nhưng bám sát DR hơn. Không có số backlink.</li>'
         . '<li><b>Điểm CC</b> (0–100): đổi hạng harmonic centrality của Common Crawl theo thang log; 100 là tên miền đứng đầu. Dùng tương tự DR để so sánh, không phải DR của Ahrefs.</li>'
-        . '<li>Dữ liệu cập nhật khi quản trị viên tải bản phát hành mới (khoảng mỗi quý), chậm 1–3 tháng so với hiện tại.</li></ul>'
+        . '<li>Dữ liệu cập nhật khi quản trị viên tải bản phát hành mới (khoảng mỗi quý), chậm 1–3 tháng so với hiện tại. Lô tra theo bản cũ được đánh dấu “bản cũ”; mở lô và bấm <b>Tra lại theo bản mới</b> khi cần.</li></ul>'
         . (cc_has_edges() ? '<p><a class="btn quiet" href="' . e(url('/refdomains/lists')) . '">Các danh sách ref domain đã lấy</a></p>' : '') . '</section>';
     rd_render('Check ref domain', $h);
+}
+
+/** Tra danh sách vừa dán và lưu thành lô. Cùng danh sách, cùng bản dữ liệu đã tra rồi thì mở lại lô cũ, không tra lại. */
+function do_rd_lookup(array $user): never
+{
+    $m = cc_meta();
+    [$list, $bad] = rd_parse((string) ($_POST['domains'] ?? ''));
+    if (!$m) {
+        flash('Chưa có dữ liệu Common Crawl trên máy chủ.', 'err');
+        redirect('/refdomains');
+    }
+    if (!$list) {
+        flash('Chưa có tên miền hợp lệ nào. Mỗi dòng cần là một tên miền dạng tenmien.com.', 'err');
+        redirect('/refdomains');
+    }
+    $sorted = $list;
+    sort($sorted);
+    $hash = md5(implode("\n", $sorted));
+    $have = row('SELECT id, name, created_at FROM rd_lookups WHERE user_id = ? AND list_hash = ? AND release_name = ? ORDER BY id DESC LIMIT 1', [$user['id'], $hash, $m['release']]);
+    if ($have) {
+        flash('Danh sách này đã tra lúc ' . lc_dt($have['created_at']) . ' (lô “' . $have['name'] . '”) theo đúng bản dữ liệu hiện tại, nên mở lại kết quả cũ, không tra lại.');
+        redirect('/refdomains/history/' . (int) $have['id']);
+    }
+    $hit  = cc_lookup($list);
+    $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 150) ?: (count($list) === 1 ? $list[0] : $list[0] . ' và ' . lc_n(count($list) - 1) . ' tên khác');
+    $top  = $hit ? max(array_column($hit, 'rd')) : 0;
+    $hits = count(array_filter($hit, fn($r) => $r['rd'] > 0));
+    q('INSERT INTO rd_lookups (user_id, name, n, bad, hits, top_rd, release_name, list_hash, results, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [$user['id'], $name, count($list), $bad, $hits, $top, $m['release'], $hash, rd_pack($list, $hit), now()]);
+    redirect('/refdomains/history/' . (int) db()->lastInsertId());
+}
+
+/** Xem lại một lô đã tra. */
+function page_rd_lot(int $id): void
+{
+    $user = require_login();
+    $l    = rd_lot($id, (int) $user['id']);
+    if (!$l) {
+        rd_render('Không tìm thấy lô', '<section class="panel empty"><h2>Không tìm thấy lô này</h2><p><a href="' . e(url('/refdomains')) . '">Về Check ref domain</a></p></section>', [['Check ref domain', '/refdomains']]);
+        return;
+    }
+    $m           = cc_meta();
+    [$list, $hit] = rd_unpack((string) $l['results']);
+    $h  = '';
+    if ($m && $l['release_name'] !== $m['release']) {
+        $h .= '<div class="flash warn" role="status">Lô này tra theo bản dữ liệu <b>' . e((string) $l['release_name']) . '</b>; máy chủ đã có bản mới <b>' . e($m['release']) . '</b>.'
+            . ' <form method="post" action="' . e(rd_lot_url($id)) . '" class="inline">' . csrf_field() . '<button class="btn quiet" name="act" value="refresh">Tra lại theo bản mới</button></form></div>';
+    }
+    $h .= '<section class="panel"><div class="rd-lothead"><p class="hint">Tra lúc <b>' . e(lc_dt($l['created_at'])) . '</b>' . ($l['updated_at'] ? ', tra lại lúc <b>' . e(lc_dt($l['updated_at'])) . '</b>' : '')
+        . ' · bản dữ liệu <b>' . e((string) $l['release_name']) . '</b> · ' . lc_n((int) $l['n']) . ' tên, <b>' . lc_n((int) $l['hits']) . '</b> tên có ref domain.</p>'
+        . '<form method="post" action="' . e(rd_lot_url($id)) . '" class="rd-rename">' . csrf_field() . '<input name="name" value="' . e($l['name']) . '" maxlength="150" aria-label="Tên lô"><button class="btn quiet" name="act" value="rename">Đổi tên</button></form></div></section>';
+    $h .= rd_results_html($list, $hit, (int) $l['bad'], rd_lot_url($id));
+    $h .= '<section class="panel foot"><span class="hint">Kết quả lưu sẵn, mở lại không tốn lượt tra. <a href="' . e(url('/refdomains')) . '">Tra lô mới</a></span>'
+        . '<form method="post" action="' . e(rd_lot_url($id)) . '" data-confirm="Xóa lô “' . e($l['name']) . '” khỏi lịch sử?">' . csrf_field() . '<button class="textbtn danger" name="act" value="delete">Xóa lô</button></form></section>';
+    rd_render($l['name'], $h, [['Check ref domain', '/refdomains'], ['Lịch sử tra', '/refdomains']]);
+}
+
+/** Thao tác trên lô: xuất file, đổi tên, tra lại theo bản dữ liệu mới, xóa. */
+function do_rd_lot(int $id): never
+{
+    $user = require_login();
+    $l    = rd_lot($id, (int) $user['id']);
+    if (!$l) {
+        redirect('/refdomains');
+    }
+    $fmt = (string) ($_POST['fmt'] ?? '');
+    $act = (string) ($_POST['act'] ?? '');
+    if (in_array($fmt, ['csv', 'xlsx'], true)) {
+        [$list, $hit] = rd_unpack((string) $l['results']);
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $l['name']) ?: '')), '-');
+        rd_export($list, $hit, (string) $l['release_name'], 'ref-domain-' . ($slug !== '' ? substr($slug, 0, 60) . '-' : '') . $id, $fmt);
+    }
+    if ($act === 'delete') {
+        q('DELETE FROM rd_lookups WHERE id = ?', [$id]);
+        flash('Đã xóa lô “' . $l['name'] . '”.');
+        redirect('/refdomains');
+    }
+    if ($act === 'rename') {
+        $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 150);
+        if ($name !== '') {
+            q('UPDATE rd_lookups SET name = ? WHERE id = ?', [$name, $id]);
+        }
+        redirect('/refdomains/history/' . $id);
+    }
+    if ($act === 'refresh' && ($m = cc_meta())) {
+        $list = rd_unpack((string) $l['results'])[0];
+        $hit  = cc_lookup($list);
+        q('UPDATE rd_lookups SET results = ?, hits = ?, top_rd = ?, release_name = ?, updated_at = ? WHERE id = ?',
+            [rd_pack($list, $hit), count(array_filter($hit, fn($r) => $r['rd'] > 0)), $hit ? max(array_column($hit, 'rd')) : 0, $m['release'], now(), $id]);
+        flash('Đã tra lại ' . lc_n(count($list)) . ' tên theo bản dữ liệu ' . $m['release'] . '.');
+    }
+    redirect('/refdomains/history/' . $id);
 }
 
 /** Gửi bảng ra file CSV / Excel. */

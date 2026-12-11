@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.13.0 (11/12/2026)
+
+- Check ref domain: **lịch sử tra**. Mỗi lần tra được lưu thành một lô (đặt tên được, mặc định là tên đầu tiên và số tên còn lại) kèm kết quả, ngày tra và bản dữ liệu Common Crawl. Trang Check ref domain có bảng "Lịch sử tra" (số tên, số tên có ref domain, RD cao nhất), mở lô xem lại, lọc đuôi, sắp xếp, xuất Excel / CSV mà không tra lại; đổi tên, xóa lô.
+- Dán lại đúng danh sách đã tra (cùng bản dữ liệu) thì tool mở lô cũ thay vì tra lại. Ô **"Tìm tên miền đã tra"**: gõ một tên để xem nó nằm trong các lô nào và kết quả lần trước.
+- Lô tra theo bản dữ liệu cũ được đánh dấu "bản cũ", có nút **Tra lại theo bản mới**. Schema 12.
+- Khôi phục web từ Wayback: bỏ qua file trong `/cdn-cgi/` (script bảo vệ email Cloudflare tự sinh, không phải của website).
+
 ## v0.12.1 (11/12/2026)
 
 - Khôi phục web từ Wayback: thanh tiến độ tính cả ảnh, CSS, JS (trước chỉ tính trang HTML nên chạy hết thanh khi ảnh còn đang tải), hiện số mục còn lại và thời gian ước tính.

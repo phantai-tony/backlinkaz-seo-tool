@@ -152,6 +152,9 @@ function wr_create(int $userId, string $domain, string $ts, int $maxPages, array
 
 function wr_enqueue(int $jobId, string $url, string $kind, string $ts, int $depth = 0): bool
 {
+    if (preg_match('#^https?://[^/]+/cdn-cgi/#i', $url)) {
+        return false; // script / ảnh Cloudflare tự sinh (bảo vệ email…), không phải của website
+    }
     $key = wr_key($url);
     if (val('SELECT id FROM wr_items WHERE job_id = ? AND url_hash = ?', [$jobId, $key])) {
         return false;

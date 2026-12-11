@@ -27,6 +27,11 @@ function cc_schema(string $pk, string $tail): array
         "CREATE TABLE IF NOT EXISTS cc_lists (
             id $pk, user_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'wait', release_name VARCHAR(40) NULL,
             total INT NOT NULL DEFAULT 0, note VARCHAR(300) NULL, created_at DATETIME NOT NULL, done_at DATETIME NULL)$tail",
+        // Schema 12: lịch sử các lô tra ref domain (kết quả lưu sẵn để xem lại, không tra lại).
+        "CREATE TABLE IF NOT EXISTS rd_lookups (
+            id $pk, user_id BIGINT NOT NULL, name VARCHAR(150) NOT NULL, n INT NOT NULL DEFAULT 0, bad INT NOT NULL DEFAULT 0,
+            hits INT NOT NULL DEFAULT 0, top_rd INT NOT NULL DEFAULT 0, release_name VARCHAR(40) NOT NULL DEFAULT '', list_hash CHAR(32) NOT NULL,
+            results " . (str_contains($tail, 'InnoDB') ? 'MEDIUMTEXT' : 'TEXT') . " NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NULL)$tail",
     ];
 }
 
@@ -41,7 +46,8 @@ function cc_columns(): array
 
 function cc_indexes(): array
 {
-    return ['cc_lists_user' => 'CREATE INDEX cc_lists_user ON cc_lists (user_id, id)', 'cc_lists_status' => 'CREATE INDEX cc_lists_status ON cc_lists (status, id)'];
+    return ['cc_lists_user' => 'CREATE INDEX cc_lists_user ON cc_lists (user_id, id)', 'cc_lists_status' => 'CREATE INDEX cc_lists_status ON cc_lists (status, id)',
+        'rd_lookups_user' => 'CREATE INDEX rd_lookups_user ON rd_lookups (user_id, id)', 'rd_lookups_hash' => 'CREATE INDEX rd_lookups_hash ON rd_lookups (user_id, list_hash)'];
 }
 
 /* ---------- Đường dẫn, trạng thái ---------- */

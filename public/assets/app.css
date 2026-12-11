@@ -680,3 +680,11 @@ th.sortable[aria-sort]{color:var(--pri)}
 .wr-kpis .kpi span{font-size:12px;color:var(--mut)}
 .wr-kpis .kpi b{font-size:22px}
 .wr-kpis .kpi small{color:var(--mut)}
+/* v0.13.0: lịch sử tra ref domain */
+.rd-find{display:flex;gap:8px;align-items:center;margin:0}
+.rd-find input{width:240px;max-width:60vw}
+.rd-lothead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.rd-lothead .hint{margin:0}
+.rd-rename{display:flex;gap:8px;margin:0}
+.rd-rename input{width:280px;max-width:60vw}
+.flash form.inline{display:inline;margin-left:8px}
