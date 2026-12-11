@@ -137,11 +137,25 @@ function page_issue_code(array $site, string $code): void
         return;
     }
     $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/mark')) . '">' . csrf_field() . '<input type="hidden" name="code" value="' . e($code) . '"><input type="hidden" name="back" value="code"><input type="hidden" name="scope" value="urls"><div class="bulkbar"><span>Với các URL đã tích</span><select name="status" aria-label="Trạng thái"><option value="">Chọn trạng thái</option><option value="doing">Đang xử lý</option><option value="done">Đã xử lý</option><option value="skip">Không xử lý</option><option value="open">Chưa xử lý</option><option value="inherit">Theo trạng thái của nhóm</option></select><input name="note" maxlength="480" placeholder="Ghi chú, bắt buộc khi Không xử lý" aria-label="Ghi chú"><button class="btn quiet">Áp dụng</button></div>';
-    $h .= '<section class="panel flush"><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Chi tiết</th><th>Trạng thái</th></tr></thead><tbody>';
-    foreach (array_slice($list, 0, 500) as $u) {
-        $h .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $u['url_id'] . '" aria-label="Chọn URL"></td><td class="urlcell"><a href="' . e(url('/sites/' . $id . '/url/' . $u['url_id'])) . '">' . e(url_label($u['url'], 80)) . '</a></td><td>' . e($u['detail'] !== '' ? $u['detail'] : short((string) $u['title'], 80)) . '</td><td>' . status_chip($u['status']) . ($u['own'] && $u['note'] !== '' ? '<span class="cellnote">' . e($u['note']) . '</span>' : '') . '</td></tr>';
+    // Trang nhiều lượt nhấp / hiển thị lên đầu (số liệu Search Console 28 ngày, nếu đã kết nối)
+    $traffic = [];
+    foreach (gi_pages($id) as $g) {
+        $traffic[$g['page_hash']] = $g;
     }
-    $h .= '</tbody></table></section></form>' . (count($list) > 500 ? '<p class="hint">Hiện 500 trên ' . count($list) . ' URL. Xuất Excel ở mục Lịch sử quét để có đủ danh sách.</p>' : '');
+    foreach ($list as &$u) {
+        $t                = $traffic[sha1(Http::clean((string) $u['url']))] ?? null;
+        $u['clicks']      = (int) ($t['clicks'] ?? 0);
+        $u['impressions'] = (int) ($t['impressions'] ?? 0);
+    }
+    unset($u);
+    usort($list, fn($a, $b) => [$b['clicks'], $b['impressions']] <=> [$a['clicks'], $a['impressions']]);
+    $h .= '<section class="panel flush"><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th class="num" data-sort="num">Nhấp 28 ngày</th><th class="num" data-sort="num">Hiển thị</th><th>Chi tiết</th><th>Trạng thái</th></tr></thead><tbody>';
+    foreach (array_slice($list, 0, 500) as $u) {
+        $h .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $u['url_id'] . '" aria-label="Chọn URL"></td><td class="urlcell"><a href="' . e(url('/sites/' . $id . '/url/' . $u['url_id'])) . '">' . e(url_label($u['url'], 80)) . '</a></td>'
+            . '<td class="num" data-v="' . $u['clicks'] . '">' . ($traffic ? gx_n($u['clicks']) : '–') . '</td><td class="num" data-v="' . $u['impressions'] . '">' . ($traffic ? gx_n($u['impressions']) : '–') . '</td>'
+            . '<td>' . e($u['detail'] !== '' ? $u['detail'] : short((string) $u['title'], 80)) . '</td><td>' . status_chip($u['status']) . ($u['own'] && $u['note'] !== '' ? '<span class="cellnote">' . e($u['note']) . '</span>' : '') . '</td></tr>';
+    }
+    $h .= '</tbody></table></section></form>' . ($traffic ? '<p class="hint">Xếp sẵn theo lượt nhấp 28 ngày của trang: trang mang nhiều traffic nên sửa trước.</p>' : '') . (count($list) > 500 ? '<p class="hint">Hiện 500 trên ' . count($list) . ' URL. Xuất Excel ở mục Lịch sử quét để có đủ danh sách.</p>' : '');
     site_frame($site, '/issues', $h);
 }
 

@@ -208,6 +208,72 @@ function gx_opportunity_cards(int $siteId, array $sum): string
     return $h . '</div>';
 }
 
+/* ---------- Việc nên làm trước (v0.17.1) ---------- */
+
+/** Bảng việc theo trang: $rows từ gi_todo(), $from = số thứ tự đầu. */
+function gx_todo_table(int $siteId, array $rows, int $from = 1, string $head = ''): string
+{
+    $cat = Checks::catalog();
+    // Trang tìm thấy qua Search Console mà chưa có url_id: tra trong dữ liệu quét
+    foreach ($rows as &$r) {
+        if (!$r['url_id'] && ($id = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, $r['hash']]))) {
+            $r['url_id'] = (int) $id;
+        }
+    }
+    unset($r);
+    $h = '<table class="gi-table gx-todo" data-sort-table><thead>' . ($head !== '' ? $head : '<tr><th class="num" data-sort="num">#</th><th data-sort="text">Trang</th><th class="num" data-sort="num">Nhấp 28 ngày</th><th class="num" data-sort="num">Hiển thị</th><th class="num" data-sort="num">Vị trí</th><th data-nosort>Việc cần làm</th></tr>') . '</thead><tbody>';
+    foreach ($rows as $n => $r) {
+        $chips = [];
+        foreach ($r['opps'] as $o) {
+            $chips[] = '<a class="gx-chip opp" href="' . e(url('/sites/' . $siteId . '/insights', ['i' => $o['k']])) . '">' . e($o['label']) . '</a>';
+        }
+        foreach ($r['issues'] as $i) {
+            $c       = $cat[$i['code']] ?? [1, 'practice', $i['code'], ''];
+            $chips[] = '<a class="gx-chip s' . $i['sev'] . ($c[1] === 'practice' ? ' prac' : '') . '" href="' . e(url('/sites/' . $siteId . '/issues', ['code' => $i['code']])) . '" title="' . e(($i['detail'] !== '' ? $i['detail'] . ' · ' : '') . $c[3]) . '">' . e(issue_title($i['code'], $i['sev'])) . ($i['status'] === 'redo' ? ' ↺' : '') . '</a>';
+        }
+        $more = count($chips) > 6 ? '<details class="gx-more"><summary>+' . (count($chips) - 6) . ' việc khác</summary>' . implode('', array_slice($chips, 6)) . '</details>' : '';
+        $h   .= '<tr><td class="num" data-v="' . ($from + $n) . '">' . ($from + $n) . '</td>' . gx_url($siteId, $r['url'], $r['url_id'], $r['title'])
+            . '<td class="num" data-v="' . $r['clicks'] . '">' . gx_n($r['clicks']) . ($r['clicks_prev'] ? '<span class="sub">' . gx_delta($r['clicks'], $r['clicks_prev']) . '</span>' : '') . '</td>'
+            . '<td class="num" data-v="' . $r['impressions'] . '">' . gx_n($r['impressions']) . '</td><td class="num" data-v="' . ($r['position'] ?? 999) . '">' . gx_pos($r['position']) . '</td>'
+            . '<td class="gx-chips">' . implode('', array_slice($chips, 0, 6)) . $more . '</td></tr>';
+    }
+    return $h . '</tbody></table>';
+}
+
+/** Tab Việc nên làm: mọi trang có lỗi chưa xử lý hoặc có cơ hội, xếp theo mức ảnh hưởng tới traffic. */
+function page_todo(int $id): void
+{
+    $site  = own_site($id);
+    $all   = gi_todo($id);
+    $gsc   = gx_gsc_state($site) === 'ready';
+    $f     = ($_GET['f'] ?? '') === 'traffic' ? 'traffic' : '';
+    $list  = $f === 'traffic' ? array_values(array_filter($all, fn($r) => $r['clicks'] > 0 || $r['impressions'] > 0)) : $all;
+    $nTraf = count(array_filter($all, fn($r) => $r['clicks'] > 0 || $r['impressions'] > 0));
+    $per   = 100;
+    $pages = max(1, (int) ceil(count($list) / $per));
+    $page  = min($pages, max(1, (int) ($_GET['p'] ?? 1)));
+    $h     = '<section class="panel"><div class="panelhead"><h2>Việc nên làm trước</h2><span class="hint">' . gx_n(count($all)) . ' trang có việc cần làm</span></div>'
+        . '<p class="hint">' . ($gsc
+            ? 'Trang mang nhiều lượt nhấp và hiển thị được xử lý trước. Thứ tự = (lượt nhấp 28 ngày + lượt hiển thị / 100) × mức lỗi nặng nhất của trang, cộng lượt nhấp có thể lấy lại hoặc có thêm từ các cơ hội (tụt traffic, CTR thấp, từ khóa sắp lên trang 1). Lỗi theo tài liệu Google được tính nặng hơn lỗi theo thực hành ngành cùng mức.'
+            : 'Website chưa có số liệu Search Console nên chỉ xếp theo mức lỗi. Kết nối Search Console để xếp theo lượt nhấp và hiển thị của từng trang.')
+        . ' Lỗi đã chọn Đã xử lý hoặc Không xử lý không hiện ở đây.</p>'
+        . '<div class="seg-control gx-todof"><a href="' . e(url('/sites/' . $id . '/todo')) . '"' . ($f === '' ? ' class="on"' : '') . '>Tất cả <span>' . gx_n(count($all)) . '</span></a><a href="' . e(url('/sites/' . $id . '/todo', ['f' => 'traffic'])) . '"' . ($f === 'traffic' ? ' class="on"' : '') . '>Trang có traffic <span>' . gx_n($nTraf) . '</span></a></div></section>';
+    if (!$list) {
+        $h .= '<section class="panel empty"><h2>Không còn việc nào</h2><p class="muted">Lần quét mới nhất không còn lỗi chưa xử lý' . ($gsc ? ' và chưa thấy cơ hội nào từ Search Console' : '') . '.</p></section>';
+    } else {
+        $h .= '<section class="panel flush">' . gx_todo_table($id, array_slice($list, ($page - 1) * $per, $per), ($page - 1) * $per + 1) . '</section>';
+        if ($pages > 1) {
+            $h .= '<nav class="pager">';
+            for ($i = 1; $i <= $pages; $i++) {
+                $h .= '<a href="' . e(url('/sites/' . $id . '/todo', array_filter(['f' => $f ?: null, 'p' => $i > 1 ? $i : null]))) . '"' . ($i === $page ? ' class="on"' : '') . '>' . $i . '</a>';
+            }
+            $h .= '</nav>';
+        }
+        $h .= '<p class="hint">Chip xanh: cơ hội từ Search Console. Chip đỏ / cam / xám: lỗi kỹ thuật mức Cao / Trung bình / Thấp; viền nét đứt là thực hành ngành (Google không xác nhận ảnh hưởng thứ hạng). ↺: đã đánh dấu xử lý nhưng lần quét sau vẫn còn. Bấm chip để xem cách xử lý.</p>';
+    }
+    site_frame($site, '/todo', $h);
+}
+
 /* ---------- Tab Tổng quan ---------- */
 
 function page_site(int $id): void
@@ -231,8 +297,14 @@ function page_site(int $id): void
     } else {
         $h .= gx_connect_panel();
     }
+    $todo = gi_todo($id);
+    if ($todo) {
+        $h .= '<section class="panel gx-todopanel"><div class="panelhead"><h2>Việc nên làm trước</h2><a href="' . e(url('/sites/' . $id . '/todo')) . '">Xem đủ ' . gx_n(count($todo)) . ' trang</a></div>'
+            . '<p class="hint">' . ($gsc === 'ready' ? 'Xếp theo mức ảnh hưởng: trang nhiều lượt nhấp, hiển thị và lỗi nặng lên đầu.' : 'Chưa có số liệu Search Console nên xếp theo mức lỗi.') . '</p>'
+            . gx_todo_table($id, array_slice($todo, 0, 8)) . '</section>';
+    }
 
-    $h .= '<div class="cols"><section class="panel"><div class="panelhead"><h2>Lỗi kỹ thuật cần làm trước</h2><a href="' . e(url('/sites/' . $id . '/issues')) . '">Toàn bộ audit kỹ thuật</a></div>';
+    $h .= '<div class="cols"><section class="panel"><div class="panelhead"><h2>Lỗi kỹ thuật theo loại</h2><a href="' . e(url('/sites/' . $id . '/issues')) . '">Toàn bộ audit kỹ thuật</a></div>';
     if ($st['issues']) {
         $h .= '<ul class="todo">';
         foreach (array_slice($st['issues'], 0, 7) as $i) {
@@ -250,7 +322,7 @@ function page_site(int $id): void
 
     $last  = Scans::latest($id);
     $delta = $last ? scan_delta($last) : '';
-    $h    .= '<div class="stack"><section class="panel scorebox"><h2>Điểm audit kỹ thuật</h2><p class="score"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>/100</span></p><p class="hint">Tỷ lệ trang đã quét không có lỗi mức cao hoặc trung bình.</p>' . ($delta !== '' ? '<p class="hint">So với lần quét trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Chi tiết</a></p>' : '') . '</section>';
+    $h    .= '<div class="stack"><section class="panel scorebox"><h2>Điểm audit kỹ thuật <small class="muted">tham khảo</small></h2><p class="score"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>/100</span></p><p class="hint">Tỷ lệ trang đã quét không có lỗi mức cao hoặc trung bình. Chỉ để nhìn nhanh; thước đo chính là lượt nhấp và thứ hạng trên Google.</p>' . ($delta !== '' ? '<p class="hint">So với lần quét trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Chi tiết</a></p>' : '') . '</section>';
     if ($gsc === 'ready') {
         $h .= '<section class="panel"><h2>Quốc gia</h2>' . gx_bars(gx_country_rows(array_values(gi_dims($id, 'country'))), 6) . '</section><section class="panel"><h2>Thiết bị</h2>' . gx_bars(gx_device_rows(gi_dims($id, 'device'))) . '</section>';
     }

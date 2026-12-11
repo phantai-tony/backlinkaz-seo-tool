@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.17.1 (11/12/2026)
+
+- Tab mới **Việc nên làm** (và bảng 8 trang đầu ở Tổng quan): gộp lỗi kỹ thuật chưa xử lý và cơ hội từ Search Console theo từng trang, xếp theo mức ảnh hưởng tới traffic.
+  - Thứ tự = (lượt nhấp 28 ngày + lượt hiển thị / 100) × mức lỗi nặng nhất của trang + lượt nhấp có thể lấy lại / có thêm (tụt traffic, CTR thấp, từ khóa sắp lên trang 1). Lỗi theo tài liệu Google tính nặng hơn lỗi theo thực hành ngành cùng mức.
+  - Mỗi trang hiện các việc dạng chip (xanh: cơ hội; đỏ / cam / xám: lỗi Cao / TB / Thấp; viền nét đứt: thực hành ngành), bấm để xem cách xử lý. Lọc "Trang có traffic", chia trang 100 dòng.
+  - Website chưa nối Search Console: xếp theo mức lỗi.
+- Trang danh sách URL của một lỗi: thêm cột Nhấp 28 ngày, Hiển thị; xếp sẵn trang nhiều lượt nhấp lên đầu.
+- Tổng quan: điểm audit ghi rõ "tham khảo"; ô lỗi kỹ thuật đổi tên thành "Lỗi kỹ thuật theo loại".
+
 ## v0.17.0 (11/12/2026)
 
 Audit kỹ thuật thêm **31 mục kiểm tra** (từ 24 lên 55 mục), dùng lại bộ quét hiện có; xem đủ quy tắc, nguồn và cách sửa ở trang Tiêu chí.
