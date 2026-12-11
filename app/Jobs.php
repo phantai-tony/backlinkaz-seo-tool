@@ -162,10 +162,35 @@ final class Jobs
     {
         $siteId = (int) $site['id'];
         Checks::extIssues($siteId);
+        Checks::psiIssues($siteId); // kết quả PageSpeed đã có (đo theo lịch riêng)
         Scans::finish($siteId);
         if ($site['google_account_id'] && $site['gsc_property'] !== '') {
             self::enqueue($siteId, 'gsc');
         }
+    }
+
+    /** PageSpeed Insights (v0.20.0): đo từng trang một (10–40 giây / trang, máy chủ Google đo), lưu và cập nhật lỗi tốc độ khi xong. */
+    private static function jobPsi(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        if (!ps_enabled()) {
+            return ['done', 'Chưa có API key PageSpeed'];
+        }
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
+            return ['again', 'Chờ quét xong', 60];
+        }
+        $t = ps_next($site);
+        if (!$t) {
+            Checks::psiIssues($siteId);
+            return ['done', 'Đã đo PageSpeed'];
+        }
+        $r = ps_fetch((string) $t['url']);
+        ps_save($siteId, $t, $r);
+        // Google báo hết hạn mức / key sai: dừng lượt này, thử lại sau 1 giờ
+        if ($r['error'] !== '' && preg_match('/HTTP (400|403|429)/', $r['error'])) {
+            return ['again', $r['error'], 3600];
+        }
+        return ['again', 'Đã đo ' . short((string) $t['url'], 80)];
     }
 
     /** Step 3 (v0.18.0): kiểm tra link ra ngoài gom được trong lúc quét (app/ExtLinks.php), mỗi lượt khoảng 25 giây. */

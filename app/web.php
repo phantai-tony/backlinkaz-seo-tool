@@ -12,6 +12,7 @@ require_once __DIR__ . '/views_refdomains.php';
 require_once __DIR__ . '/views_wayback.php';
 require_once __DIR__ . '/views_watch.php';
 require_once __DIR__ . '/views_insights.php';
+require_once __DIR__ . '/views_speed.php';
 
 function route(): void
 {
@@ -93,6 +94,10 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/insights$#', $path, $m) => page_insights((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/todo$#', $path, $m) => page_todo((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/outlinks$#', $path, $m) => page_outlinks((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/speed$#', $path, $m) => page_speed((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/speed/run$#', $path, $m) && $post => do_speed_run((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/structure$#', $path, $m) => page_structure((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/structure\.json$#', $path, $m) => do_structure_json((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/outlinks/domains$#', $path, $m) && $post => do_outlinks_domains((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
@@ -231,6 +236,19 @@ function do_settings(): never
     } elseif (!empty($_POST['clear_secret']) || $id === '') {
         setting_save('google_client_secret', '');
     }
+    // v0.20.0: PageSpeed Insights
+    $psi = trim((string) ($_POST['psi_key'] ?? ''));
+    if ($psi !== '') {
+        if (!preg_match('/^[A-Za-z0-9_-]{30,60}$/', $psi)) {
+            flash('API key PageSpeed không đúng định dạng (chuỗi khoảng 39 ký tự, bắt đầu bằng AIza).', 'err');
+            redirect('/settings');
+        }
+        setting_save('psi_key', secret_box($psi));
+    } elseif (!empty($_POST['clear_psi'])) {
+        setting_save('psi_key', '');
+    }
+    setting_save('psi_pages', (string) max(5, min(200, (int) ($_POST['psi_pages'] ?? 30))));
+    setting_save('psi_days', (string) max(1, min(60, (int) ($_POST['psi_days'] ?? 7))));
     flash('Đã lưu cài đặt.');
     redirect('/settings');
 }
@@ -338,7 +356,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);

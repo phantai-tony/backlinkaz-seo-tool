@@ -118,6 +118,20 @@ final class Checks
                 'says' => 'Mốc 2 giây là quy ước của công cụ. Để tham khảo, web.dev coi thời gian tới byte đầu tiên (TTFB) từ 0,8 giây trở xuống là tốt, và TTFB không phải chỉ số Core Web Vitals.',
                 'url' => 'https://web.dev/articles/ttfb', 'limit' => 'Không phải Core Web Vitals và không phải trải nghiệm người dùng thật; một lần đo từ một vị trí. Dùng PageSpeed Insights để xem số liệu thật.'],
 
+            /* ---------- v0.20.0: PageSpeed Insights (app/PageSpeed.php) ---------- */
+            'cwv_poor' => [self::MED, 'google', 'Core Web Vitals kém (người dùng thật)', 'Xem mục "Nên sửa" của trang ở báo cáo Tốc độ: thường là ảnh đầu trang quá nặng, JavaScript chặn hiển thị, font, quảng cáo hoặc ảnh thiếu kích thước.',
+                'group' => 'speed', 'rule' => 'Số liệu người dùng thật Chrome (CrUX, 28 ngày, bản điện thoại) của chính URL có ít nhất một chỉ số ở mức Kém: LCP > 4 giây, INP > 500 ms hoặc CLS > 0,25. Đo qua PageSpeed Insights cho các trang nhiều lượt nhấp nhất.',
+                'says' => 'Core Web Vitals đo trải nghiệm tải trang, phản hồi và độ ổn định bố cục từ người dùng thật; hệ thống xếp hạng của Google có dùng các chỉ số này. Ngưỡng tốt: LCP ≤ 2,5 giây, INP ≤ 200 ms, CLS ≤ 0,1.',
+                'url' => $g . 'appearance/core-web-vitals', 'limit' => 'Trang ít lượt truy cập không có số liệu người dùng thật của riêng URL; khi đó xem điểm đo phòng thí nghiệm (mục bên dưới).'],
+            'cwv_needs' => [self::LOW, 'google', 'Core Web Vitals cần cải thiện (người dùng thật)', 'Xem mục "Nên sửa" của trang ở báo cáo Tốc độ, ưu tiên chỉ số đang ở mức Cần cải thiện.',
+                'group' => 'speed', 'rule' => 'Số liệu người dùng thật của chính URL không có chỉ số Kém nhưng có ít nhất một chỉ số chưa đạt mức Tốt.',
+                'says' => 'Ngưỡng tốt của Google: LCP ≤ 2,5 giây, INP ≤ 200 ms, CLS ≤ 0,1, tính ở phân vị 75 lượt xem trang.',
+                'url' => $g . 'appearance/core-web-vitals', 'limit' => ''],
+            'lab_slow' => [self::LOW, 'practice', 'Điểm PageSpeed (đo thử) dưới 50', 'Xem mục "Nên sửa" của trang ở báo cáo Tốc độ.',
+                'group' => 'speed', 'rule' => 'URL chưa có số liệu người dùng thật riêng và điểm hiệu suất Lighthouse (bản điện thoại) dưới 50.',
+                'says' => 'Điểm Lighthouse là đo thử trong điều kiện giả lập (máy yếu, mạng chậm), không phải chỉ số Google dùng để xếp hạng; dùng để tìm chỗ làm chậm trang khi chưa có số liệu thật.',
+                'url' => 'https://developer.chrome.com/docs/lighthouse/performance/performance-scoring', 'limit' => 'Mỗi lần đo cho kết quả hơi khác nhau.'],
+
             /* ---------- v0.19.0 ---------- */
             'near_dup' => [self::LOW, 'google', 'Nội dung gần giống trang khác', 'Xem hai trang có trả lời cùng một ý định tìm kiếm không: nếu có, gộp về một trang (301 hoặc canonical); nếu không, viết lại phần chung cho khác biệt.',
                 'group' => 'content', 'rule' => 'Hai trang index được (nội dung chính từ 100 từ) có dấu vân tay simhash 64 bit lệch nhau không quá 3 bit (khoảng trên 90% cụm 3 từ giống nhau), không tính trang đã trùng hoàn toàn.',
@@ -541,6 +555,23 @@ final class Checks
     private static function add(int $siteId, int $urlId, string $code, string $detail): void
     {
         q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $urlId, $code, self::catalog()[$code][0], short($detail, 250)]);
+    }
+
+    /** Lỗi tốc độ từ kết quả PageSpeed mới nhất (chạy sau mỗi lần quét và sau mỗi lượt đo). */
+    public static function psiIssues(int $siteId): void
+    {
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('cwv_poor','cwv_needs','lab_slow')", [$siteId]);
+        foreach (rows("SELECT p.* FROM psi p JOIN urls u ON u.id = p.url_id WHERE p.site_id = ? AND p.strategy = 'mobile' AND p.error = '' AND u.indexable = 1", [$siteId]) as $r) {
+            $lv  = ps_field_level($r);
+            $txt = 'LCP ' . ps_ms($r['f_lcp'] === null ? null : (int) $r['f_lcp']) . ', INP ' . ps_ms($r['f_inp'] === null ? null : (int) $r['f_inp']) . ', CLS ' . ps_cls($r['f_cls'] === null ? null : (float) $r['f_cls']) . ' (người dùng thật)';
+            if ($lv === 'poor') {
+                self::add($siteId, (int) $r['url_id'], 'cwv_poor', $txt);
+            } elseif ($lv === 'needs') {
+                self::add($siteId, (int) $r['url_id'], 'cwv_needs', $txt);
+            } elseif ($lv === '' && $r['score'] !== null && (int) $r['score'] < 50) {
+                self::add($siteId, (int) $r['url_id'], 'lab_slow', 'Điểm ' . (int) $r['score'] . '/100, LCP ' . ps_ms($r['lcp'] === null ? null : (int) $r['lcp']) . ', TBT ' . ps_ms($r['tbt'] === null ? null : (int) $r['tbt']) . ' (đo thử)');
+            }
+        }
     }
 
     /** Lỗi link ra ngoài (sau việc kiểm tra extlinks): báo ở trang chứa link. */

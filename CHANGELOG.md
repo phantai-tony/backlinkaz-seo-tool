@@ -2,6 +2,16 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.20.0 (11/12/2026)
+
+- **Tốc độ / Core Web Vitals** (tab Trang → Tốc độ): đo bằng PageSpeed Insights API (Google đo trên máy chủ của Google, VPS chỉ chờ kết quả) các trang nhiều lượt nhấp nhất của mỗi website, bản điện thoại.
+  - Mặc định 30 trang, 7 ngày một lần (đổi ở Cài đặt); việc nền mới "psi", mỗi trang 10–40 giây; nút "Đo lại ngay".
+  - Hiện số liệu người dùng thật Chrome (CrUX: LCP, INP, CLS của chính URL, tô màu theo ngưỡng Google), điểm và LCP / TBT đo thử (Lighthouse), 3 mục nên sửa tiết kiệm nhiều thời gian nhất, link xem đủ trên PageSpeed.
+  - Mục audit mới: `cwv_poor` (Trung bình), `cwv_needs` (Thấp), `lab_slow` (Thấp, khi chưa có số liệu người dùng thật). Ô tóm tắt ở Tổng quan, chip tốc độ ở trang chi tiết URL.
+  - Cần API key PageSpeed Insights (miễn phí, 25.000 lượt / ngày) dán ở Cài đặt, lưu mã hóa. Chưa có key thì không đo.
+- **Sơ đồ cấu trúc** (tab Trang → Sơ đồ cấu trúc): số trang theo số lần bấm từ trang chủ, cây thư mục 3 cấp (số trang, lượt nhấp, sức mạnh link nội bộ trung bình), đồ thị link nội bộ tối đa 300 trang (vẽ trên trình duyệt, kéo / phóng to, bấm để mở trang).
+- APP_SCHEMA 20: bảng psi, cột sites.psi_at.
+
 ## v0.19.0 (11/12/2026)
 
 - **So sánh lần quét** (mở rộng trang chi tiết lần quét): chọn lần quét bất kỳ để so (mặc định lần ngay trước); thêm danh sách trang mới xuất hiện / không còn, title và meta description đã đổi (kèm trước / sau). Tab Việc nên làm gắn nhãn **mới** cho lỗi mới phát sinh so với lần quét trước.

@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.19.0';
-const APP_SCHEMA  = 19;
+const APP_VERSION = '0.20.0';
+const APP_SCHEMA  = 20;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 20: PageSpeed Insights (app/PageSpeed.php)
+    $tables = array_merge($tables, ps_schema($pk, $tail));
     // Schema 19: hreflang của từng trang (thẻ đáp lại)
     $tables[] = "CREATE TABLE IF NOT EXISTS url_hreflang (site_id BIGINT NOT NULL, url_id BIGINT NOT NULL, lang VARCHAR(20) NOT NULL, href_hash CHAR(40) NOT NULL)$tail";
     // Schema 18: link ra ngoài (app/ExtLinks.php)
@@ -189,6 +191,8 @@ function db_migrate(PDO $pdo): void
         // v0.19.0: gần trùng nội dung, sức mạnh link nội bộ
         'ALTER TABLE urls ADD COLUMN simhash CHAR(16) NULL',
         'ALTER TABLE urls ADD COLUMN link_score INT NULL',
+        // v0.20.0: lượt đo PageSpeed gần nhất của website
+        'ALTER TABLE sites ADD COLUMN psi_at DATETIME NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -209,6 +213,7 @@ function db_migrate(PDO $pdo): void
         'scans_site' => 'CREATE INDEX scans_site ON scans (site_id, id)',
         'img_sizes_key' => 'CREATE UNIQUE INDEX img_sizes_key ON img_sizes (site_id, img_hash)',
         'url_hreflang_url' => 'CREATE INDEX url_hreflang_url ON url_hreflang (site_id, url_id)',
+        'psi_site_url' => 'CREATE INDEX psi_site_url ON psi (site_id, url_id, strategy)',
     ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {

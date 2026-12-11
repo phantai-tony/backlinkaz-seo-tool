@@ -21,6 +21,14 @@ foreach (rows('SELECT id, last_sitemap_at FROM sites') as $s) {
         Jobs::enqueue((int) $s['id'], 'sitemap');
     }
 }
+// PageSpeed Insights (v0.20.0): mỗi website một lượt đo mỗi psi_days ngày, khi đã có API key
+if (ps_enabled()) {
+    foreach (rows('SELECT id, psi_at FROM sites') as $s) {
+        if (ps_due($s) && !val("SELECT id FROM jobs WHERE site_id = ? AND type = 'psi' AND status IN ('queued','running')", [$s['id']])) {
+            ps_start((int) $s['id']);
+        }
+    }
+}
 foreach (rows("SELECT id FROM sites WHERE google_account_id IS NOT NULL AND gsc_property <> ''") as $s) {
     // When the last round ended with nothing left to ask, or with Google refusing (quota used up, access
     // removed), the next one waits half an hour instead of starting again every minute.

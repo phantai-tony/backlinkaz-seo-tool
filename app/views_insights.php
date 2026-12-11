@@ -323,6 +323,7 @@ function page_site(int $id): void
     $last  = Scans::latest($id);
     $delta = $last ? scan_delta($last) : '';
     $h    .= '<div class="stack"><section class="panel scorebox"><h2>Điểm audit kỹ thuật <small class="muted">tham khảo</small></h2><p class="score"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>/100</span></p><p class="hint">Tỷ lệ trang đã quét không có lỗi mức cao hoặc trung bình. Chỉ để nhìn nhanh; thước đo chính là lượt nhấp và thứ hạng trên Google.</p>' . ($delta !== '' ? '<p class="hint">So với lần quét trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Chi tiết</a></p>' : '') . '</section>';
+    $h .= gx_speed_panel($id);
     if ($gsc === 'ready') {
         $h .= '<section class="panel"><h2>Quốc gia</h2>' . gx_bars(gx_country_rows(array_values(gi_dims($id, 'country'))), 6) . '</section><section class="panel"><h2>Thiết bị</h2>' . gx_bars(gx_device_rows(gi_dims($id, 'device'))) . '</section>';
     }
@@ -716,6 +717,7 @@ function page_urls(int $id): void
         $h .= '<tr><td colspan="10" class="muted">Không có URL nào khớp bộ lọc.</td></tr>';
     }
     $h .= '</tbody></table></section>' . pager($total, $page, url('/sites/' . $id . '/urls', $keep));
+    $h = gx_pages_nav($id, 'urls') . $h;
     site_frame($site, '/urls', $h);
 }
 
@@ -737,7 +739,8 @@ function page_url(int $id, int $urlId): void
         . ($u['gsc_checked_at'] ? ' <span class="st ' . ($u['gsc_verdict'] === 'PASS' ? 'ok' : 'bad') . '">Google: ' . e($u['gsc_verdict'] === 'PASS' ? 'đã index' : gsc_explain((string) $u['gsc_coverage'])[0]) . '</span>' : '')
         . ' <span class="chip">' . ($u['in_sitemap'] ? 'Trong sitemap' : 'Ngoài sitemap') . '</span> <span class="chip">' . (int) $u['inlinks'] . ' link nội bộ trỏ tới</span>'
         . ($u['link_score'] !== null ? ' <span class="chip" title="0–100, kiểu PageRank: trang được nhiều trang mạnh trỏ tới thì cao">Sức mạnh link nội bộ ' . (int) $u['link_score'] . '/100</span>' : '')
-        . ($u['click_depth'] !== null ? ' <span class="chip">' . (int) $u['click_depth'] . ' lần bấm từ trang chủ</span>' : '');
+        . ($u['click_depth'] !== null ? ' <span class="chip">' . (int) $u['click_depth'] . ' lần bấm từ trang chủ</span>' : '')
+        . (($ps = row("SELECT * FROM psi WHERE site_id = ? AND url_id = ? AND strategy = 'mobile' AND error = ''", [$id, $urlId])) ? ' <a class="chip" href="' . e(url('/sites/' . $id . '/speed')) . '">Tốc độ: ' . ($ps['f_scope'] === 'url' ? 'LCP ' . e(ps_ms($ps['f_lcp'] === null ? null : (int) $ps['f_lcp'])) . ', INP ' . e(ps_ms($ps['f_inp'] === null ? null : (int) $ps['f_inp'])) . ', CLS ' . e(ps_cls($ps['f_cls'] === null ? null : (float) $ps['f_cls'])) : 'điểm đo thử ' . (int) $ps['score'] . '/100') . '</a>' : '');
     $h = '<p class="crumb"><a href="' . e(url('/sites/' . $id . '/urls')) . '">Trang</a> / chi tiết</p><section class="panel gx-urlhead"><h2 class="urltitle"><a href="' . e($u['url']) . '" target="_blank" rel="noopener noreferrer">' . e($u['url']) . '</a></h2>'
         . ($u['title'] ? '<p class="gx-title">' . e($u['title']) . '</p>' : '') . '<p>' . $chips . ($u['gsc_link'] ? ' <a class="textbtn" href="' . e($u['gsc_link']) . '" target="_blank" rel="noopener noreferrer">Mở trong Search Console ↗</a>' : '') . '</p></section>';
 
