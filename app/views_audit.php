@@ -185,7 +185,7 @@ function page_scans(int $id): void
 }
 
 /** The body of one scan's report: numbers, changes since the scan before, findings. Used signed in and on the client link. */
-function scan_body(array $site, array $scan): string
+function scan_body(array $site, array $scan, ?array $base = null): string
 {
     $cat  = Checks::catalog();
     $data = Scans::data($scan);
@@ -193,7 +193,7 @@ function scan_body(array $site, array $scan): string
     if (!$data) {
         return $h . '<section class="panel"><p>Chi tiết từng URL của lần quét này đã được dọn; công cụ giữ chi tiết cho 30 lần quét gần nhất. Các con số tổng hợp ở trên vẫn đúng.</p></section>';
     }
-    $prev  = Scans::previous($scan);
+    $prev  = $base ?? Scans::previous($scan);
     $pdata = $prev ? Scans::data($prev) : null;
     if ($pdata) {
         $d  = Scans::compare($pdata, $data);
@@ -225,7 +225,25 @@ function scan_body(array $site, array $scan): string
                 $h .= '</ul></details>';
             }
         }
-        if (!$d['fixed'] && !$d['new'] && !$d['gained'] && !$d['lost']) {
+        foreach (['added' => 'Trang mới xuất hiện', 'removed' => 'Trang không còn trong lần quét'] as $kind => $label) {
+            if ($d[$kind]) {
+                $h .= '<details class="difflist"><summary>' . $label . ' <span>' . count($d[$kind]) . ' trang</span></summary><ul>';
+                foreach (array_slice($d[$kind], 0, 100) as $u) {
+                    $h .= '<li>' . e(short($u, 120)) . '</li>';
+                }
+                $h .= (count($d[$kind]) > 100 ? '<li class="muted">và ' . (count($d[$kind]) - 100) . ' URL khác</li>' : '') . '</ul></details>';
+            }
+        }
+        foreach (['retitled' => 'Title đã đổi', 'redesc' => 'Meta description đã đổi'] as $kind => $label) {
+            if ($d[$kind]) {
+                $h .= '<details class="difflist"><summary>' . $label . ' <span>' . count($d[$kind]) . ' trang</span></summary><ul>';
+                foreach (array_slice($d[$kind], 0, 100) as [$u, $was, $now]) {
+                    $h .= '<li>' . e(short($u, 100)) . '<br><span class="muted">Trước:</span> ' . e(short($was, 160)) . '<br><span class="muted">Sau:</span> ' . e(short($now, 160)) . '</li>';
+                }
+                $h .= '</ul></details>';
+            }
+        }
+        if (!$d['fixed'] && !$d['new'] && !$d['gained'] && !$d['lost'] && !$d['added'] && !$d['removed'] && !$d['retitled'] && !$d['redesc']) {
             $h .= '<p class="muted">Không có thay đổi nào giữa hai lần quét.</p>';
         }
         $h .= '</section>';
@@ -271,7 +289,19 @@ function page_scan(int $id, int $scanId): void
         not_found();
     }
     $public  = url('/r/' . $site['report_token'] . '/s/' . $scan['id']);
-    $h       = '<p class="crumb noprint"><a href="' . e(url('/sites/' . $id . '/scans')) . '">Lịch sử quét</a> / ' . fmt_date($scan['finished_at']) . '</p><h2 class="printonly">Báo cáo lần quét ' . fmt_date($scan['finished_at']) . ', ' . e($site['domain']) . '</h2>' . scan_body($site, $scan);
+    // v0.19.0: chọn lần quét để so sánh (mặc định lần ngay trước)
+    $older = rows("SELECT id, finished_at FROM scans WHERE site_id = ? AND status = 'done' AND id < ? AND snapshot IS NOT NULL ORDER BY id DESC LIMIT 30", [$id, $scan['id']]);
+    $vs    = (int) ($_GET['vs'] ?? 0);
+    $base  = $vs ? row("SELECT * FROM scans WHERE id = ? AND site_id = ? AND status = 'done' AND id < ?", [$vs, $id, $scan['id']]) : null;
+    $pick  = '';
+    if (count($older) > 1) {
+        $pick = '<form method="get" class="noprint scanvs"><label>So sánh với lần quét <select name="vs" onchange="this.form.submit()">';
+        foreach ($older as $i => $o) {
+            $pick .= '<option value="' . (int) $o['id'] . '"' . (($base ? (int) $base['id'] === (int) $o['id'] : $i === 0) ? ' selected' : '') . '>' . fmt_date($o['finished_at']) . ($i === 0 ? ' (ngay trước)' : '') . '</option>';
+        }
+        $pick .= '</select></label> <button class="btn quiet">So sánh</button></form>';
+    }
+    $h       = '<p class="crumb noprint"><a href="' . e(url('/sites/' . $id . '/scans')) . '">Lịch sử quét</a> / ' . fmt_date($scan['finished_at']) . '</p><h2 class="printonly">Báo cáo lần quét ' . fmt_date($scan['finished_at']) . ', ' . e($site['domain']) . '</h2>' . $pick . scan_body($site, $scan, $base);
     $h      .= '<section class="panel noprint"><h2>Gửi báo cáo lần quét này cho khách</h2><p class="hint">Link chỉ xem, không cần đăng nhập.</p><div class="copyrow"><input readonly id="scan-link" value="' . e($public) . '" aria-label="Link báo cáo lần quét"><button type="button" class="btn quiet" data-copy="scan-link">Chép</button></div></section>';
     $actions = ($scan['snapshot'] ? '<a class="btn" href="' . e(url('/sites/' . $id . '/scans/' . $scan['id'] . '/export')) . '">Xuất Excel</a>' : '') . '<button type="button" class="btn quiet" onclick="window.print()">In hoặc lưu PDF</button>';
     site_frame($site, '/scans', $h, $actions);

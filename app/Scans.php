@@ -117,6 +117,26 @@ final class Scans
         return row("SELECT * FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$siteId]);
     }
 
+    /** Lỗi (URL + mã) đã có ở lần quét trước lần quét mới nhất: để đánh dấu lỗi mới phát sinh. null khi chưa có gì để so. */
+    public static function previousKeys(int $siteId): ?array
+    {
+        static $cache = [];
+        if (array_key_exists($siteId, $cache)) {
+            return $cache[$siteId];
+        }
+        $last = self::latest($siteId);
+        $prev = $last ? self::previous($last) : null;
+        $data = $prev ? self::data($prev) : null;
+        if (!$data) {
+            return $cache[$siteId] = null;
+        }
+        $keys = [];
+        foreach ($data['issues'] as $i) {
+            $keys[$i['url'] . "\t" . $i['code']] = true;
+        }
+        return $cache[$siteId] = $keys;
+    }
+
     /** The finished scan before this one. */
     public static function previous(array $scan): ?array
     {
@@ -173,6 +193,28 @@ final class Scans
             foreach ($out[$kind] as $i) {
                 $out['byCode'][$i['code']] ??= ['fixed' => 0, 'new' => 0];
                 $out['byCode'][$i['code']][$kind]++;
+            }
+        }
+        // v0.19.0: trang mới / mất, title và mô tả đổi giữa hai lần quét
+        $old = [];
+        foreach ($prev['urls'] as $u) {
+            $old[$u['url']] = $u;
+        }
+        $now = [];
+        foreach ($cur['urls'] as $u) {
+            $now[$u['url']] = $u;
+        }
+        $out['added']   = array_keys(array_diff_key($now, $old));
+        $out['removed'] = array_keys(array_diff_key($old, $now));
+        $out['retitled'] = [];
+        $out['redesc']   = [];
+        foreach (array_intersect_key($now, $old) as $url => $u) {
+            $o = $old[$url];
+            if ($u['indexable'] && (string) $u['title'] !== '' && (string) $o['title'] !== '' && $u['title'] !== $o['title']) {
+                $out['retitled'][] = [$url, (string) $o['title'], (string) $u['title']];
+            }
+            if ($u['indexable'] && (string) $u['description'] !== '' && (string) $o['description'] !== '' && $u['description'] !== $o['description']) {
+                $out['redesc'][] = [$url, (string) $o['description'], (string) $u['description']];
             }
         }
         $was = [];

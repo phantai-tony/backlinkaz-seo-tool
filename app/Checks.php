@@ -118,6 +118,32 @@ final class Checks
                 'says' => 'Mốc 2 giây là quy ước của công cụ. Để tham khảo, web.dev coi thời gian tới byte đầu tiên (TTFB) từ 0,8 giây trở xuống là tốt, và TTFB không phải chỉ số Core Web Vitals.',
                 'url' => 'https://web.dev/articles/ttfb', 'limit' => 'Không phải Core Web Vitals và không phải trải nghiệm người dùng thật; một lần đo từ một vị trí. Dùng PageSpeed Insights để xem số liệu thật.'],
 
+            /* ---------- v0.19.0 ---------- */
+            'near_dup' => [self::LOW, 'google', 'Nội dung gần giống trang khác', 'Xem hai trang có trả lời cùng một ý định tìm kiếm không: nếu có, gộp về một trang (301 hoặc canonical); nếu không, viết lại phần chung cho khác biệt.',
+                'group' => 'content', 'rule' => 'Hai trang index được (nội dung chính từ 100 từ) có dấu vân tay simhash 64 bit lệch nhau không quá 3 bit (khoảng trên 90% cụm 3 từ giống nhau), không tính trang đã trùng hoàn toàn.',
+                'says' => 'Google tự xác định trang trùng dựa trên mức giống nhau của nội dung rồi chọn một bản đại diện; các trang na ná nhau chia nhau tín hiệu và lượt thu thập.',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => 'Trang mẫu (dịch vụ theo từng quận, huyện) thường gần giống nhau; chỉ đáng sửa khi trang không có thông tin riêng.'],
+            'hreflang_no_return' => [self::MED, 'google', 'hreflang thiếu thẻ đáp lại', 'Trên trang được trỏ tới, thêm hreflang trỏ ngược về trang này (mỗi bản ngôn ngữ phải liệt kê đủ các bản còn lại).',
+                'group' => 'intl', 'rule' => 'Trang A khai hreflang trỏ tới trang B (đã quét, trả 200) nhưng B không khai hreflang nào trỏ về A.',
+                'says' => 'Nếu hai trang không trỏ hreflang qua lại cho nhau, Google bỏ qua các thẻ đó.',
+                'url' => $g . 'specialty/international/localized-versions', 'limit' => 'Chỉ xét trang đích nằm trong số trang đã quét (cùng website).'],
+            'hreflang_bad_target' => [self::MED, 'google', 'hreflang trỏ tới trang lỗi, chuyển hướng hoặc noindex', 'Sửa hreflang trỏ thẳng tới bản ngôn ngữ đang trả 200 và index được.',
+                'group' => 'intl', 'rule' => 'hreflang trỏ tới URL đã quét mà URL đó trả 4xx/5xx, chuyển hướng, mang noindex hoặc canonical sang trang khác.',
+                'says' => 'hreflang khai báo các bản ngôn ngữ thay thế; mỗi bản phải là trang index được thì Google mới dùng.',
+                'url' => $g . 'specialty/international/localized-versions', 'limit' => ''],
+            'schema_json_error' => [self::MED, 'google', 'JSON-LD không đọc được', 'Sửa lỗi cú pháp JSON (dấu phẩy, ngoặc, dấu nháy); kiểm tra lại bằng Rich Results Test.',
+                'group' => 'content', 'rule' => 'Khối script type="application/ld+json" không phải JSON hợp lệ.',
+                'says' => 'Dữ liệu có cấu trúc sai cú pháp thì Google không đọc được, trang mất cơ hội hiện kết quả nhiều định dạng.',
+                'url' => $g . 'appearance/structured-data/intro-structured-data', 'limit' => ''],
+            'schema_missing' => [self::MED, 'google', 'Schema thiếu trường bắt buộc', 'Bổ sung các trường bắt buộc được liệt kê (vd. Product cần offers, review hoặc aggregateRating; Offer cần price).',
+                'group' => 'content', 'rule' => 'Khối JSON-LD thuộc loại có kết quả nhiều định dạng (Product, Review, AggregateRating, BreadcrumbList, FAQPage, Event, Recipe, VideoObject, JobPosting, LocalBusiness…) thiếu trường bắt buộc theo tài liệu Google.',
+                'says' => 'Thiếu trường bắt buộc thì trang không đủ điều kiện hiện kết quả nhiều định dạng (sao đánh giá, giá, đường dẫn breadcrumb…).',
+                'url' => SD_DOCS, 'limit' => 'Kiểm tra nhanh theo danh sách trường bắt buộc; Rich Results Test và báo cáo của Search Console là kết quả chính thức.'],
+            'schema_recommended' => [self::LOW, 'google', 'Schema bài viết thiếu trường nên có', 'Thêm headline, image, datePublished, author cho Article / BlogPosting (đa số plugin SEO có tùy chọn này).',
+                'group' => 'content', 'rule' => 'Article, NewsArticle hoặc BlogPosting thiếu một trong headline, image, datePublished, author.',
+                'says' => 'Article không có trường bắt buộc; Google khuyên thêm các trường này để hiểu bài rõ hơn (tác giả, ngày đăng, ảnh).',
+                'url' => $g . 'appearance/structured-data/article', 'limit' => ''],
+
             /* ---------- v0.18.0: link ra ngoài (app/ExtLinks.php) ---------- */
             'ext_dead_domain' => [self::MED, 'practice', 'Link ra ngoài tới tên miền đã chết', 'Gỡ link hoặc thay bằng nguồn khác còn sống. Nếu tên miền có giá trị (nhiều backlink, cùng chủ đề), kiểm tra ở Check tên miền hết hạn để cân nhắc mua lại.',
                 'group' => 'ext', 'rule' => 'Trang có link (thẻ a) tới tên miền không còn máy chủ tên (NS) khi kiểm tra, đã hỏi lại lần hai để tránh lỗi DNS tạm thời.',
@@ -442,6 +468,18 @@ final class Checks
         if ($p['schema_types'] === '') {
             $issues['no_schema'] = '';
         }
+        if (!empty($p['jsonld'])) {
+            $sd = sd_check($p['jsonld']);
+            if ($sd['json']) {
+                $issues['schema_json_error'] = short(implode('; ', $sd['json']), 200);
+            }
+            if ($sd['missing']) {
+                $issues['schema_missing'] = short(implode('; ', array_slice($sd['missing'], 0, 4)) . (count($sd['missing']) > 4 ? '…' : ''), 240);
+            }
+            if ($sd['recommended']) {
+                $issues['schema_recommended'] = short(implode('; ', $sd['recommended']), 200);
+            }
+        }
         if ($p['images_no_alt'] > 0) {
             $issues['img_no_alt'] = $p['images_no_alt'] . '/' . $p['images'] . ' ảnh';
         }
@@ -463,7 +501,7 @@ final class Checks
     /** Checks that need the whole site: duplicate titles and descriptions, pages nobody links to. */
     public static function siteIssues(int $siteId): void
     {
-        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page')", [$siteId]);
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target')", [$siteId]);
         self::linkIssues($siteId);
         foreach (['title' => 'title_dup', 'description' => 'desc_dup', 'h1' => 'h1_dup'] as $col => $code) {
             $dups = rows("SELECT $col AS v, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND $col IS NOT NULL AND $col <> '' GROUP BY $col HAVING COUNT(*) > 1", [$siteId]);
@@ -482,6 +520,8 @@ final class Checks
             }
         }
         self::canonicalTargets($siteId);
+        self::nearDuplicates($siteId);
+        self::hreflangPairs($siteId);
         $site = row('SELECT home_url, max_urls FROM sites WHERE id = ?', [$siteId]);
         $home = (string) ($site['home_url'] ?? '');
         // At the URL limit the crawl stopped adding pages, so a page may have links from pages never read.
@@ -490,6 +530,7 @@ final class Checks
             return;
         }
         self::clickDepth($siteId, $home);
+        self::linkScore($siteId);
         foreach (rows('SELECT id, url FROM urls WHERE site_id = ? AND indexable = 1 AND inlinks = 0 AND crawled_at IS NOT NULL', [$siteId]) as $u) {
             if (!self::same($u['url'], $home)) {
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], 'orphan', self::catalog()['orphan'][0], '']);
@@ -548,6 +589,141 @@ final class Checks
             $t = row('SELECT http_status, index_reason FROM urls WHERE site_id = ? AND url_hash = ? AND crawled_at IS NOT NULL', [$siteId, sha1(Http::clean((string) $u['canonical']))]);
             if ($t && isset($why[$t['index_reason']])) {
                 self::add($siteId, (int) $u['id'], 'canonical_bad', short((string) $u['canonical'], 160) . ' ' . $why[$t['index_reason']] . ($t['index_reason'] === 'http_error' ? ' ' . $t['http_status'] : ''));
+            }
+        }
+    }
+
+    /**
+     * Trang gần trùng: simhash lệch ≤ 3 bit. Chia 64 bit thành 4 đoạn 16 bit: hai dấu lệch ≤ 3 bit chắc chắn trùng nhau ít nhất một đoạn,
+     * nên chỉ so các cặp chung đoạn (nhanh với vài nghìn trang).
+     */
+    private static function nearDuplicates(int $siteId): void
+    {
+        $pages = rows("SELECT id, url, simhash, body_hash FROM urls WHERE site_id = ? AND indexable = 1 AND simhash IS NOT NULL AND crawled_at IS NOT NULL", [$siteId]);
+        $bands = [];
+        foreach ($pages as $k => $p) {
+            for ($b = 0; $b < 4; $b++) {
+                $bands[$b . substr((string) $p['simhash'], $b * 4, 4)][] = $k;
+            }
+        }
+        $pairs = [];
+        foreach ($bands as $list) {
+            if (count($list) < 2 || count($list) > 200) {
+                continue; // đoạn chung quá nhiều trang thường là trang mẫu rất ngắn: bỏ để khỏi so quá nhiều
+            }
+            foreach ($list as $i => $a) {
+                foreach (array_slice($list, $i + 1) as $b) {
+                    $pa = $pages[$a];
+                    $pb = $pages[$b];
+                    if (isset($pairs[$a][$b]) || $pa['body_hash'] === $pb['body_hash']) {
+                        continue;
+                    }
+                    $d = Crawler::hamming((string) $pa['simhash'], (string) $pb['simhash']);
+                    if ($d <= 3) {
+                        $pairs[$a][$b] = $pairs[$b][$a] = $d;
+                    }
+                }
+            }
+        }
+        foreach ($pairs as $a => $others) {
+            asort($others);
+            $first = array_key_first($others);
+            $pct   = (int) round(100 - $others[$first] / 64 * 100);
+            self::add($siteId, (int) $pages[$a]['id'], 'near_dup', 'Giống ~' . $pct . '% ' . short((string) (parse_url((string) $pages[$first]['url'], PHP_URL_PATH) ?: '/'), 100) . (count($others) > 1 ? ' và ' . (count($others) - 1) . ' trang khác' : ''));
+        }
+    }
+
+    /** hreflang: thẻ đáp lại và trang đích (chỉ xét trang đích đã quét). */
+    private static function hreflangPairs(int $siteId): void
+    {
+        $links = rows('SELECT h.url_id, h.href_hash, h.lang FROM url_hreflang h JOIN urls u ON u.id = h.url_id WHERE h.site_id = ? AND u.crawled_at IS NOT NULL', [$siteId]);
+        if (!$links) {
+            return;
+        }
+        $byPage = [];
+        foreach ($links as $l) {
+            $byPage[(int) $l['url_id']][$l['href_hash']] = $l['lang'];
+        }
+        $info = [];
+        foreach (rows('SELECT id, url, url_hash, http_status, index_reason, indexable FROM urls WHERE site_id = ? AND crawled_at IS NOT NULL', [$siteId]) as $u) {
+            $info[$u['url_hash']] = $u;
+        }
+        $hashOf = array_column($info, 'url_hash', 'id');
+        $why    = ['http_error' => 'trả lỗi', 'fetch_error' => 'không tải được', 'redirect' => 'bị chuyển hướng', 'noindex' => 'mang noindex', 'blocked_robots' => 'bị chặn', 'canonical_other' => 'canonical sang trang khác'];
+        foreach ($byPage as $from => $targets) {
+            $self = $hashOf[$from] ?? '';
+            $bad  = [];
+            $noRe = [];
+            foreach ($targets as $hash => $lang) {
+                if ($hash === $self || !isset($info[$hash])) {
+                    continue;
+                }
+                $t = $info[$hash];
+                if (!(int) $t['indexable']) {
+                    $bad[] = $lang . ' → ' . short((string) (parse_url((string) $t['url'], PHP_URL_PATH) ?: '/'), 60) . ' ' . ($why[$t['index_reason']] ?? 'không index được');
+                } elseif (!isset($byPage[(int) $t['id']][$self])) {
+                    $noRe[] = $lang . ' → ' . short((string) (parse_url((string) $t['url'], PHP_URL_PATH) ?: '/'), 60);
+                }
+            }
+            if ($bad) {
+                self::add($siteId, $from, 'hreflang_bad_target', implode('; ', array_slice($bad, 0, 3)) . (count($bad) > 3 ? '…' : ''));
+            }
+            if ($noRe) {
+                self::add($siteId, $from, 'hreflang_no_return', implode('; ', array_slice($noRe, 0, 3)) . (count($noRe) > 3 ? '…' : '') . ' không trỏ ngược lại');
+            }
+        }
+    }
+
+    /**
+     * Sức mạnh link nội bộ (kiểu PageRank) của các trang index được, quy về thang 0–100 theo log (như Link Score của Screaming Frog).
+     * Lưu vào urls.link_score; trang không index được = NULL.
+     */
+    private static function linkScore(int $siteId): void
+    {
+        q('UPDATE urls SET link_score = NULL WHERE site_id = ?', [$siteId]);
+        $ids = array_map('intval', array_column(rows('SELECT id FROM urls WHERE site_id = ? AND indexable = 1 AND crawled_at IS NOT NULL', [$siteId]), 'id'));
+        $n   = count($ids);
+        if ($n < 2) {
+            return;
+        }
+        $ok  = array_flip($ids);
+        $out = [];
+        foreach (rows('SELECT from_id, to_id FROM url_links WHERE site_id = ?', [$siteId]) as $l) {
+            $f = (int) $l['from_id'];
+            $t = (int) $l['to_id'];
+            if (isset($ok[$f], $ok[$t]) && $f !== $t) {
+                $out[$f][] = $t;
+            }
+        }
+        $pr = array_fill_keys($ids, 1 / $n);
+        for ($it = 0; $it < 25; $it++) {
+            $next = array_fill_keys($ids, 0.15 / $n);
+            $sink = 0.0;
+            foreach ($pr as $id => $v) {
+                if (empty($out[$id])) {
+                    $sink += $v;
+                    continue;
+                }
+                $share = 0.85 * $v / count($out[$id]);
+                foreach ($out[$id] as $t) {
+                    $next[$t] += $share;
+                }
+            }
+            foreach ($next as $id => $v) {
+                $next[$id] = $v + 0.85 * $sink / $n; // trang không có link đi: chia đều
+            }
+            $pr = $next;
+        }
+        $min = min($pr);
+        $max = max($pr);
+        $span = $max > $min ? log($max / $min) : 0;
+        $by  = [];
+        foreach ($pr as $id => $v) {
+            $by[$span > 0 ? (int) round(100 * log($v / $min) / $span) : 100][] = $id;
+        }
+        foreach ($by as $score => $list) {
+            foreach (array_chunk($list, 500) as $chunk) {
+                q('UPDATE urls SET link_score = ' . (int) $score . ' WHERE id IN (' . implode(',', $chunk) . ')');
             }
         }
     }

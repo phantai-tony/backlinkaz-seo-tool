@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.19.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.19.0: `bash /root/deploy-tool.sh`. APP_SCHEMA 19 tự thêm bảng `url_hreflang`, cột `urls.simhash`, `urls.link_score`. Các mục mới có sau lần quét tiếp theo của từng website.
+
 ## Nâng cấp lên v0.18.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.18.0: `bash /root/deploy-tool.sh`. APP_SCHEMA 18 tự tạo bảng `ext_links`, `ext_refs`. Link ra ngoài có sau lần quét tiếp theo của từng website. Cấu hình tùy chọn trong config.php: `ext_check` (true / false), `ext_check_max` (mặc định 500), `ext_timeout` (10 giây), `ext_batch_seconds` (25 giây mỗi lượt cron).

@@ -152,6 +152,48 @@ final class Crawler
         return !in_array($m[3] ?? '', ['eu', 'un', 'uk'], true);
     }
 
+    /**
+     * Dấu vân tay simhash 64 bit (16 ký tự hex) của nội dung: hai trang gần giống nhau có dấu khác nhau ít bit.
+     * Tính trên cụm 3 từ liên tiếp của chữ đã bỏ dấu.
+     */
+    public static function simhash(string $fold): string
+    {
+        $w = preg_split('/\s+/u', $fold, -1, PREG_SPLIT_NO_EMPTY);
+        $v = array_fill(0, 64, 0);
+        $n = count($w);
+        for ($i = 0; $i + 2 < $n || ($i === 0 && $n > 0); $i++) {
+            $h = md5($w[$i] . ' ' . ($w[$i + 1] ?? '') . ' ' . ($w[$i + 2] ?? ''), true);
+            for ($b = 0; $b < 64; $b++) {
+                $v[$b] += (ord($h[$b >> 3]) >> ($b & 7)) & 1 ? 1 : -1;
+            }
+            if ($n < 3) {
+                break;
+            }
+        }
+        $bytes = '';
+        for ($k = 0; $k < 8; $k++) {
+            $byte = 0;
+            for ($j = 0; $j < 8; $j++) {
+                if ($v[$k * 8 + $j] > 0) {
+                    $byte |= 1 << $j;
+                }
+            }
+            $bytes .= chr($byte);
+        }
+        return bin2hex($bytes);
+    }
+
+    /** Số bit khác nhau giữa hai simhash (hex 16 ký tự). */
+    public static function hamming(string $a, string $b): int
+    {
+        $x = (string) hex2bin($a) ^ (string) hex2bin($b);
+        $c = 0;
+        for ($i = 0; $i < 8; $i++) {
+            $c += substr_count(decbin(ord($x[$i])), '1');
+        }
+        return $c;
+    }
+
     /** Header bảo mật còn thiếu (chỉ xét trang https). */
     public static function securityMissing(array $headers, string $url): array
     {
@@ -183,6 +225,8 @@ final class Crawler
             'redirect_hops' => 0, 'redirect_code' => 0, 'title_count' => 0, 'desc_count' => 0, 'canonical_count' => 0, 'canonicals' => [],
             'h2_count' => 0, 'heading_skip' => '', 'hreflang_bad' => [], 'nofollow_internal' => 0, 'anchor_generic' => [], 'anchor_empty' => [],
             'img_no_size' => 0, 'img_urls' => [], 'mixed' => [], 'insecure_forms' => 0, 'sec_missing' => [], 'body_hash' => null, 'ext' => [],
+            // v0.19.0
+            'hreflangs' => [], 'jsonld' => [], 'simhash' => null,
         ];
         if ($out['blocked']) {
             return $out;
@@ -269,12 +313,18 @@ final class Crawler
             if (Http::clean(Http::absolute($l->getAttribute('href'), $res['url'])) === Http::clean($res['url'])) {
                 $out['hreflang_self'] = true;
             }
+            if (count($out['hreflangs']) < 60 && ($hu = Http::absolute(trim($l->getAttribute('href')), $res['url'])) !== '') {
+                $out['hreflangs'][] = [substr($code, 0, 20), $hu];
+            }
             if ($code !== 'x-default' && !self::hreflangOk($code)) {
                 $out['hreflang_bad'][] = $l->getAttribute('hreflang');
             }
         }
         $types = [];
         foreach ($xp->query('//script[@type="application/ld+json"]') as $s) {
+            if (count($out['jsonld']) < 10) {
+                $out['jsonld'][] = substr(trim($s->textContent), 0, 60000);
+            }
             if (preg_match_all('/"@type"\s*:\s*"([A-Za-z]+)"/', $s->textContent, $m)) {
                 $types = array_merge($types, $m[1]);
             }
@@ -386,6 +436,7 @@ final class Crawler
         $out['text']  = mb_substr($fold, 0, GSC_TEXT_CHARS);
         // Dấu vân tay của toàn bộ nội dung chính (giữ cả chữ số) để bắt trang trùng hoàn toàn
         $out['body_hash'] = $fold !== '' ? sha1($fold) : null;
+        $out['simhash']   = $out['words'] >= 100 ? self::simhash($fold) : null;
         return $out;
     }
 }
