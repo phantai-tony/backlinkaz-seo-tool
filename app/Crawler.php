@@ -130,6 +130,47 @@ final class Crawler
         return implode(',', $keep);
     }
 
+    /** Chữ link chung chung, không nói trang đích là gì (so sau khi bỏ dấu, chữ thường, bỏ ký hiệu). */
+    public const GENERIC_ANCHORS = ['xem them', 'xem chi tiet', 'chi tiet', 'tai day', 'o day', 'bam vao day', 'bam day', 'click vao day', 'click day', 'nhan vao day',
+        'nhan day', 'doc tiep', 'doc them', 'xem tiep', 'xem ngay', 'tim hieu them', 'tim hieu ngay', 'xem', 'link', 'day', 'click', 'here', 'click here',
+        'read more', 'more', 'learn more', 'see more', 'continue reading', 'continue', 'details', 'more details', 'view more', 'view details', 'this', 'this page', 'go'];
+
+    public static function genericAnchor(string $anchor): bool
+    {
+        $f = trim((string) preg_replace('/[^\p{L}\p{N} ]+/u', ' ', gd_fold($anchor)));
+        $f = (string) preg_replace('/\s+/', ' ', $f);
+        return in_array($f, self::GENERIC_ANCHORS, true);
+    }
+
+    /** Mã hreflang hợp lệ theo Google: ngôn ngữ ISO 639-1 (2 chữ), có thể thêm vùng ISO 3166-1 Alpha 2, hoặc chữ viết ISO 15924 (zh-Hant). */
+    public static function hreflangOk(string $code): bool
+    {
+        $c = strtolower(trim($code));
+        if (!preg_match('/^([a-z]{2})(?:-([a-z]{4}))?(?:-([a-z]{2}))?$/', $c, $m)) {
+            return false;
+        }
+        return !in_array($m[3] ?? '', ['eu', 'un', 'uk'], true);
+    }
+
+    /** Header bảo mật còn thiếu (chỉ xét trang https). */
+    public static function securityMissing(array $headers, string $url): array
+    {
+        if (stripos($url, 'https://') !== 0) {
+            return [];
+        }
+        $miss = [];
+        if (empty($headers['strict-transport-security'])) {
+            $miss[] = 'Strict-Transport-Security';
+        }
+        if (empty($headers['x-content-type-options'])) {
+            $miss[] = 'X-Content-Type-Options';
+        }
+        if (empty($headers['x-frame-options']) && !str_contains(strtolower(implode(';', $headers['content-security-policy'] ?? [])), 'frame-ancestors')) {
+            $miss[] = 'X-Frame-Options';
+        }
+        return $miss;
+    }
+
     /** Fetch one page and pull out everything the checks need. */
     public static function page(string $url, array $robots): array
     {
@@ -138,6 +179,10 @@ final class Crawler
             'canonical' => '', 'robots_meta' => '', 'lang' => '', 'hreflang_count' => 0, 'words' => 0, 'images' => 0, 'images_no_alt' => 0,
             'links_internal' => 0, 'links_external' => 0, 'schema_types' => '', 'bytes' => 0, 'ms' => 0, 'links' => [], 'redirected' => false,
             'blocked' => self::blocked($robots, $url), 'hreflang_self' => false, 'hreflang_xdefault' => false, 'hreflang_relative' => 0, 'text' => '',
+            // v0.17.0
+            'redirect_hops' => 0, 'redirect_code' => 0, 'title_count' => 0, 'desc_count' => 0, 'canonical_count' => 0, 'canonicals' => [],
+            'h2_count' => 0, 'heading_skip' => '', 'hreflang_bad' => [], 'nofollow_internal' => 0, 'anchor_generic' => [], 'anchor_empty' => [],
+            'img_no_size' => 0, 'img_urls' => [], 'mixed' => [], 'insecure_forms' => 0, 'sec_missing' => [], 'body_hash' => null,
         ];
         if ($out['blocked']) {
             return $out;
@@ -149,6 +194,9 @@ final class Crawler
         $out['bytes']        = strlen($res['body']);
         $out['ms']           = $res['ms'];
         $out['redirected']   = (bool) $res['chain'];
+        $out['redirect_hops'] = count($res['chain']);
+        $out['redirect_code'] = (int) ($res['chain'][0]['status'] ?? 0);
+        $out['sec_missing']   = self::securityMissing($res['headers'], $res['url']);
         $xRobots             = self::headerRobots($res['headers']['x-robots-tag'] ?? []);
         if ($res['status'] !== 200 || !str_contains($res['content_type'], 'html') || $res['body'] === '') {
             $out['robots_meta'] = $xRobots;
@@ -163,8 +211,29 @@ final class Crawler
         $attr = fn(string $query, string $name): string => ($n = $xp->query($query)->item(0)) instanceof DOMElement ? trim($n->getAttribute($name)) : '';
 
         $out['title']       = $text($xp->query('//head/title')->item(0));
+        $out['title_count'] = $xp->query('//head/title')->length;
         $out['description'] = $attr('//meta[translate(@name,"DESCRIPTION","description")="description"]', 'content');
+        $out['desc_count']  = $xp->query('//meta[translate(@name,"DESCRIPTION","description")="description"]')->length;
         $out['canonical']   = Http::absolute($attr('//link[translate(@rel,"CANONICAL","canonical")="canonical"]', 'href'), $res['url']);
+        // Mọi canonical khai báo: thẻ <link> và header HTTP Link (để bắt khai báo mâu thuẫn)
+        $cans = [];
+        foreach ($xp->query('//link[translate(@rel,"CANONICAL","canonical")="canonical"]') as $l) {
+            if (($c = Http::absolute(trim($l->getAttribute('href')), $res['url'])) !== '') {
+                $cans[] = Http::clean($c);
+            }
+        }
+        foreach ($res['headers']['link'] ?? [] as $line) {
+            foreach (explode(',', $line) as $part) {
+                if (preg_match('#<([^>]+)>\s*;.*rel\s*=\s*"?canonical"?#i', $part, $m) && ($c = Http::absolute(trim($m[1]), $res['url'])) !== '') {
+                    $cans[] = Http::clean($c);
+                    if ($out['canonical'] === '') {
+                        $out['canonical'] = $c;
+                    }
+                }
+            }
+        }
+        $out['canonical_count'] = count($cans);
+        $out['canonicals']      = array_values(array_unique($cans));
         // Google combines the general robots tag, the googlebot tag and the header, keeping every restriction.
         $metas = [];
         foreach ($xp->query('//meta[@name]') as $m) {
@@ -177,6 +246,16 @@ final class Crawler
         $h1s                = $xp->query('//h1');
         $out['h1_count']    = $h1s->length;
         $out['h1']          = $text($h1s->item(0));
+        $out['h2_count']    = $xp->query('//h2')->length;
+        // Thứ tự tiêu đề: nhảy cấp (vd. H2 rồi H4) là "không tuần tự"
+        $prev = 0;
+        foreach ($xp->query('//h1|//h2|//h3|//h4|//h5|//h6') as $hn) {
+            $lv = (int) substr(strtolower($hn->nodeName), 1);
+            if ($prev && $lv > $prev + 1 && $out['heading_skip'] === '') {
+                $out['heading_skip'] = 'H' . $prev . ' → H' . $lv . ($text($hn) !== '' ? ': ' . mb_substr($text($hn), 0, 60) : '');
+            }
+            $prev = $lv;
+        }
 
         foreach ($xp->query('//link[@hreflang]') as $l) {
             $out['hreflang_count']++;
@@ -189,6 +268,9 @@ final class Crawler
             }
             if (Http::clean(Http::absolute($l->getAttribute('href'), $res['url'])) === Http::clean($res['url'])) {
                 $out['hreflang_self'] = true;
+            }
+            if ($code !== 'x-default' && !self::hreflangOk($code)) {
+                $out['hreflang_bad'][] = $l->getAttribute('hreflang');
             }
         }
         $types = [];
@@ -204,10 +286,42 @@ final class Crawler
         }
         $out['schema_types'] = substr(implode(',', array_slice(array_values(array_unique($types)), 0, 12)), 0, 250);
 
+        $https = stripos($res['url'], 'https://') === 0;
         foreach ($xp->query('//img') as $img) {
             $out['images']++;
             if (!$img->hasAttribute('alt')) {
                 $out['images_no_alt']++;
+            }
+            $src = trim($img->getAttribute('src'));
+            if ($src === '' || str_starts_with($src, 'data:')) {
+                $src = trim((string) preg_replace('/\s.*$/s', '', $img->getAttribute('data-src') ?: $img->getAttribute('data-lazy-src')));
+            }
+            if ($src === '' || str_starts_with($src, 'data:')) {
+                continue;
+            }
+            // Ảnh không khai báo width / height làm trang nhảy bố cục khi tải (CLS); ảnh SVG thường co giãn theo CSS nên bỏ qua
+            if ((!$img->hasAttribute('width') || !$img->hasAttribute('height')) && !preg_match('/\.svg(\?|$)/i', $src)) {
+                $out['img_no_size']++;
+            }
+            $abs = Http::absolute($src, $res['url']);
+            if ($abs !== '' && count($out['img_urls']) < 30) {
+                $out['img_urls'][$abs] = true;
+            }
+        }
+        $out['img_urls'] = array_keys($out['img_urls']);
+        if ($https) {
+            // Tài nguyên http:// trên trang https (mixed content): trình duyệt chặn hoặc cảnh báo
+            foreach ($xp->query('//img[@src]|//script[@src]|//iframe[@src]|//source[@src]|//video[@src]|//audio[@src]|//embed[@src]|//link[@href][contains(translate(@rel,"STYLESHEET","stylesheet"),"stylesheet")]') as $n) {
+                $u = trim($n->getAttribute($n->nodeName === 'link' ? 'href' : 'src'));
+                if (stripos($u, 'http://') === 0 && count($out['mixed']) < 50) {
+                    $out['mixed'][$u] = true;
+                }
+            }
+            $out['mixed'] = array_keys($out['mixed']);
+            foreach ($xp->query('//form[@action]') as $f) {
+                if (stripos(trim($f->getAttribute('action')), 'http://') === 0) {
+                    $out['insecure_forms']++;
+                }
             }
         }
         $host = Http::host($res['url']);
@@ -218,14 +332,38 @@ final class Crawler
             }
             if (Http::host($abs) === $host) {
                 $out['links_internal']++;
-                if (!preg_match('/\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|css|js)(\?|$)/i', $abs) && stripos($a->getAttribute('rel'), 'nofollow') === false) {
+                $file = (bool) preg_match('/\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|css|js)(\?|$)/i', $abs);
+                if (stripos($a->getAttribute('rel'), 'nofollow') !== false) {
+                    $out['nofollow_internal']++;
+                } elseif (!$file) {
                     $out['links'][$abs] = true;
+                }
+                if (!$file && Http::clean($abs) !== Http::clean($res['url'])) {
+                    // Chữ của link: Google dùng chữ trong thẻ a, link ảnh thì dùng alt, trống hết thì dùng title
+                    $anchor = $text($a);
+                    if ($anchor === '') {
+                        foreach ($a->getElementsByTagName('img') as $im) {
+                            $anchor = trim($im->getAttribute('alt'));
+                            if ($anchor !== '') {
+                                break;
+                            }
+                        }
+                    }
+                    $anchor = $anchor !== '' ? $anchor : trim($a->getAttribute('title')) . trim($a->getAttribute('aria-label'));
+                    $path   = (string) (parse_url($abs, PHP_URL_PATH) ?: '/');
+                    if ($anchor === '') {
+                        $out['anchor_empty'][$path] = true;
+                    } elseif (self::genericAnchor($anchor)) {
+                        $out['anchor_generic'][mb_substr($anchor, 0, 40) . ' → ' . $path] = true;
+                    }
                 }
             } else {
                 $out['links_external']++;
             }
         }
-        $out['links'] = array_keys($out['links']);
+        $out['links']          = array_keys($out['links']);
+        $out['anchor_empty']   = array_keys($out['anchor_empty']);
+        $out['anchor_generic'] = array_keys($out['anchor_generic']);
 
         // Words of the main content: the page without navigation, scripts and the footer.
         foreach (['//script', '//style', '//noscript', '//nav', '//header', '//footer', '//svg', '//form', '//aside'] as $junk) {
@@ -237,7 +375,10 @@ final class Crawler
         $body         = $main ? $text($main) : '';
         $out['words'] = $body !== '' ? count(preg_split('/\s+/u', $body, -1, PREG_SPLIT_NO_EMPTY)) : 0;
         // Nội dung chính đã bỏ dấu, chữ thường: để đối chiếu từ khóa Search Console và gợi ý link nội bộ
-        $out['text']  = mb_substr(gd_fold($body), 0, GSC_TEXT_CHARS);
+        $fold         = gd_fold($body);
+        $out['text']  = mb_substr($fold, 0, GSC_TEXT_CHARS);
+        // Dấu vân tay của toàn bộ nội dung chính (giữ cả chữ số) để bắt trang trùng hoàn toàn
+        $out['body_hash'] = $fold !== '' ? sha1($fold) : null;
         return $out;
     }
 }

@@ -335,7 +335,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);

@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.17.0 (11/12/2026)
+
+Audit kỹ thuật thêm **31 mục kiểm tra** (từ 24 lên 55 mục), dùng lại bộ quét hiện có; xem đủ quy tắc, nguồn và cách sửa ở trang Tiêu chí.
+
+- **Khả năng index:** nofollow trong meta robots / X-Robots-Tag; nosnippet / max-snippet:0; không khai báo canonical; canonical trỏ tới trang lỗi, chuyển hướng, noindex hoặc bị chặn; nhiều canonical khác nhau (đọc cả header HTTP Link); chuỗi chuyển hướng từ 2 bước; chuyển hướng tạm thời 302/303/307.
+- **Link nội bộ:** link tới trang lỗi (báo ở trang chứa link, kèm địa chỉ hỏng); link tới URL bị chuyển hướng; trang nằm sâu từ 4 lần bấm từ trang chủ (lưu số lần bấm vào urls.click_depth); chữ link chung chung ("xem thêm", "tại đây", "read more"…) hoặc link không có chữ; link nội bộ gắn nofollow.
+- **Title / meta:** description ngắn dưới 70 ký tự; nhiều thẻ title; nhiều meta description.
+- **Nội dung:** H1 trùng giữa các trang; bài từ 500 từ không có H2; tiêu đề nhảy cấp (H2 → H4); nội dung chính trùng hoàn toàn (urls.body_hash).
+- **Địa chỉ URL (nhóm mới):** chữ hoa, gạch dưới, tham số, dài hơn 115 ký tự, ký tự chưa mã hóa.
+- **hreflang:** mã ngôn ngữ / vùng không hợp lệ (vd. en-UK, mã vùng đứng một mình).
+- **Tốc độ và ảnh:** ảnh thiếu width/height (gây CLS); ảnh nặng hơn 200 KB. Dung lượng ảnh đọc từ header Content-Length (chỉ tải vài KB đầu rồi ngắt), tối đa 300 ảnh mỗi lần quét và 8 ảnh mới mỗi trang (`img_check_max` trong config để đổi).
+- **Bảo mật (nhóm mới):** trang chạy http; trang https tải tài nguyên http (mixed content); form gửi qua http; trang chủ thiếu header Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options.
+- Sửa: đường dẫn có dấu tiếng Việt được gửi đi ở dạng mã hóa phần trăm như trình duyệt; so sánh URL (canonical, trang chủ…) coi /bài-viết/ và /b%C3%A0i-vi%E1%BA%BFt/ là một.
+- APP_SCHEMA 17: bảng img_sizes, cột urls.click_depth, urls.body_hash.
+
 ## v0.16.2 (11/12/2026)
 
 - Quét tên miền từ website: nhận biết **website chặn công cụ** thay vì báo nhầm "website có thể đã chết".
