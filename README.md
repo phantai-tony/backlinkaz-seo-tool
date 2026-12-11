@@ -113,6 +113,24 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.11.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.11.1 (gồm cả v0.11.0): `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+- Trang lô `/domains/{id}`: tiêu đề cột là link `?sort=name|verdict|created|exp|registrar|age&dir=asc|desc` (`DC_SORT_COLS`, ô trống luôn cuối; kết quả xếp theo thứ tự nhóm trong `DC_VERDICTS`).
+- `/refdomains`: sắp xếp và lọc đuôi ngay trên trình duyệt (`table[data-sort-table]`, `select[data-rd-tld]` trong `public/assets/domains.js`); nút xuất gửi các tên đang hiện theo thứ tự đang xếp.
+
+## Nâng cấp lên v0.11.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.11.0: `bash /root/deploy-tool.sh`. Schema 10: thêm 4 cột `ah_*` vào `dc_items`. Lần chạy cron đầu tiên sau khi cập nhật (`dc_fix_once`, đánh dấu bằng setting `dc_fix_011`): tên là đuôi tên miền chuyển sang "Không hợp lệ", tên "Có thể đăng ký" được xếp hàng check lại.
+
+## Thay đổi ở v0.11.0
+
+- `app/data/psl.php`: phần ICANN của Public Suffix List (bản 2025-12-28, MPL-2.0) cộng các đuôi .vn sẵn có; `dc_suffix_len()` theo đúng quy tắc PSL (đuôi thường, `*.x`, ngoại lệ `!x`); `dc_norm()` trả null khi chuỗi là chính một đuôi.
+- `app/data/words.txt`: khoảng 32.500 từ tiếng Anh 3–8 chữ (từ điển en_US SCOWL / Hunspell) cho `dc_premium_hint()`.
+- `dc_run()`: kết luận `available` được hỏi lại DNS (có NS -> `registered`), rồi xét `dc_premium_hint()` (-> `premium`, nằm trong nhóm "Đáng chú ý để mua").
+- Nhập Ahrefs: POST `/domains/{id}/ahrefs` (file .xlsx đọc bằng ZipArchive + DOM, hoặc CSV/TSV UTF-8/UTF-16), khớp cột Target với tên trong lô; cột `ah_dr`, `ah_rd`, `ah_bl`, `ah_at`; sắp xếp `?sort=dr|ahrd`.
+
 ## Nâng cấp lên v0.10.2
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.10.2: `bash /root/deploy-tool.sh`. Không phải tải lại dữ liệu Common Crawl: trong vòng vài phút, cron tự đổi `storage/ccgraph/data/b/*.gz` sang `storage/ccgraph/data/x/*.bin` (bản ghi 16 byte: 8 byte đầu md5 của tên đảo, ref domain, hạng; xếp theo khóa, tìm kiếm nhị phân), rồi xóa bản chữ nếu không giữ file liên kết. Trong lúc đổi, trang vẫn tra được (chậm hơn).

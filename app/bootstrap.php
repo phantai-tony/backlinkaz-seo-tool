@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.10.2';
-const APP_SCHEMA  = 9;
+const APP_VERSION = '0.11.1';
+const APP_SCHEMA  = 10;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -169,6 +169,7 @@ function db_migrate(PDO $pdo): void
         ...dh_columns(),
         ...em_columns(),
         ...cc_columns(),
+        ...ah_columns(),
     ];
     foreach ($columns as $sql) {
         try {

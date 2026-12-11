@@ -48,6 +48,7 @@ if ($st['paused_until'] === '' || $st['paused_until'] < now()) {
 // Quét tên miền từ website / Wayback và lịch sử Wayback (app/DomainHarvest.php): archive.org chỉ cho khoảng 14 lượt / phút.
 $hp = dh_run_queue(min(20, max(5, $budget - (time() - $started) - 10)));
 // Check tên miền (app/DomainCheck.php): tối đa 15 giây mỗi phút khi có việc, tra cứu chậm để không bị máy chủ WHOIS / RDAP chặn.
+dc_fix_once(); // một lần sau v0.11.0
 $dn = dc_run_queue(min(15, max(5, $budget - (time() - $started) - 10)));
 if ($dn) {
     echo 'domains: ' . $dn . "\n";

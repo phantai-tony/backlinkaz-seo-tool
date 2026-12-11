@@ -22,6 +22,7 @@ const DC_SOON_DAYS   = 30;     // còn ít hơn số ngày này thì báo "Sắp
 /** Kết luận: nhãn, màu nhãn, giải thích ngắn. */
 const DC_VERDICTS = [
     'available'   => ['Có thể đăng ký', 'good', 'Nhà quản lý đuôi không có bản ghi của tên miền này'],
+    'premium'     => ['Có thể bị giữ / giá cao cấp', 'warning', 'Chưa ai đăng ký nhưng tên rất ngắn hoặc là từ phổ thông trên đuôi mới: nhà quản lý đuôi thường giữ lại hoặc bán giá cao cấp, hãy xem giá ở nhà đăng ký'],
     'maybe_free'  => ['Có thể còn trống', 'good', 'Không thấy bản ghi DNS; đuôi này không có WHOIS công khai nên cần xác nhận tay'],
     'pending_del' => ['Sắp bị xóa', 'serious', 'Đang chờ xóa (pending delete), thường trả về đăng ký tự do sau khoảng 5 ngày'],
     'redemption'  => ['Hết hạn, chờ chuộc', 'serious', 'Đang trong thời gian chủ cũ chuộc lại (redemption), khoảng 30 ngày rồi mới chờ xóa'],
@@ -35,7 +36,7 @@ const DC_VERDICTS = [
 ];
 
 /** Kết luận đáng chú ý khi tìm tên miền để mua (thứ tự hiện trên trang). */
-const DC_BUYABLE = ['available', 'maybe_free', 'pending_del', 'redemption', 'expired'];
+const DC_BUYABLE = ['available', 'premium', 'maybe_free', 'pending_del', 'redemption', 'expired'];
 
 function dc_schema(string $pk, string $tail): array
 {
@@ -93,9 +94,94 @@ function dc_norm(string $raw): ?array
     }
     $labels = explode('.', $s);
     $n      = count($labels);
-    $keep   = $n >= 3 && in_array($labels[$n - 2] . '.' . $labels[$n - 1], DC_SECOND_LEVEL, true) ? 3 : 2;
-    $domain = implode('.', array_slice($labels, -$keep));
-    return [$domain, $labels[$n - 1]];
+    $suffix = dc_suffix_len($labels);
+    if ($n <= $suffix) {
+        return null; // bản thân là đuôi tên miền (com.tr, org.tr, co.kr…), không đăng ký được
+    }
+    return [implode('.', array_slice($labels, -($suffix + 1))), $labels[$n - 1]];
+}
+
+/** Danh sách đuôi tên miền (Public Suffix List, phần ICANN) trong app/data/psl.php. */
+function dc_psl(): array
+{
+    static $p = null;
+    return $p ??= require __DIR__ . '/data/psl.php';
+}
+
+/** Số nhãn của phần đuôi theo Public Suffix List ("a.b.com.tr" -> 2, "x.io" -> 1, đuôi lạ -> 1). */
+function dc_suffix_len(array $labels): int
+{
+    $psl  = dc_psl();
+    $n    = count($labels);
+    $best = 1;
+    for ($i = 0; $i < $n; $i++) {
+        $cand = implode('.', array_slice($labels, $i));
+        $len  = $n - $i;
+        if (isset($psl['e'][$cand])) {
+            return $len - 1; // ngoại lệ (vd. !www.ck): đuôi ngắn hơn một nhãn
+        }
+        if (isset($psl['n'][$cand]) && $len > $best) {
+            $best = $len;
+        }
+        if ($i > 0 && isset($psl['w'][$cand]) && $len + 1 > $best) {
+            $best = $len + 1; // đuôi dạng *.x
+        }
+    }
+    return $best;
+}
+
+/** Tên miền đúng là một đuôi (com.tr, org.tr, in.th…)? */
+function dc_is_suffix(string $domain): bool
+{
+    $labels = explode('.', strtolower($domain));
+    return count($labels) <= dc_suffix_len($labels);
+}
+
+/** Đuôi không bán giá cao cấp theo nhà quản lý (tên trống thường là giá thường). */
+const DC_PLAIN_TLDS   = ['com', 'net', 'org', 'info', 'biz', 'name', 'edu', 'gov', 'mil', 'int'];
+/** Đuôi quốc gia hay bán tên ngắn / từ phổ thông giá cao cấp. */
+const DC_PREMIUM_CC   = ['io', 'ai', 'co', 'me', 'tv', 'cc', 'gg', 'so', 'sh', 'to', 'fm', 'ly', 'ws', 'la', 'ac', 'vc', 'im', 'gl', 'sx', 'bz'];
+
+/**
+ * Tên chưa ai đăng ký nhưng nhiều khả năng bị nhà quản lý đuôi giữ lại hoặc bán giá cao cấp: lý do (chuỗi) hoặc ''.
+ * Quy tắc: tên 1–2 ký tự ở mọi đuôi; trên đuôi mới (.xyz, .one, .fun…) và đuôi quốc gia hay bán giá cao (.io, .ai, .co…):
+ * tên 3–4 ký tự hoặc là một từ tiếng Anh phổ thông.
+ */
+function dc_premium_hint(string $domain): string
+{
+    $labels = explode('.', strtolower($domain));
+    $suffix = dc_suffix_len($labels);
+    $name   = $labels[count($labels) - $suffix - 1] ?? '';
+    $tld    = (string) end($labels);
+    if ($name === '') {
+        return '';
+    }
+    if (strlen($name) <= 2) {
+        return 'tên chỉ ' . strlen($name) . ' ký tự';
+    }
+    $plain = $suffix > 1 || in_array($tld, DC_PLAIN_TLDS, true) || (strlen($tld) === 2 && !in_array($tld, DC_PREMIUM_CC, true));
+    if ($plain) {
+        return '';
+    }
+    if (strlen($name) <= 4) {
+        return 'tên ngắn ' . strlen($name) . ' ký tự trên đuôi .' . $tld;
+    }
+    return isset(dc_words()[$name]) ? 'từ phổ thông “' . $name . '” trên đuôi .' . $tld : '';
+}
+
+/** Từ tiếng Anh phổ thông 3–8 chữ (app/data/words.txt). */
+function dc_words(): array
+{
+    static $w = null;
+    if ($w === null) {
+        $w = [];
+        foreach (@file(__DIR__ . '/data/words.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $l) {
+            if ($l[0] !== '#') {
+                $w[$l] = true;
+            }
+        }
+    }
+    return $w;
 }
 
 /** Tách văn bản dán vào thành danh sách tên miền (bỏ trùng). Trả về [[domain, tld], …], số dòng bỏ. */
@@ -456,6 +542,18 @@ function dc_run(array $items, int $seconds = 20): int
             $r['note']  = 'Lỗi khi tra cứu: ' . short($e->getMessage(), 120);
         }
         $v = dc_verdict($r);
+        if ($v === 'available') {
+            // Hỏi thêm DNS: còn máy chủ tên miền thì không thể là tên trống
+            $dns = dc_dns((string) $it['domain']);
+            if ($dns['found']) {
+                $v        = 'registered';
+                $r['ns']  = $dns['ns'];
+                $r['note'] = 'Nhà quản lý đuôi không trả về bản ghi nhưng DNS vẫn có máy chủ tên miền: nhiều khả năng đã có người dùng, cần xác nhận tay';
+            } elseif (($why = dc_premium_hint((string) $it['domain'])) !== '') {
+                $v         = 'premium';
+                $r['note'] = 'Chưa ai đăng ký nhưng ' . $why . ': thường bị giữ lại hoặc bán giá cao cấp, xem giá ở nhà đăng ký';
+            }
+        }
         if ($v === 'error') {
             $tries = (int) $it['tries'] + 1;
             // Giữ kết quả cũ nếu đã có; thử lại sau 2, 5, 15 phút, rồi thôi
@@ -586,14 +684,15 @@ function dc_manual_url(string $domain, string $tld): string
 function dc_export_rows(array $items): array
 {
     $out = [['STT', 'Tên miền', 'Kết quả', 'Ngày đăng ký', 'Ngày hết hạn', 'Còn (ngày)', 'Nhà đăng ký', 'Trạng thái', 'Name server', 'Nguồn', 'Ngày kiểm tra', 'Ghi chú',
-        'Số link', 'Trang thấy link', 'Wayback từ', 'Wayback đến', 'Số năm có bản lưu', 'Tiêu đề cũ', 'Dấu hiệu spam', 'Ref domain (CC)', 'Điểm CC']];
+        'Số link', 'Trang thấy link', 'Wayback từ', 'Wayback đến', 'Số năm có bản lưu', 'Tiêu đề cũ', 'Dấu hiệu spam', 'RD chất lượng ước tính (Common Crawl)', 'Điểm CC', 'DR Ahrefs', 'RD Ahrefs', 'Backlink Ahrefs']];
     foreach (array_values($items) as $i => $it) {
         $left  = dc_days_left($it['expires_on']);
         $out[] = [$i + 1, $it['domain'], DC_VERDICTS[$it['verdict']][0] ?? $it['verdict'], lc_dt($it['created_on'], 'd/m/Y'), lc_dt($it['expires_on'], 'd/m/Y'),
             $left === null ? '' : $left, (string) $it['registrar'], (string) $it['statuses'], (string) $it['nameservers'], strtoupper((string) $it['source']), lc_dt($it['checked_at']), (string) $it['note'],
             (int) ($it['refs'] ?? 0) ?: '', (string) ($it['ref_url'] ?? ''), dh_ymd($it['wb_first'] ?? null), dh_ymd($it['wb_last'] ?? null),
             ($it['wb_state'] ?? '') === 'done' ? (int) $it['wb_years'] : '', (string) ($it['wb_title'] ?? ''), (string) ($it['wb_flag'] ?? ''),
-            ($it['cc_rel'] ?? null) !== null ? (int) $it['cc_rd'] : '', ($it['cc_score'] ?? null) !== null ? (int) $it['cc_score'] : ''];
+            ($it['cc_rel'] ?? null) !== null ? (int) $it['cc_rd'] : '', ($it['cc_score'] ?? null) !== null ? (int) $it['cc_score'] : '',
+            ($it['ah_dr'] ?? null) !== null ? (float) $it['ah_dr'] : '', ($it['ah_rd'] ?? null) !== null ? (int) $it['ah_rd'] : '', ($it['ah_bl'] ?? null) !== null ? (int) $it['ah_bl'] : ''];
     }
     return $out;
 }
@@ -602,4 +701,174 @@ function dc_export_rows(array $items): array
 function dh_ymd(?string $d): string
 {
     return $d && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m) ? $m[3] . '/' . $m[2] . '/' . $m[1] : '';
+}
+
+/**
+ * Sửa một lần sau khi cập nhật v0.11.0: tên đúng là đuôi (com.tr, org.tr…) -> Không hợp lệ;
+ * tên "Có thể đăng ký" được check lại để hỏi thêm DNS và đoán tên bị giữ / giá cao cấp.
+ */
+function dc_fix_once(): int
+{
+    if (setting('dc_fix_011') === '1') {
+        return 0;
+    }
+    $n = 0;
+    foreach (rows("SELECT id, domain FROM dc_items WHERE verdict <> 'invalid'") as $it) {
+        if (dc_is_suffix((string) $it['domain'])) {
+            q("UPDATE dc_items SET verdict = 'invalid', note = ?, next_check_at = NULL WHERE id = ?", ['Đây là đuôi tên miền (như .' . $it['domain'] . '), không phải tên miền đăng ký được', $it['id']]);
+            $n++;
+        }
+    }
+    q("UPDATE dc_items SET next_check_at = ? WHERE verdict = 'available'", [now()]);
+    setting_save('dc_fix_011', '1');
+    return $n;
+}
+
+/* ---------- Chỉ số Ahrefs nhập từ file Batch Analysis ---------- */
+
+function ah_columns(): array
+{
+    return [
+        'ALTER TABLE dc_items ADD COLUMN ah_dr DOUBLE NULL',
+        'ALTER TABLE dc_items ADD COLUMN ah_rd INT NULL',
+        'ALTER TABLE dc_items ADD COLUMN ah_bl BIGINT NULL',
+        'ALTER TABLE dc_items ADD COLUMN ah_at DATETIME NULL',
+    ];
+}
+
+/** Đọc bảng (dòng x cột) từ file .xlsx (sheet đầu tiên) hoặc CSV / TSV (UTF-8, UTF-16 như file Ahrefs). */
+function ah_read_table(string $path, string $name): array
+{
+    $raw = (string) file_get_contents($path);
+    if (str_starts_with($raw, "PK\x03\x04")) {
+        return ah_read_xlsx($path);
+    }
+    $text  = dh_utf8($raw);
+    $first = strtok($text, "\n") ?: '';
+    $delim = "\t";
+    $best  = -1;
+    foreach (["\t", ',', ';', '|'] as $d) {
+        if (substr_count($first, $d) > $best) {
+            $best  = substr_count($first, $d);
+            $delim = $d;
+        }
+    }
+    $fh = fopen('php://temp', 'r+');
+    fwrite($fh, $text);
+    rewind($fh);
+    $out = [];
+    while (($r = fgetcsv($fh, 0, $delim, '"', '')) !== false) {
+        $out[] = $r;
+    }
+    return $out;
+}
+
+/** Sheet đầu tiên của file .xlsx thành mảng dòng (chỉ đọc giá trị, không cần thư viện ngoài). */
+function ah_read_xlsx(string $path): array
+{
+    if (!class_exists('ZipArchive')) {
+        throw new RuntimeException('Máy chủ thiếu ZipArchive nên chưa đọc được file .xlsx; hãy xuất CSV từ Ahrefs.');
+    }
+    $z = new ZipArchive();
+    if ($z->open($path) !== true) {
+        throw new RuntimeException('File .xlsx bị hỏng.');
+    }
+    $strings = [];
+    if (($ss = $z->getFromName('xl/sharedStrings.xml')) !== false) {
+        $d = new DOMDocument();
+        @$d->loadXML($ss, LIBXML_NONET | LIBXML_COMPACT);
+        foreach ($d->getElementsByTagName('si') as $si) {
+            $strings[] = $si->textContent;
+        }
+    }
+    // Sheet đầu tiên theo workbook.xml -> workbook.xml.rels
+    $sheet = 'xl/worksheets/sheet1.xml';
+    $wb    = $z->getFromName('xl/workbook.xml');
+    $rels  = $z->getFromName('xl/_rels/workbook.xml.rels');
+    if ($wb !== false && $rels !== false && preg_match('/<sheet\b[^>]*\br:id="([^"]+)"/', $wb, $m) && preg_match('/<Relationship\b[^>]*Id="' . preg_quote($m[1], '/') . '"[^>]*Target="([^"]+)"/', $rels, $t)) {
+        $sheet = str_starts_with($t[1], '/') ? ltrim($t[1], '/') : 'xl/' . $t[1];
+    }
+    $xml = $z->getFromName($sheet);
+    $z->close();
+    if ($xml === false) {
+        throw new RuntimeException('Không thấy sheet dữ liệu trong file .xlsx.');
+    }
+    $d = new DOMDocument();
+    @$d->loadXML($xml, LIBXML_NONET | LIBXML_COMPACT | LIBXML_PARSEHUGE);
+    $out = [];
+    foreach ($d->getElementsByTagName('row') as $row) {
+        $r = [];
+        foreach ($row->getElementsByTagName('c') as $c) {
+            $ref = $c->getAttribute('r');
+            $col = 0;
+            for ($i = 0; $i < strlen($ref) && ctype_alpha($ref[$i]); $i++) {
+                $col = $col * 26 + (ord(strtoupper($ref[$i])) - 64);
+            }
+            $col = max(0, $col - 1);
+            $t   = $c->getAttribute('t');
+            $v   = $c->getElementsByTagName('v')->item(0)?->textContent;
+            $val = match ($t) {
+                's'       => $strings[(int) $v] ?? '',
+                'inlineStr' => $c->textContent,
+                default   => $v ?? '',
+            };
+            $r[$col] = $val;
+        }
+        if ($r) {
+            $max = max(array_keys($r));
+            $out[] = array_replace(array_fill(0, $max + 1, ''), $r);
+        }
+    }
+    return $out;
+}
+
+/**
+ * Gắn chỉ số Ahrefs (DR, ref domain, backlink) từ file Batch Analysis vào các tên trong một lô.
+ * Trả về ['rows' => số dòng dữ liệu, 'matched' => số tên khớp, 'missing' => [tên trong file không có trong lô…]].
+ */
+function ah_import(int $batchId, array $table): array
+{
+    $head = array_map(fn($h) => strtolower(trim((string) $h, " \t\"'\xEF\xBB\xBF")), $table[0] ?? []);
+    $find = function (array $want, array $avoid = []) use ($head): ?int {
+        foreach ($want as $w) {
+            foreach ($head as $i => $h) {
+                if (str_starts_with($h, $w) && !array_filter($avoid, fn($a) => str_contains($h, $a))) {
+                    return $i;
+                }
+            }
+        }
+        return null;
+    };
+    $cT  = $find(['target', 'domain', 'url'], ['rating']);
+    $cDr = $find(['domain rating', 'dr']);
+    $cRd = $find(['ref. domains / all', 'ref. domains', 'referring domains', 'ref domains'], ['dofollow', 'followed']) ?? $find(['ref. domains', 'referring domains']);
+    $cBl = $find(['backlinks / all', 'backlinks'], ['dofollow', 'followed']) ?? $find(['backlinks']);
+    if ($cT === null || ($cDr === null && $cRd === null)) {
+        throw new RuntimeException('File cần có cột "Target" và ít nhất một cột "Domain Rating" hoặc "Ref. domains" (file Batch Analysis của Ahrefs).');
+    }
+    $num     = fn($v) => ($v === null || trim((string) $v) === '' || !is_numeric(str_replace([',', ' '], '', (string) $v))) ? null : (float) str_replace([',', ' '], '', (string) $v);
+    $matched = 0;
+    $missing = [];
+    $rows    = 0;
+    db()->beginTransaction();
+    foreach (array_slice($table, 1) as $r) {
+        $t = trim((string) ($r[$cT] ?? ''));
+        if ($t === '') {
+            continue;
+        }
+        $rows++;
+        $d  = dc_norm($t);
+        $id = $d ? val('SELECT id FROM dc_items WHERE batch_id = ? AND domain = ?', [$batchId, $d[0]]) : null;
+        if (!$id) {
+            $missing[] = $t;
+            continue;
+        }
+        $dr = $cDr !== null ? $num($r[$cDr] ?? null) : null;
+        $rd = $cRd !== null ? $num($r[$cRd] ?? null) : null;
+        $bl = $cBl !== null ? $num($r[$cBl] ?? null) : null;
+        q('UPDATE dc_items SET ah_dr = ?, ah_rd = ?, ah_bl = ?, ah_at = ? WHERE id = ?', [$dr, $rd === null ? null : (int) $rd, $bl === null ? null : (int) $bl, now(), $id]);
+        $matched++;
+    }
+    db()->commit();
+    return ['rows' => $rows, 'matched' => $matched, 'missing' => $missing];
 }

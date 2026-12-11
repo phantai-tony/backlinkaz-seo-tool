@@ -94,7 +94,7 @@ final class Catalog
             'linkcheck'  => ['group' => 'index', 'status' => 'live', 'path' => '/link-check', 'needs' => 'lc', 'name' => ['vi' => 'Check link', 'en' => 'Link checker'],
                 'desc' => ['vi' => 'Mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng của từng link, có hoặc không hỏi Google.']],
             'refdomain'  => ['group' => 'index', 'status' => 'live', 'path' => '/refdomains', 'name' => ['vi' => 'Check ref domain', 'en' => 'Referring domains'],
-                'desc' => ['vi' => 'Số tên miền trỏ link về và điểm uy tín của bất kỳ tên miền nào, tính từ dữ liệu mở Common Crawl, miễn phí.']],
+                'desc' => ['vi' => 'Ước tính số website thật trỏ link về (RD chất lượng) và điểm uy tín của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl, miễn phí.']],
             'textlink'   => ['group' => 'index', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Check textlink', 'en' => 'Text link checker'],
                 'desc' => ['vi' => 'Bài báo còn chứa link đúng URL của khách không, đúng anchor và dofollow không.']],
             'keywords'   => ['group' => 'kw', 'status' => 'live', 'path' => '/sites?go=keywords', 'name' => ['vi' => 'Kế hoạch từ khóa', 'en' => 'Keyword plan'],

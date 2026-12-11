@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.11.1 (11/12/2026)
+
+- Trang lô check tên miền (cả lô quét domain từ website): **bấm tiêu đề cột để sắp xếp**: tên miền, kết quả, ngày đăng ký, ngày hết hạn / còn lại, lịch sử Wayback, nhà đăng ký; bấm lại để đảo chiều. Ô "Xếp theo" có thêm các cách này; lọc kết quả, lọc đuôi và số tên mỗi trang giữ nguyên.
+- Check ref domain: **bấm tiêu đề cột để sắp xếp** (tên miền, RD chất lượng, điểm CC, hạng) và **lọc theo đuôi** (.com, .net, .io…, kèm số tên); Xuất Excel / CSV theo đúng các tên đang hiện và thứ tự đang xếp. Trang danh sách ref domain cũng sắp xếp được.
+
+## v0.11.0 (10/12/2026)
+
+- **Nhận đúng tên miền theo danh sách đuôi đầy đủ** (Public Suffix List): `com.tr`, `org.tr`, `in.th`, `co.uk`… không còn bị coi là tên miền "Có thể đăng ký"; `x.y.co.kr` lấy đúng `y.co.kr`. Tên đã nhận nhầm trong các lô cũ tự chuyển sang "Không hợp lệ".
+- Kết luận mới **"Có thể bị giữ / giá cao cấp"**: tên chưa ai đăng ký nhưng chỉ 1–2 ký tự, hoặc 3–4 ký tự / là từ tiếng Anh phổ thông trên đuôi mới (.xyz, .one, .fun, .tech…) và đuôi hay bán giá cao (.io, .ai, .co…).
+- Trước khi kết luận "Có thể đăng ký", tool **hỏi thêm DNS**: tên còn máy chủ tên miền thì chuyển sang "Đã đăng ký" kèm ghi chú cần xác nhận tay. Các tên "Có thể đăng ký" trong lô cũ được check lại tự động.
+- **Nhập chỉ số Ahrefs** vào lô từ file Batch Analysis (.xlsx hoặc CSV): gắn DR, ref domain, backlink cho từng tên, xếp theo "DR Ahrefs cao nhất" / "RD Ahrefs nhiều nhất", thêm 3 cột khi xuất file.
+- Số từ Common Crawl đổi tên thành **"RD chất lượng (ước tính)"** và ghi rõ vì sao thấp hơn Ahrefs. Schema 10.
+
 ## v0.10.2 (10/12/2026)
 
 - Sửa lỗi trang Check ref domain báo "Allowed memory size … exhausted": trước đây mỗi lần tra giữ tới 48 ô dữ liệu đã giải nén (khoảng 3 MB mỗi ô) trong bộ nhớ, vượt giới hạn 128 MB của PHP.
