@@ -892,3 +892,12 @@ th.sortable[aria-sort]{color:var(--pri)}
   .gi-nav a{border-left-width:1px;border-radius:6px}
   .gi-nav a.on{border-color:var(--pri)}
 }
+/* v0.22.1: tiêu đề nhóm rõ hơn (menu trái và menu Cơ hội từ Google) */
+.navhead{display:flex;align-items:center;gap:8px;margin:10px 0 2px;padding:12px 10px 6px;border-top:1px solid rgba(255,255,255,.09);color:#e3eaf7;font-size:11.5px;font-weight:700;letter-spacing:.08em}
+.navhead::before{content:"";flex:0 0 auto;width:3px;height:12px;border-radius:2px;background:var(--accent)}
+.gi-nav .gi-ng{display:flex;align-items:center;gap:8px;margin:16px 0 6px;padding:7px 10px;border-radius:6px;background:#f1f4f9;color:#16233f;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.gi-nav .gi-ng:first-child{margin-top:0}
+.gi-nav .gi-ng::before{content:"";flex:0 0 auto;width:4px;height:14px;border-radius:2px;background:var(--pri)}
+.gi-nav .gi-ng-content::before{background:#d97706}
+.gi-nav .gi-ng-tech::before{background:#dc2626}
+.gi-nav .gi-ng-site::before{background:#16a34a}

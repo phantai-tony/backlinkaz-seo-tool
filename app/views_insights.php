@@ -372,7 +372,7 @@ function page_insights(int $id): void
     [$title, $desc, $todo] = GI_CATS[$i];
     $nav = '<nav class="gi-nav" aria-label="Nhóm phân tích">';
     foreach (GI_GROUPS as $g => $gname) {
-        $nav .= '<p class="gi-ng">' . e($gname) . '</p>';
+        $nav .= '<p class="gi-ng gi-ng-' . $g . '">' . e($gname) . '</p>';
         foreach (GI_CATS as $k => [$t, , , $grp]) {
             if ($grp === $g) {
                 $nav .= '<a href="' . e(url('/sites/' . $id . '/insights', ['i' => $k])) . '"' . ($k === $i ? ' class="on" aria-current="page"' : '') . '><span>' . e($t) . '</span><b class="' . ($sum[$k][0] ? '' : 'z') . '">' . gx_n($sum[$k][0]) . '</b></a>';
