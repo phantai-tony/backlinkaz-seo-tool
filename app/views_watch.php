@@ -37,7 +37,9 @@ function dw_pick_list(int $userId): int
 /** Dấu "Đang theo dõi" cạnh tên miền ở các lô check. */
 function dw_mark_html(array $lists): string
 {
-    return '<small class="cellnote dw-mark" title="Đang theo dõi ở lô: ' . e(implode(', ', $lists)) . '">★ Đang theo dõi' . (count($lists) === 1 ? ' · ' . e(short($lists[0], 30)) : ' · ' . count($lists) . ' lô') . '</small>';
+    $first = (int) array_key_first($lists);
+    return '<small class="cellnote dw-mark" title="Đang theo dõi ở lô: ' . e(implode(', ', $lists)) . '. Bấm để mở lô (chuyển lô, bỏ theo dõi ở đó)">★ Đang theo dõi · <a href="' . e(dw_url($first)) . '">'
+        . (count($lists) === 1 ? e(short((string) $lists[$first], 30)) : e(short((string) $lists[$first], 24)) . ' +' . (count($lists) - 1) . ' lô') . '</a></small>';
 }
 
 function dw_kpis_html(array $s): string
@@ -54,7 +56,7 @@ function dw_kpis_html(array $s): string
 }
 
 /** Một dòng tên miền theo dõi. $lists: [id => tên] (hiện cột lô khi xem nhiều lô). */
-function dw_row_html(array $it, ?array $lists, array $events, bool $tick = true): string
+function dw_row_html(array $it, ?array $lists, array $events, bool $tick = true, bool $acts = false): string
 {
     $left = dc_days_left($it['expires_on']);
     $leftTxt = $left === null ? '<span class="muted">—</span>' : ($left < 0 ? '<b class="hot">Quá ' . lc_n(-$left) . ' ngày</b>' : ($left <= DC_SOON_DAYS ? '<b class="warn-text">' . lc_n($left) . ' ngày</b>' : lc_n($left) . ' ngày'));
@@ -80,7 +82,9 @@ function dw_row_html(array $it, ?array $lists, array $events, bool $tick = true)
         . ($tick ? '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $it['id'] . '" aria-label="Chọn ' . e($it['domain']) . '"></td>' : '')
         . '<td class="dc-domain" data-v="' . e($it['domain']) . '"><b>' . e($it['domain']) . '</b>' . ($met ? '<small class="cellnote">' . e(implode(' · ', $met)) . '</small>' : '')
         . ($lists !== null ? '<small class="cellnote">Lô: <a href="' . e(dw_url((int) $it['list_id'])) . '">' . e($lists[$it['list_id']] ?? '') . '</a></small>' : '')
-        . ($it['origin'] ? '<small class="cellnote muted" title="Nơi thêm vào theo dõi">Từ: ' . e(short((string) $it['origin'], 50)) . '</small>' : '') . '</td>'
+        . ($it['origin'] ? '<small class="cellnote muted" title="Nơi thêm vào theo dõi">Từ: ' . e(short((string) $it['origin'], 50)) . '</small>' : '')
+        . ($acts ? '<small class="cellnote dw-acts"><button class="textbtn" name="one_move" value="' . (int) $it['id'] . '" title="Chuyển tên này sang lô chọn ở ô &quot;Chuyển sang lô&quot; trên bảng">Chuyển lô</button> · '
+            . '<button class="textbtn danger" name="one_remove" value="' . (int) $it['id'] . '" data-lc-confirm="Bỏ theo dõi ' . e($it['domain']) . '?">Bỏ theo dõi</button></small>' : '') . '</td>'
         . '<td class="dc-res" data-v="' . array_search(dw_group((string) $it['verdict']), array_keys(DW_GROUPS), true) . '">' . dc_vbadge((string) $it['verdict']) . ($it['info'] ? '<small class="cellnote">' . e(short((string) $it['info'], 140)) . '</small>' : '')
         . ($it['change_text'] ? '<small class="cellnote dw-change' . ($recent ? ' on' : '') . '">' . e((string) $it['change_text']) . ' · ' . e(lc_dt($it['changed_at'], 'd/m')) . '</small>' : '') . $hist . '</td>'
         . '<td class="nowrap" data-v="' . e((string) $it['expires_on']) . '">' . ($it['expires_on'] ? e(lc_dt($it['expires_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
@@ -231,16 +235,19 @@ function page_dw_list(int $id): void
     foreach ($others as $o) {
         $move .= '<option value="' . (int) $o['id'] . '">' . e($o['name']) . '</option>';
     }
+    $move .= '<option value="new"' . ($others ? '' : ' selected') . '>+ Lô mới…</option>';
     $h .= '<form method="post" action="' . e(dw_url($id)) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="g" value="' . e($g) . '">'
-        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để tra lại, chuyển lô, xuất file hoặc bỏ theo dõi. Bấm tiêu đề cột để sắp xếp; ghi chú sửa ngay trên bảng rồi bấm Lưu.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
+        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng (hoặc bấm “Chuyển lô” / “Bỏ theo dõi” dưới mỗi tên) để chuyển lô, bỏ theo dõi, tra lại hoặc xuất file. Bấm tiêu đề cột để sắp xếp; ghi chú sửa ngay trên bảng rồi bấm Lưu.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
         . '<button class="btn" name="act" value="recheck" data-dc-need disabled>Tra lại ngay</button>'
-        . ($move ? '<span class="dw-move lc-on"><select name="to" aria-label="Chuyển sang lô">' . $move . '</select><button class="btn quiet" name="act" value="move" data-dc-need disabled>Chuyển lô</button></span>' : '')
         . '<button class="btn quiet" name="act" value="export" data-dc-need disabled>Xuất Excel tên đã chọn</button>'
-        . '<button class="btn quiet lc-danger lc-on" name="act" value="remove" data-dc-need disabled data-lc-confirm="Bỏ theo dõi các tên đã chọn?">Bỏ theo dõi</button></div>'
+        . '<button class="btn quiet lc-danger" name="act" value="remove" data-dc-need disabled data-lc-confirm="Bỏ theo dõi các tên đã chọn? Lịch sử của các tên này cũng bị xóa.">Bỏ theo dõi</button>'
+        . '<span class="dw-pick dw-move"><label>Chuyển sang lô <select name="to" data-dw-to aria-label="Chuyển sang lô">' . $move . '</select></label>'
+        . '<input name="to_new" maxlength="150" placeholder="Tên lô mới, ví dụ Finance" aria-label="Tên lô mới" data-dw-newname' . ($others ? ' hidden' : '') . '>'
+        . '<button class="btn quiet" name="act" value="move" data-dc-need disabled>Chuyển lô</button></span></div>'
         . '<section class="panel flush"><table class="lc-table dc-table dw-table" data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th>'
         . '<th data-sort="text">Tên miền</th><th data-sort="num">Kết quả</th><th data-sort="text">Ngày hết hạn</th><th data-sort="num">Còn lại</th><th>Nhà đăng ký</th><th data-sort="text">Ghi chú</th></tr></thead><tbody>';
     foreach ($items as $it) {
-        $h .= dw_row_html($it, null, $ev[$it['id']] ?? []);
+        $h .= dw_row_html($it, null, $ev[$it['id']] ?? [], true, true);
     }
     if (!$items) {
         $h .= '<tr><td colspan="7" class="muted">' . ($g !== '' ? 'Không có tên nào ở mục này.' : 'Lô chưa có tên nào. Thêm ở ô dưới, hoặc bấm “＋ theo dõi” ở lô Check tên miền / Check ref domain.') . '</td></tr>';
@@ -295,6 +302,13 @@ function do_dw_list(int $id): never
     $act  = (string) ($_POST['act'] ?? '');
     $keep = ($g = (string) ($_POST['g'] ?? '')) !== '' ? ['g' => $g] : [];
     $ids  = array_values(array_filter(array_map('intval', (array) ($_POST['ids'] ?? []))));
+    // Nút ở cuối từng dòng: chỉ tên đó
+    foreach (['one_move' => 'move', 'one_remove' => 'remove'] as $k => $a) {
+        if (isset($_POST[$k])) {
+            $act = $a;
+            $ids = [(int) $_POST[$k]];
+        }
+    }
     $in   = $ids ? ' AND id IN (' . implode(',', array_slice($ids, 0, DW_MAX_ITEMS)) . ')' : null;
     switch ($act) {
         case 'add':
@@ -316,8 +330,16 @@ function do_dw_list(int $id): never
             flash($n ? 'Đã xếp ' . lc_n($n) . ' tên để tra lại (vài phút).' : 'Chưa tick tên nào.', $n ? 'ok' : 'err');
             break;
         case 'move':
-            $to = (int) ($_POST['to'] ?? 0);
-            if ($in && $to && dw_list($to, $uid)) {
+            $to = (string) ($_POST['to'] ?? '') === 'new' ? dw_list_create($uid, (string) ($_POST['to_new'] ?? '')) : (int) ($_POST['to'] ?? 0);
+            if ($to === $id) {
+                flash('Tên đã ở lô này rồi.', 'err');
+                break;
+            }
+            if (!$in) {
+                flash('Chưa chọn tên nào để chuyển.', 'err');
+                break;
+            }
+            if ($to && dw_list($to, $uid)) {
                 // Tên đã có ở lô đích thì bỏ bản ở lô này
                 $have = array_flip(array_column(rows('SELECT domain FROM dw_items WHERE list_id = ?', [$to]), 'domain'));
                 $n    = 0;
@@ -325,7 +347,8 @@ function do_dw_list(int $id): never
                     isset($have[$it['domain']]) ? q('DELETE FROM dw_items WHERE id = ?', [$it['id']]) : q('UPDATE dw_items SET list_id = ? WHERE id = ?', [$to, $it['id']]);
                     $n++;
                 }
-                flash('Đã chuyển ' . lc_n($n) . ' tên sang lô khác.');
+                $tl = dw_list($to, $uid);
+                flash('Đã chuyển ' . lc_n($n) . ' tên sang lô “' . $tl['name'] . '”.');
             }
             break;
         case 'export':
@@ -334,7 +357,9 @@ function do_dw_list(int $id): never
             }
             break;
         case 'remove':
-            if ($in) {
+            if (!$in) {
+                flash('Chưa chọn tên nào.', 'err');
+            } else {
                 $gone = array_column(rows('SELECT id FROM dw_items WHERE list_id = ?' . $in, [$id]), 'id');
                 if ($gone) {
                     q('DELETE FROM dw_events WHERE item_id IN (' . implode(',', array_map('intval', $gone)) . ')');

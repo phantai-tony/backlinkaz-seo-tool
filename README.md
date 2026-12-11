@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.14.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.14.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
 ## Nâng cấp lên v0.14.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.14.0: `bash /root/deploy-tool.sh`. Schema 13: thêm bảng `dw_lists`, `dw_items`, `dw_events` (tự tạo ở lần mở trang đầu tiên).

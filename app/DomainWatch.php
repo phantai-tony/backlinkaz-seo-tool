@@ -227,7 +227,7 @@ function dw_stats(int $userId, int $listId = 0): array
     return $s;
 }
 
-/** Các tên (đã chuẩn hóa) của người dùng đang được theo dõi: [tên => [tên lô, …]]. */
+/** Các tên (đã chuẩn hóa) của người dùng đang được theo dõi: [tên => [id lô => tên lô, …]]. */
 function dw_watched(int $userId, array $domains): array
 {
     if (!$domains) {
@@ -236,8 +236,8 @@ function dw_watched(int $userId, array $domains): array
     $out = [];
     foreach (array_chunk(array_values(array_unique($domains)), 500) as $chunk) {
         $in = implode(',', array_fill(0, count($chunk), '?'));
-        foreach (rows("SELECT i.domain, l.name FROM dw_items i JOIN dw_lists l ON l.id = i.list_id WHERE i.user_id = ? AND i.domain IN ($in)", array_merge([$userId], $chunk)) as $r) {
-            $out[$r['domain']][] = $r['name'];
+        foreach (rows("SELECT i.domain, l.id, l.name FROM dw_items i JOIN dw_lists l ON l.id = i.list_id WHERE i.user_id = ? AND i.domain IN ($in)", array_merge([$userId], $chunk)) as $r) {
+            $out[$r['domain']][(int) $r['id']] = $r['name'];
         }
     }
     return $out;
