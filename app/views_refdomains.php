@@ -90,7 +90,8 @@ function rd_lot_url(int $id): string
 }
 
 /** Bảng kết quả (lọc đuôi, sắp xếp, xuất file, lấy danh sách). $export: địa chỉ nhận form xuất file. */
-function rd_results_html(array $list, array $hit, int $bad, string $export, string $title = 'Kết quả'): string
+/** $watch (trang lô đã lưu): ['lot' => id, 'name' => tên lô, 'watched' => dw_watched()] để thêm vào Domain theo dõi. */
+function rd_results_html(array $list, array $hit, int $bad, string $export, string $title = 'Kết quả', array $watch = []): string
 {
     $keep = '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '" data-rd-domains>';
     $tlds = [];
@@ -108,13 +109,18 @@ function rd_results_html(array $list, array $hit, int $bad, string $export, stri
     $h      = '<section class="panel flush"><div class="panelhead pad rd-head"><h2>' . e($title) . ' <span class="muted">(<span data-rd-shown>' . lc_n(count($list)) . '</span> tên' . ($bad ? ', bỏ ' . lc_n($bad) . ' dòng không phải tên miền' : '') . ')</span></h2>'
         . '<label class="dc-sort">Đuôi <select data-rd-tld aria-label="Lọc theo đuôi tên miền">' . $opts . '</select></label>'
         . '<form method="post" action="' . e($export) . '" class="rd-exp" data-rd-export>' . csrf_field() . $keep
-        . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form></div>'
+        . '<button class="btn quiet" name="fmt" value="xlsx">Xuất Excel</button><button class="btn quiet" name="fmt" value="csv">Xuất CSV</button></form>'
+        . ($watch ? '<form id="rd-watch" method="post" action="' . e(url('/domain-watch/add')) . '" class="rd-exp dw-pick" data-rd-export>' . csrf_field() . '<input type="hidden" name="from" value="rd"><input type="hidden" name="lot" value="' . (int) $watch['lot'] . '">'
+            . '<input type="hidden" name="domains" value="' . e(implode("\n", $list)) . '" data-rd-domains><label>Lô theo dõi ' . dw_select((int) current_user()['id'], (string) $watch['name']) . '</label>'
+            . '<button class="btn quiet" data-lc-confirm="Đưa mọi tên đang hiện (theo bộ lọc đuôi) vào lô theo dõi đã chọn?" title="Đưa mọi tên đang hiện vào lô theo dõi">Theo dõi tên đang hiện</button></form>' : '')
+        . '</div>'
         . '<p class="hint rd-tip">Bấm tiêu đề cột để sắp xếp. Xuất file theo đúng các tên đang hiện (đã lọc đuôi) và thứ tự đang xếp.</p>'
         . '<table class="lc-table rd-table" data-sort-table><thead><tr>' . $sortTh('#', 'num', 'num') . $sortTh('Tên miền', 'text') . $sortTh('RD chất lượng (ước tính)', 'num', 'num')
         . $sortTh('Điểm CC', 'num') . $sortTh('Hạng', 'num', 'num') . ($edges ? '<th></th>' : '') . '</tr></thead><tbody>';
     foreach ($list as $i => $d) {
         $r  = $hit[$d] ?? null;
-        $h .= '<tr data-tld="' . e(substr($d, strpos($d, '.') + 1)) . '" data-domain="' . e($d) . '"><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($d) . '"><b>' . e($d) . '</b></td>'
+        $h .= '<tr data-tld="' . e(substr($d, strpos($d, '.') + 1)) . '" data-domain="' . e($d) . '"><td class="num muted" data-v="' . ($i + 1) . '">' . ($i + 1) . '</td><td data-v="' . e($d) . '"><b>' . e($d) . '</b>'
+            . ($watch ? (isset($watch['watched'][$d]) ? dw_mark_html($watch['watched'][$d]) : ' <button class="textbtn dw-add" form="rd-watch" name="domain" value="' . e($d) . '" title="Thêm tên này vào lô theo dõi đang chọn">＋ theo dõi</button>') : '') . '</td>'
             . '<td class="num" data-v="' . ($r ? $r['rd'] : 0) . '">' . ($r ? '<b>' . lc_n($r['rd']) . '</b>' : '<span class="muted" title="Không có trong dữ liệu: chưa thấy website nào trỏ tới">0</span>') . '</td>'
             . '<td data-v="' . ($r['score'] ?? '') . '">' . rd_score_html($r['score'] ?? null, $r['pos'] ?? null) . '</td><td class="num" data-v="' . ($r && $r['pos'] ? -$r['pos'] : '') . '">' . ($r && $r['pos'] ? '#' . lc_n($r['pos']) : '<span class="muted">—</span>') . '</td>'
             . ($edges ? '<td class="nowrap">' . ($r && $r['rd'] ? '<form method="post" action="' . e(url('/refdomains/lists')) . '">' . csrf_field() . '<input type="hidden" name="domain" value="' . e($d) . '"><button class="textbtn">Lấy danh sách</button></form>' : '') . '</td>' : '')
@@ -253,7 +259,7 @@ function page_rd_lot(int $id): void
     $h .= '<section class="panel"><div class="rd-lothead"><p class="hint">Tra lúc <b>' . e(lc_dt($l['created_at'])) . '</b>' . ($l['updated_at'] ? ', tra lại lúc <b>' . e(lc_dt($l['updated_at'])) . '</b>' : '')
         . ' · bản dữ liệu <b>' . e((string) $l['release_name']) . '</b> · ' . lc_n((int) $l['n']) . ' tên, <b>' . lc_n((int) $l['hits']) . '</b> tên có ref domain.</p>'
         . '<form method="post" action="' . e(rd_lot_url($id)) . '" class="rd-rename">' . csrf_field() . '<input name="name" value="' . e($l['name']) . '" maxlength="150" aria-label="Tên lô"><button class="btn quiet" name="act" value="rename">Đổi tên</button></form></div></section>';
-    $h .= rd_results_html($list, $hit, (int) $l['bad'], rd_lot_url($id));
+    $h .= rd_results_html($list, $hit, (int) $l['bad'], rd_lot_url($id), 'Kết quả', ['lot' => $id, 'name' => $l['name'], 'watched' => dw_watched((int) $user['id'], $list)]);
     $h .= '<section class="panel foot"><span class="hint">Kết quả lưu sẵn, mở lại không tốn lượt tra. <a href="' . e(url('/refdomains')) . '">Tra lô mới</a></span>'
         . '<form method="post" action="' . e(rd_lot_url($id)) . '" data-confirm="Xóa lô “' . e($l['name']) . '” khỏi lịch sử?">' . csrf_field() . '<button class="textbtn danger" name="act" value="delete">Xóa lô</button></form></section>';
     rd_render($l['name'], $h, [['Check ref domain', '/refdomains'], ['Lịch sử tra', '/refdomains']]);

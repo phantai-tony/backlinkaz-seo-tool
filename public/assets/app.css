@@ -691,3 +691,19 @@ th.sortable[aria-sort]{color:var(--pri)}
 /* v0.13.2: tên cần hỏi nhà đăng ký */
 .dc-vtabs a.t-info span{background:#e6edfd;color:var(--pri)}
 .dc-vtabs a.on.t-info{color:var(--pri)}
+/* v0.14.0: Domain theo dõi */
+.dw-pick{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.dw-pick label{display:inline-flex;gap:6px;align-items:center;margin:0;font-size:13px;color:var(--mut)}
+.dw-pick select{min-width:160px;max-width:240px}
+.dc-domain .dw-add{font-size:12px;margin-left:6px;padding:0}
+.dw-mark{color:#a86500}
+.dw-move{gap:6px}
+.dw-note{min-width:220px}
+.dw-note input{width:100%;min-width:160px;font-size:13px;padding:5px 8px}
+.dw-note .textbtn{font-size:12px;margin-top:2px}
+.dw-table tr.dw-new td{background:#fffbea}
+.dw-change{color:var(--mut)}
+.dw-change.on{color:#a86500;font-weight:600}
+.dw-hist{font-size:12px;margin-top:4px}
+.dw-hist summary{cursor:pointer;color:var(--pri)}
+.dw-hist ul{margin:4px 0 0;padding-left:16px}

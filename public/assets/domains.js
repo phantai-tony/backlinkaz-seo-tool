@@ -145,8 +145,7 @@
     });
   }
   // Xuất file theo các tên đang hiện, đúng thứ tự đang xếp
-  var exp = document.querySelector('form[data-rd-export]');
-  if (exp) {
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-rd-export]'), function (exp) {
     exp.addEventListener('submit', function () {
       var list = [];
       Array.prototype.forEach.call(document.querySelectorAll('table[data-sort-table] tbody tr'), function (r) {
@@ -155,5 +154,5 @@
       var inp = exp.querySelector('[data-rd-domains]');
       if (inp && list.length) inp.value = list.join('\n');
     });
-  }
+  });
 })();
