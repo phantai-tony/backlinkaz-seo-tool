@@ -27,6 +27,13 @@ return [
     'gsc_daily_limit'    => 1800,  // Google allows 2,000 URL inspections per site per day
     'rescan_days'        => 7,
 
+    // Dựng trang bằng Chrome (render JavaScript, v0.26.0). Mặc định tắt cho mọi website; cần cài Chrome trên máy chủ (xem README).
+    // 'chrome_bin'         => '/usr/bin/google-chrome-stable', // chỉ cần khi Chrome cài ở đường dẫn khác thường
+    // 'render_user'        => 'nobody', // tài khoản chạy Chrome khi cron chạy bằng root
+    // 'render_max_pages'   => 300,      // trần số trang dựng mỗi lần quét của một website
+    // 'render_wait_ms'     => 12000,    // chờ tối đa cho một trang
+    // 'render_min_free_mb' => 500,      // không mở Chrome khi RAM trống dưới mức này
+
     // Only for hosting without command-line cron: https://tool.backlinkaz.com/cron?key=THIS
     'cron_key' => '',
 

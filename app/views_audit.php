@@ -27,7 +27,7 @@ function scan_panel(int $id, array $st): string
     // A scan that was just requested has not reset the pages yet; the old numbers would show a full bar.
     $fresh = $crawl && ($st['job']['type'] ?? '') === 'sitemap';
     $pct   = $all && !$fresh ? (int) round(100 * $done / $all) : 0;
-    return '<div class="panel scan' . ($crawl ? '' : ' quiet') . '" id="scan" data-mode="' . ($crawl ? 'crawl' : 'gsc') . '" data-run="' . e(url('/sites/' . $id . '/run')) . '" data-csrf="' . e(csrf_token()) . '"><div class="scanhead"><b>' . ($crawl ? 'Đang quét website' : 'Đang hỏi Google về trạng thái index') . '</b><span id="scan-text">' . ($fresh ? 'Đang đọc sitemap' : $done . '/' . $all . ' URL' . (($st['job']['type'] ?? '') === 'extlinks' && ($st['job']['note'] ?? '') !== '' ? ', ' . e((string) $st['job']['note']) : '')) . '</span></div><div class="bar"><span id="scan-bar" style="width:' . $pct . '%"></span></div><p class="hint">' . ($crawl ? 'Trang tự cập nhật. Bạn có thể rời đi, việc quét vẫn tiếp tục ở nền.' : 'Kết quả quét đã đầy đủ. Bước này chỉ cập nhật cột Google, và vẫn chạy ở nền nếu bạn rời trang.') . '</p></div>';
+    return '<div class="panel scan' . ($crawl ? '' : ' quiet') . '" id="scan" data-mode="' . ($crawl ? 'crawl' : 'gsc') . '" data-run="' . e(url('/sites/' . $id . '/run')) . '" data-csrf="' . e(csrf_token()) . '"><div class="scanhead"><b>' . ($crawl ? 'Đang quét website' : 'Đang hỏi Google về trạng thái index') . '</b><span id="scan-text">' . ($fresh ? 'Đang đọc sitemap' : $done . '/' . $all . ' URL' . (in_array($st['job']['type'] ?? '', ['extlinks', 'render'], true) && ($st['job']['note'] ?? '') !== '' ? ', ' . e((string) $st['job']['note']) : '')) . '</span></div><div class="bar"><span id="scan-bar" style="width:' . $pct . '%"></span></div><p class="hint">' . ($crawl ? 'Trang tự cập nhật. Bạn có thể rời đi, việc quét vẫn tiếp tục ở nền.' : 'Kết quả quét đã đầy đủ. Bước này chỉ cập nhật cột Google, và vẫn chạy ở nền nếu bạn rời trang.') . '</p></div>';
 }
 
 /** "12 đã hết, 3 mới" for a scan, from the numbers stored when it finished. Empty for the first scan. */
@@ -81,7 +81,7 @@ function page_issues(int $id): void
     if ($delta !== '') {
         $h .= '<p class="verify">Lần quét ' . fmt_date($last['finished_at']) . ' so với lần trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Xem lỗi nào đã hết</a></p>';
     }
-    $h .= el_summary_line($id);
+    $h .= el_summary_line($id) . paged_line($id);
 
     $rows = '';
     foreach ($groups as $g) {
@@ -469,6 +469,18 @@ function el_summary_line(int $id): string
         . ($n('dead') ? ', <b class="hot">' . lc_n($c['dead'][1]) . ' tên miền đã chết</b>' : '')
         . ($n('broken') ? ', ' . lc_n($n('broken')) . ' link hỏng' : '')
         . '. <a href="' . e(url('/sites/' . $id . '/outlinks')) . '">Xem danh sách</a></p>';
+}
+
+/** v0.26.0: một dòng cho biết công cụ đã nhận ra bao nhiêu trang phân trang và không báo những gì ở đó. */
+function paged_line(int $id): string
+{
+    $n = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND paged >= 2 AND crawled_at IS NOT NULL', [$id]);
+    if ($n === 0) {
+        return '';
+    }
+    $ex = (string) val('SELECT url FROM urls WHERE site_id = ? AND paged >= 2 AND crawled_at IS NOT NULL ORDER BY paged, id LIMIT 1', [$id]);
+    return '<p class="verify el-line">' . icon('link') . ' <b>Phân trang:</b> ' . lc_n($n) . ' trang thuộc chuỗi phân trang (ví dụ ' . e(short((string) (parse_url($ex, PHP_URL_PATH) ?: '/') . (parse_url($ex, PHP_URL_QUERY) ? '?' . parse_url($ex, PHP_URL_QUERY) : ''), 50)) . '). ' . PAGED_SKIPS
+        . ' <a href="' . e(url('/sites/' . $id . '/urls', ['f' => 'paged'])) . '">Xem danh sách</a></p>';
 }
 
 /** Danh sách link ra ngoài của website, lọc theo kết quả; gửi tên miền chết sang Check tên miền hết hạn. */
