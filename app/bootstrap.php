@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.21.0';
-const APP_SCHEMA  = 21;
+const APP_VERSION = '0.22.0';
+const APP_SCHEMA  = 22;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 22: Tối ưu content (app/Content.php)
+    $tables = array_merge($tables, co_schema($pk, $tail, $mysql));
     // Schema 21: Google Analytics 4 (app/Analytics.php)
     $tables = array_merge($tables, ga_schema($pk, $tail));
     // Schema 20: PageSpeed Insights (app/PageSpeed.php)
@@ -223,6 +225,7 @@ function db_migrate(PDO $pdo): void
         'url_hreflang_url' => 'CREATE INDEX url_hreflang_url ON url_hreflang (site_id, url_id)',
         'psi_site_url' => 'CREATE INDEX psi_site_url ON psi (site_id, url_id, strategy)',
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
+        'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
     ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
