@@ -147,7 +147,7 @@ function gx_bars(array $rows, int $limit = 10): string
         return '<p class="muted">Chưa có số liệu.</p>';
     }
     $tot = max(1, array_sum(array_column($rows, 1)));
-    $h   = '<table class="gbars"><thead><tr><th></th><th class="num">Nhấp</th><th class="num">Hiển thị</th><th class="num">Vị trí</th></tr></thead><tbody>';
+    $h   = '<table class="gbars" data-sort-table><thead><tr><th data-sort="text">Tên</th><th class="num">Nhấp</th><th class="num">Hiển thị</th><th class="num">Vị trí</th></tr></thead><tbody>';
     foreach (array_slice($rows, 0, $limit) as [$label, $c, $i, $p]) {
         $h .= '<tr><td><span class="gbar-l">' . e($label) . '</span><span class="gbar"><i style="width:' . max(1, round(100 * $c / $tot)) . '%"></i></span></td><td class="num">' . gx_n($c) . ' <small class="muted">' . round(100 * $c / $tot) . '%</small></td><td class="num">' . gx_n($i) . '</td><td class="num">' . gx_pos($p === null ? null : (float) $p) . '</td></tr>';
     }
@@ -371,14 +371,14 @@ function gx_insight_table(int $id, string $i, array $r): string
             return $h . $end . $more;
         case 'noindex':
             foreach ($items as $title => $g) {
-                $h .= '<section class="panel flush gi-group"><div class="panelhead pad"><h3>' . e($title) . ' <span class="muted">(' . count($g['items']) . ')</span></h3></div><p class="gi-advice">' . e($g['advice']) . '</p><table class="gi-table"><thead><tr><th>Trang</th><th>Google thu thập lần cuối</th><th class="num">Link nội bộ tới</th><th>Sitemap</th></tr></thead><tbody>';
+                $h .= '<section class="panel flush gi-group"><div class="panelhead pad"><h3>' . e($title) . ' <span class="muted">(' . count($g['items']) . ')</span></h3></div><p class="gi-advice">' . e($g['advice']) . '</p><table class="gi-table" data-sort-table><thead><tr><th>Trang</th><th>Google thu thập lần cuối</th><th class="num">Link nội bộ tới</th><th>Sitemap</th></tr></thead><tbody>';
                 foreach (array_slice($g['items'], 0, 100) as $u) {
                     $h .= '<tr>' . gx_url($id, $u['url'], (int) $u['url_id'], $u['title']) . '<td>' . fmt_date($u['gsc_last_crawl']) . '</td><td class="num">' . (int) $u['inlinks'] . '</td><td>' . ($u['in_sitemap'] ? 'Có' : '<span class="st bad">Không</span>') . '</td></tr>';
                 }
                 $h .= '</tbody></table></section>';
             }
             if ($r['canon']) {
-                $h .= '<section class="panel flush gi-group"><div class="panelhead pad"><h3>Google chọn canonical khác với khai báo <span class="muted">(' . count($r['canon']) . ')</span></h3></div><p class="gi-advice">Google coi trang khác là bản chính. Nếu hai trang không thật sự giống nhau, làm nội dung khác biệt hơn và trỏ link nội bộ về đúng trang muốn lên Google.</p><table class="gi-table"><thead><tr><th>Trang</th><th>Canonical khai báo</th><th>Canonical Google chọn</th></tr></thead><tbody>';
+                $h .= '<section class="panel flush gi-group"><div class="panelhead pad"><h3>Google chọn canonical khác với khai báo <span class="muted">(' . count($r['canon']) . ')</span></h3></div><p class="gi-advice">Google coi trang khác là bản chính. Nếu hai trang không thật sự giống nhau, làm nội dung khác biệt hơn và trỏ link nội bộ về đúng trang muốn lên Google.</p><table class="gi-table" data-sort-table><thead><tr><th>Trang</th><th>Canonical khai báo</th><th>Canonical Google chọn</th></tr></thead><tbody>';
                 foreach (array_slice($r['canon'], 0, 200) as $u) {
                     $h .= '<tr>' . gx_url($id, $u['url'], (int) $u['url_id'], $u['title']) . '<td class="hint">' . e(url_label($u['canonical'] ?: $u['url'], 60)) . '</td><td class="hint">' . e(url_label((string) $u['gsc_canonical'], 60)) . '</td></tr>';
                 }
@@ -404,7 +404,7 @@ function gx_insight_table(int $id, string $i, array $r): string
             return $h . $end . $more;
         case 'cannibal':
             foreach ($items as $c) {
-                $h .= '<section class="panel gi-cannibal"><div class="panelhead"><h3>' . e($c['keyword']) . '</h3><span class="hint">' . gx_n($c['total']) . ' hiển thị, ' . gx_n($c['clicks']) . ' nhấp, ' . count($c['pages']) . ' trang</span></div><table class="gi-table"><thead><tr><th>Trang</th><th class="num">Hiển thị</th><th class="num">Tỷ lệ</th><th class="num">Vị trí</th><th class="num">Nhấp</th></tr></thead><tbody>';
+                $h .= '<section class="panel gi-cannibal"><div class="panelhead"><h3>' . e($c['keyword']) . '</h3><span class="hint">' . gx_n($c['total']) . ' hiển thị, ' . gx_n($c['clicks']) . ' nhấp, ' . count($c['pages']) . ' trang</span></div><table class="gi-table" data-sort-table><thead><tr><th>Trang</th><th class="num">Hiển thị</th><th class="num">Tỷ lệ</th><th class="num">Vị trí</th><th class="num">Nhấp</th></tr></thead><tbody>';
                 foreach ($c['pages'] as $j => $q) {
                     $h .= '<tr>' . gx_url_any($id, (string) $q['page'], $j === 0 ? 'Nhiều lượt hiển thị nhất' : '') . '<td class="num">' . gx_n($q['impressions']) . '</td><td class="num">' . round(100 * $q['impressions'] / max(1, $c['total'])) . '%</td><td class="num">' . gx_pos((float) $q['position']) . '</td><td class="num">' . gx_n($q['clicks']) . '</td></tr>';
                 }
@@ -532,6 +532,25 @@ function gx_export(array $site, string $i, array $r): never
     exit;
 }
 
+/**
+ * Tiêu đề cột sắp xếp phía máy chủ (bảng có nhiều trang): bấm lần đầu theo chiều mặc định, bấm lại thì đảo chiều.
+ * $keep: tham số đang dùng của trang (lọc, tìm); $defDir: chiều mặc định của cột ('desc' cho số liệu, 'asc' cho chữ).
+ */
+function gx_sort_th(string $path, array $keep, string $key, string $label, string $sort, string $dir, string $defDir = 'desc', string $cls = 'num'): string
+{
+    $on   = $sort === $key;
+    $next = $on ? ($dir === 'desc' ? 'asc' : 'desc') : $defDir;
+    $q    = array_merge($keep, ['sort' => $key, 'dir' => $next]);
+    unset($q['p']);
+    return '<th class="sortable ' . $cls . '"' . ($on ? ' aria-sort="' . ($dir === 'desc' ? 'descending' : 'ascending') . '"' : '') . '><a href="' . e(url($path, $q)) . '" title="Bấm để sắp xếp">' . $label . '</a></th>';
+}
+
+/** Chiều sắp xếp từ ?dir= (mặc định theo cột). */
+function gx_dir(string $default): string
+{
+    return in_array($_GET['dir'] ?? '', ['asc', 'desc'], true) ? (string) $_GET['dir'] : $default;
+}
+
 /* ---------- Tab Trang ---------- */
 
 function page_urls(int $id): void
@@ -565,37 +584,50 @@ function page_urls(int $id): void
         $params[] = $like;
         $params[] = $like;
     }
-    $sorts = ['clicks' => 'COALESCE(g.clicks, 0) DESC', 'impr' => 'COALESCE(g.impressions, 0) DESC', 'ctr' => 'COALESCE(g.ctr, 0) DESC', 'pos' => 'CASE WHEN g.position IS NULL THEN 1 ELSE 0 END, g.position',
-        'change' => '(COALESCE(g.clicks, 0) - COALESCE(g.clicks_prev, 0))', 'links' => 'u.inlinks', 'words' => 'u.words', '' => 'u.indexable, u.in_sitemap DESC, u.id'];
+    // Cột sắp xếp: [biểu thức SQL, chiều mặc định]
+    $sorts = [
+        'url'    => ['u.url', 'asc'],
+        'idx'    => ["(CASE WHEN u.crawled_at IS NULL THEN 3 WHEN u.indexable = 0 THEN 2 WHEN u.gsc_checked_at IS NOT NULL AND u.gsc_verdict <> 'PASS' THEN 1 ELSE 0 END)", 'asc'],
+        'clicks' => ['COALESCE(g.clicks, 0)', 'desc'],
+        'change' => ['(COALESCE(g.clicks, 0) - COALESCE(g.clicks_prev, 0))', 'asc'],
+        'impr'   => ['COALESCE(g.impressions, 0)', 'desc'],
+        'ctr'    => ['COALESCE(g.ctr, 0)', 'desc'],
+        'pos'    => ['COALESCE(g.position, 999)', 'asc'],
+        'kw'     => ['topkw', 'asc'],
+        'links'  => ['u.inlinks', 'desc'],
+        'err'    => ['(SELECT COUNT(*) FROM issues i WHERE i.url_id = u.id)', 'desc'],
+        'words'  => ['u.words', 'desc'],
+    ];
     $hasGsc = gx_gsc_state($site) === 'ready';
     $sort   = (string) ($_GET['sort'] ?? ($hasGsc ? 'clicks' : ''));
     $sort   = isset($sorts[$sort]) ? $sort : '';
+    $dir    = $sort !== '' ? gx_dir($sorts[$sort][1]) : 'asc';
+    // Ô trống (chưa có số liệu / từ khóa) luôn ở cuối
+    $order  = $sort === 'kw' ? '(topkw IS NULL), topkw ' . strtoupper($dir) : ($sort !== '' ? $sorts[$sort][0] . ' ' . strtoupper($dir) : 'u.indexable, u.in_sitemap DESC');
     $page   = max(1, (int) ($_GET['p'] ?? 1));
     $from   = 'urls u LEFT JOIN gsc_pages g ON g.site_id = u.site_id AND g.page_hash = u.url_hash';
     $total  = (int) val("SELECT COUNT(*) FROM $from WHERE $where", $params);
-    $list   = rows("SELECT u.*, g.clicks, g.impressions, g.ctr, g.position, g.clicks_prev, g.impr_prev FROM $from WHERE $where ORDER BY " . $sorts[$sort] . ', u.id LIMIT 100 OFFSET ' . (($page - 1) * 100), $params);
+    $topkw  = $sort === 'kw' ? ", (SELECT k.keyword FROM keywords k WHERE k.site_id = u.site_id AND k.source = 'gsc' AND k.page = u.url ORDER BY k.impressions DESC LIMIT 1) AS topkw" : '';
+    $list   = rows("SELECT u.*, g.clicks, g.impressions, g.ctr, g.position, g.clicks_prev, g.impr_prev$topkw FROM $from WHERE $where ORDER BY $order, u.id LIMIT 100 OFFSET " . (($page - 1) * 100), $params);
     $top    = $hasGsc ? gi_top_queries($id) : [];
     $issues = [];
     foreach (rows('SELECT url_id, MAX(severity) s, COUNT(*) c FROM issues WHERE site_id = ? GROUP BY url_id', [$id]) as $r) {
         $issues[$r['url_id']] = $r;
     }
-    $keep = array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null, 'sort' => $sort], fn($v) => $v !== null && $v !== '');
+    $keep = array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null, 'sort' => $sort, 'dir' => $sort !== '' ? $dir : null], fn($v) => $v !== null && $v !== '');
     $h    = '<div class="toolbar"><div class="seg-control">';
     $tabs = ['' => 'Tất cả', 'ok' => 'Index được', 'no' => 'Không index được', 'gno' => 'Google chưa index', 'nomap' => 'Ngoài sitemap'] + ($hasGsc ? ['traffic' => 'Có lượt nhấp', 'down' => 'Đang tụt', 'zero' => '0 hiển thị'] : []);
     foreach ($tabs as $k => $label) {
-        $h .= '<a href="' . e(url('/sites/' . $id . '/urls', array_filter(['f' => $k ?: null, 'sort' => $sort ?: null]))) . '"' . ($f === $k && !isset($_GET['reason']) ? ' class="on"' : '') . '>' . $label . '</a>';
+        $h .= '<a href="' . e(url('/sites/' . $id . '/urls', array_filter(['f' => $k ?: null, 'sort' => $sort ?: null, 'dir' => $sort !== '' ? $dir : null]))) . '"' . ($f === $k && !isset($_GET['reason']) ? ' class="on"' : '') . '>' . $label . '</a>';
     }
-    $h .= '</div><form method="get" class="search"><input type="search" name="s" value="' . e($search) . '" placeholder="Tìm theo URL hoặc title" aria-label="Tìm URL">' . ($f !== '' ? '<input type="hidden" name="f" value="' . e($f) . '">' : '') . ($sort !== '' ? '<input type="hidden" name="sort" value="' . e($sort) . '">' : '') . '</form></div>';
+    $h .= '</div><form method="get" class="search"><input type="search" name="s" value="' . e($search) . '" placeholder="Tìm theo URL hoặc title" aria-label="Tìm URL">' . ($f !== '' ? '<input type="hidden" name="f" value="' . e($f) . '">' : '') . ($sort !== '' ? '<input type="hidden" name="sort" value="' . e($sort) . '"><input type="hidden" name="dir" value="' . e($dir) . '">' : '') . '</form></div>';
     if (isset($_GET['reason'])) {
         $h .= '<p class="filternote">Đang lọc: ' . e(reason_label((string) $_GET['reason'])) . '. <a href="' . e(url('/sites/' . $id . '/urls')) . '">Bỏ lọc</a></p>';
     }
-    $sh = function (string $key, string $label, string $cls = 'num') use ($id, $keep, $sort) {
-        $q = $keep;
-        $q['sort'] = $key;
-        unset($q['p']);
-        return '<th class="' . $cls . '"><a class="sortlink' . ($sort === $key ? ' on' : '') . '" href="' . e(url('/sites/' . $id . '/urls', $q)) . '">' . $label . ($sort === $key ? ' ▾' : '') . '</a></th>';
-    };
-    $h .= '<section class="panel flush"><table class="gi-table"><thead><tr><th>Trang</th><th>Index</th>' . ($hasGsc ? $sh('clicks', 'Nhấp 28 ngày') . $sh('change', 'Thay đổi') . $sh('impr', 'Hiển thị') . $sh('ctr', 'CTR') . $sh('pos', 'Vị trí') . '<th>Từ khóa chính</th>' : '') . $sh('links', 'Link tới') . '<th class="num">Lỗi</th></tr></thead><tbody>';
+    $base = array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null], fn($v) => $v !== null && $v !== '');
+    $sh   = fn(string $key, string $label, string $cls = 'num') => gx_sort_th('/sites/' . $id . '/urls', $base, $key, $label, $sort, $dir, $sorts[$key][1], $cls);
+    $h .= '<p class="hint gx-sorthint">Bấm tiêu đề cột để sắp xếp toàn bộ ' . gx_n($total) . ' trang (bấm lại để đảo chiều).</p>';
+    $h .= '<section class="panel flush"><table class="gi-table"><thead><tr>' . $sh('url', 'Trang', '') . $sh('idx', 'Index', '') . ($hasGsc ? $sh('clicks', 'Nhấp 28 ngày') . $sh('change', 'Thay đổi') . $sh('impr', 'Hiển thị') . $sh('ctr', 'CTR') . $sh('pos', 'Vị trí') . $sh('kw', 'Từ khóa chính', '') : '') . $sh('links', 'Link tới') . $sh('err', 'Lỗi') . '</tr></thead><tbody>';
     foreach ($list as $u) {
         $idx = $u['crawled_at'] ? ($u['indexable'] ? ($u['gsc_checked_at'] ? ($u['gsc_verdict'] === 'PASS' ? '<span class="st ok">Đã index</span>' : '<span class="st bad" title="' . e((string) $u['gsc_coverage']) . '">Google chưa index</span>') : '<span class="st ok">Index được</span>') : '<span class="st bad">' . e(reason_label($u['index_reason'])) . '</span>') : '<span class="muted">Chờ quét</span>';
         $is  = $issues[$u['id']] ?? null;

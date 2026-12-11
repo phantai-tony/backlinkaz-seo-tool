@@ -137,7 +137,7 @@ function page_issue_code(array $site, string $code): void
         return;
     }
     $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/mark')) . '">' . csrf_field() . '<input type="hidden" name="code" value="' . e($code) . '"><input type="hidden" name="back" value="code"><input type="hidden" name="scope" value="urls"><div class="bulkbar"><span>Với các URL đã tích</span><select name="status" aria-label="Trạng thái"><option value="">Chọn trạng thái</option><option value="doing">Đang xử lý</option><option value="done">Đã xử lý</option><option value="skip">Không xử lý</option><option value="open">Chưa xử lý</option><option value="inherit">Theo trạng thái của nhóm</option></select><input name="note" maxlength="480" placeholder="Ghi chú, bắt buộc khi Không xử lý" aria-label="Ghi chú"><button class="btn quiet">Áp dụng</button></div>';
-    $h .= '<section class="panel flush"><table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Chi tiết</th><th>Trạng thái</th></tr></thead><tbody>';
+    $h .= '<section class="panel flush"><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Chi tiết</th><th>Trạng thái</th></tr></thead><tbody>';
     foreach (array_slice($list, 0, 500) as $u) {
         $h .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $u['url_id'] . '" aria-label="Chọn URL"></td><td class="urlcell"><a href="' . e(url('/sites/' . $id . '/url/' . $u['url_id'])) . '">' . e(url_label($u['url'], 80)) . '</a></td><td>' . e($u['detail'] !== '' ? $u['detail'] : short((string) $u['title'], 80)) . '</td><td>' . status_chip($u['status']) . ($u['own'] && $u['note'] !== '' ? '<span class="cellnote">' . e($u['note']) . '</span>' : '') . '</td></tr>';
     }
@@ -161,7 +161,7 @@ function page_scans(int $id): void
         site_frame($site, '/scans', $h);
         return;
     }
-    $h .= '<section class="panel flush"><table class="scans"><thead><tr><th>Thời gian quét</th><th class="num">URL</th><th class="num">Index được</th><th class="num">Điểm</th><th class="num">Cao</th><th class="num">TB</th><th class="num">Thấp</th><th>So với lần trước</th><th></th></tr></thead><tbody>';
+    $h .= '<section class="panel flush"><table class="scans" data-sort-table><thead><tr><th>Thời gian quét</th><th class="num">URL</th><th class="num">Index được</th><th class="num">Điểm</th><th class="num">Cao</th><th class="num">TB</th><th class="num">Thấp</th><th>So với lần trước</th><th></th></tr></thead><tbody>';
     foreach ($list as $s) {
         $h .= '<tr><td><a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'])) . '">' . fmt_date($s['finished_at']) . '</a></td><td class="num">' . (int) $s['crawled'] . '</td><td class="num">' . (int) $s['indexable'] . '</td><td class="num"><b>' . ($s['score'] === null ? '–' : (int) $s['score']) . '</b></td><td class="num' . ($s['high'] ? ' hot' : '') . '">' . (int) $s['high'] . '</td><td class="num">' . (int) $s['med'] . '</td><td class="num">' . (int) $s['low'] . '</td><td>' . (scan_delta($s) ?: '<span class="muted">Lần đầu</span>') . '</td><td class="rowlinks">' . ($s['has_snapshot'] ? '<a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'] . '/export')) . '">Xuất Excel</a>' : '<span class="muted">Chỉ còn số tổng</span>') . '</td></tr>';
     }
@@ -288,7 +288,7 @@ function page_indexing(int $id): void
         cache_set('sm:' . $id, $known);
     }
     if ($known) {
-        $h .= '<table class="inner"><thead><tr><th>Sitemap Google đang giữ</th><th>Gửi lần cuối</th><th>Google tải lần cuối</th><th class="num">Số URL</th><th class="num">Lỗi</th><th class="num">Cảnh báo</th></tr></thead><tbody>';
+        $h .= '<table class="inner" data-sort-table><thead><tr><th>Sitemap Google đang giữ</th><th>Gửi lần cuối</th><th>Google tải lần cuối</th><th class="num">Số URL</th><th class="num">Lỗi</th><th class="num">Cảnh báo</th></tr></thead><tbody>';
         foreach (array_slice($known, 0, 20) as $sm) {
             $n  = array_sum(array_map(fn($c) => (int) ($c['submitted'] ?? 0), (array) ($sm['contents'] ?? [])));
             $h .= '<tr><td class="urlcell">' . e((string) ($sm['path'] ?? '')) . (!empty($sm['isPending']) ? ' <span class="muted">đang chờ xử lý</span>' : '') . '</td><td>' . fmt_date(isset($sm['lastSubmitted']) ? gmdate('Y-m-d H:i:s', (int) strtotime($sm['lastSubmitted'])) : null) . '</td><td>' . fmt_date(isset($sm['lastDownloaded']) ? gmdate('Y-m-d H:i:s', (int) strtotime($sm['lastDownloaded'])) : null) . '</td><td class="num">' . ($n ?: '–') . '</td><td class="num' . (!empty($sm['errors']) ? ' hot' : '') . '">' . (int) ($sm['errors'] ?? 0) . '</td><td class="num">' . (int) ($sm['warnings'] ?? 0) . '</td></tr>';
@@ -307,7 +307,7 @@ function page_indexing(int $id): void
 
     $list = rows("SELECT * FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS' ORDER BY (idx_requested_at IS NOT NULL), in_sitemap DESC, inlinks DESC, id LIMIT 300", [$id]);
     if ($list) {
-        $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/indexing')) . '">' . csrf_field() . '<div class="bulkbar"><span>Với các URL đã tích</span><button class="btn quiet" name="action" value="requested">Đã yêu cầu index</button><button class="btn quiet" name="action" value="recheck">Hỏi lại Google ngay</button><button class="textbtn" name="action" value="clear">Bỏ đánh dấu</button></div><section class="panel flush"><div class="panelhead pad"><h2>' . $missing . ' URL Google chưa index</h2></div><table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Google nói</th><th>Google thu thập lần cuối</th><th>Sitemap</th><th class="num">Link tới</th></tr></thead><tbody>';
+        $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/indexing')) . '">' . csrf_field() . '<div class="bulkbar"><span>Với các URL đã tích</span><button class="btn quiet" name="action" value="requested">Đã yêu cầu index</button><button class="btn quiet" name="action" value="recheck">Hỏi lại Google ngay</button><button class="textbtn" name="action" value="clear">Bỏ đánh dấu</button></div><section class="panel flush"><div class="panelhead pad"><h2>' . $missing . ' URL Google chưa index</h2></div><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Google nói</th><th>Google thu thập lần cuối</th><th>Sitemap</th><th class="num">Link tới</th></tr></thead><tbody>';
         foreach ($list as $u) {
             [$label, $advice] = gsc_explain((string) $u['gsc_coverage']);
             $link             = $u['gsc_link'] !== '' ? $u['gsc_link'] : 'https://search.google.com/search-console/inspect?resource_id=' . rawurlencode($site['gsc_property']) . '&id=' . rawurlencode($u['url']);
@@ -319,7 +319,7 @@ function page_indexing(int $id): void
     }
     $won = rows("SELECT id, url, idx_requested_at, gsc_checked_at FROM urls WHERE site_id = ? AND idx_requested_at IS NOT NULL AND gsc_verdict = 'PASS' ORDER BY idx_requested_at DESC LIMIT 50", [$id]);
     if ($won) {
-        $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Đã được index sau khi yêu cầu</h2></div><table><thead><tr><th>URL</th><th>Yêu cầu lúc</th><th>Google xác nhận lúc</th></tr></thead><tbody>';
+        $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Đã được index sau khi yêu cầu</h2></div><table data-sort-table><thead><tr><th>URL</th><th>Yêu cầu lúc</th><th>Google xác nhận lúc</th></tr></thead><tbody>';
         foreach ($won as $u) {
             $h .= '<tr><td class="urlcell">' . e(url_label($u['url'], 80)) . '</td><td>' . fmt_date($u['idx_requested_at']) . '</td><td>' . fmt_date($u['gsc_checked_at']) . '</td></tr>';
         }

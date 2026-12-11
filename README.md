@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.16.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng. Sắp xếp phía máy chủ: `gx_sort_th()` (`?sort=&dir=`); phía trình duyệt: `table[data-sort-table]` trong `public/assets/domains.js` tự nhận kiểu cột khi tiêu đề không khai báo `data-sort`.
+
 ## Nâng cấp lên v0.16.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.0: `bash /root/deploy-tool.sh`. Schema 15: thêm bảng `gsc_pages`, `gsc_days`, `gsc_page_days`, `gsc_dims`, `url_links`, `url_changes`; thêm cột `urls.body_fold`, `content_hash`, `first_seen`, `gsc_rich`, `gsc_rich_verdict`, `sites.gsc_sync`, `gsc_data_at`.

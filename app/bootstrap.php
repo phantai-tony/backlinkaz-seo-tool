@@ -5,7 +5,7 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.16.1';
 const APP_SCHEMA  = 15;
 define('APP_ROOT', dirname(__DIR__));
 

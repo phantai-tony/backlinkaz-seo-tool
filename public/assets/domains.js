@@ -113,13 +113,52 @@
   }
 })();
 
-/* Bảng sắp xếp / lọc ngay trên trình duyệt (Check ref domain, danh sách ref domain) */
+/* Bảng sắp xếp / lọc ngay trên trình duyệt (Check ref domain, Website & audit…).
+   Cột có data-sort="num|text" dùng giá trị data-v của ô; cột không khai báo thì tự nhận kiểu từ chữ trong ô
+   (số kiểu 1.234,5 / 12% / ▼ 7%, ngày dd/mm/yyyy hh:mm, còn lại là chữ). */
 (function () {
+  var parseNum = function (s) {
+    s = String(s).replace(/\s+/g, ' ').trim();
+    var d = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (d) { return +(d[3] + ('0' + d[2]).slice(-2) + ('0' + d[1]).slice(-2) + ('0' + (d[4] || 0)).slice(-2) + (d[5] || '00')); }
+    var m = s.match(/-?\d[\d.]*(,\d+)?/);
+    if (!m) { return null; }
+    var n = parseFloat(m[0].replace(/\./g, '').replace(',', '.'));
+    if (isNaN(n)) { return null; }
+    if (s.indexOf('▼') > -1 || /^[−-]/.test(s)) { n = -Math.abs(n); }
+    return n;
+  };
+  var cellVal = function (cell, num) {
+    if (!cell) { return ''; }
+    if (cell.hasAttribute('data-v')) { return cell.getAttribute('data-v'); }
+    var txt = cell.textContent.replace(/\s+/g, ' ').trim();
+    if (txt === '' || txt === '–' || txt === '—') { return ''; }
+    if (num) { var n = parseNum(txt); return n === null ? '' : String(n); }
+    return txt.toLowerCase();
+  };
   Array.prototype.forEach.call(document.querySelectorAll('table[data-sort-table]'), function (t) {
     var tb = t.tBodies[0];
+    if (!tb || !t.tHead) { return; }
+    var heads = t.tHead.rows[t.tHead.rows.length - 1].cells;
+    // Cột chưa khai báo: tự nhận kiểu (bỏ cột ô tick và cột không có tiêu đề)
+    Array.prototype.forEach.call(heads, function (th) {
+      if (th.hasAttribute('data-sort') || th.classList.contains('tick') || th.textContent.trim() === '' || th.hasAttribute('data-nosort')) { return; }
+      var col = th.cellIndex, n = 0, nums = 0;
+      Array.prototype.forEach.call(tb.rows, function (r) {
+        var c = r.cells[col];
+        if (!c) { return; }
+        var v = c.hasAttribute('data-v') ? c.getAttribute('data-v') : c.textContent.trim();
+        if (v === '' || v === '–' || v === '—') { return; }
+        n++;
+        var only = c.hasAttribute('data-v') ? !isNaN(+v) : /^[▲▼=+~−-]?\s*[\d.,]+\s*(%|ms|ngày|trang|từ)?(\s|$)/.test(v) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(v);
+        if (only) { nums++; }
+      });
+      th.setAttribute('data-sort', n && nums / n >= 0.6 ? 'num' : 'text');
+    });
     Array.prototype.forEach.call(t.querySelectorAll('th[data-sort]'), function (th) {
       th.classList.add('sortable');
       th.tabIndex = 0;
+      th.title = th.title || 'Bấm để sắp xếp';
       var go = function () {
         var col = th.cellIndex, num = th.getAttribute('data-sort') === 'num', cur = th.getAttribute('aria-sort');
         // Lần bấm đầu: số lớn trước, chữ A→Z trước; bấm lại thì đảo chiều
@@ -128,11 +167,11 @@
         th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
         var rows = Array.prototype.slice.call(tb.rows);
         rows.sort(function (a, b) {
-          var x = a.cells[col] ? a.cells[col].getAttribute('data-v') : '', y = b.cells[col] ? b.cells[col].getAttribute('data-v') : '';
+          var x = cellVal(a.cells[col], num), y = cellVal(b.cells[col], num);
           if (x === '' && y !== '') return 1; // ô trống luôn ở cuối
           if (y === '' && x !== '') return -1;
           if (num) return ((+x) - (+y)) * dir;
-          return String(x).localeCompare(String(y)) * dir;
+          return String(x).localeCompare(String(y), 'vi') * dir;
         });
         rows.forEach(function (r) { tb.appendChild(r); });
       };

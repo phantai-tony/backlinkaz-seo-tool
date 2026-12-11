@@ -271,17 +271,39 @@ function page_dashboard(): void
     if (!$sites) {
         $h .= '<div class="panel empty"><h2>Chưa có website nào</h2><p>Nhập tên miền ở trên. Công cụ sẽ đọc sitemap và quét từng trang; một website vài trăm trang mất khoảng vài phút.</p></div>';
     } else {
-        $h .= '<div class="sitelist">';
+        // Sắp xếp danh sách website
+        $sorts = ['domain' => 'Tên miền A → Z', 'clicks' => 'Lượt nhấp 28 ngày nhiều nhất', 'score' => 'Điểm audit thấp nhất', 'score_hi' => 'Điểm audit cao nhất', 'high' => 'Nhiều lỗi mức cao nhất', 'urls' => 'Nhiều URL nhất', 'scan' => 'Quét gần đây nhất'];
+        $sort  = isset($sorts[$_GET['sort'] ?? '']) ? (string) $_GET['sort'] : 'domain';
+        $data  = [];
         foreach ($sites as $s) {
-            $st   = site_stats((int) $s['id']);
-            $high = array_sum(array_map(fn($i) => (int) $i['severity'] === 3 ? (int) $i['c'] : 0, $st['issues']));
+            $st     = site_stats((int) $s['id']);
+            $high   = array_sum(array_map(fn($i) => (int) $i['severity'] === 3 ? (int) $i['c'] : 0, $st['issues']));
+            $k      = $s['gsc_property'] !== '' ? gi_site_kpis((int) $s['id']) : null;
+            $data[] = [$s, $st, $high, $k ? (int) $k['cur']['clicks'] : null];
+        }
+        usort($data, fn($a, $b) => match ($sort) {
+            'clicks'   => [$b[3] ?? -1, $a[0]['domain']] <=> [$a[3] ?? -1, $b[0]['domain']],
+            'score'    => [$a[1]['score'] ?? 101, $a[0]['domain']] <=> [$b[1]['score'] ?? 101, $b[0]['domain']],
+            'score_hi' => [$b[1]['score'] ?? -1, $a[0]['domain']] <=> [$a[1]['score'] ?? -1, $b[0]['domain']],
+            'high'     => [$b[2], $a[0]['domain']] <=> [$a[2], $b[0]['domain']],
+            'urls'     => [(int) $b[1]['total'], $a[0]['domain']] <=> [(int) $a[1]['total'], $b[0]['domain']],
+            'scan'     => [(string) $b[0]['last_crawl_at'], $a[0]['domain']] <=> [(string) $a[0]['last_crawl_at'], $b[0]['domain']],
+            default    => strcmp($a[0]['domain'], $b[0]['domain']),
+        });
+        $opts = '';
+        foreach ($sorts as $k => $label) {
+            $opts .= '<option value="' . e(url('/sites', array_filter(['sort' => $k, 'go' => $go ?: null]))) . '"' . ($k === $sort ? ' selected' : '') . '>' . e($label) . '</option>';
+        }
+        $h .= '<div class="toolbar gx-sitesort"><span class="hint">' . count($sites) . ' website</span><label class="dc-sort">Xếp theo <select data-dc-go aria-label="Sắp xếp website">' . $opts . '</select></label></div>';
+        $h .= '<div class="sitelist">';
+        foreach ($data as [$s, $st, $high, $clicks]) {
             $to   = url('/sites/' . $s['id'] . ($go !== '' ? '/' . $go : ''), $go === 'keywords' ? ['src' => 'planner'] : []);
-            $h   .= '<a class="siterow" href="' . e($to) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . '</b><span>lỗi mức cao</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
+            $h   .= '<a class="siterow" href="' . e($to) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . '</b><span>lỗi mức cao</span></div><div class="sr-num"><b>' . ($clicks !== null ? gx_n($clicks) : '–') . '</b><span>nhấp 28 ngày</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
         }
         $h .= '</div>';
     }
     $tool = $go !== '' ? $go : 'sites';
-    render($go === 'indexing' ? 'Nạp index' : ($go === 'keywords' ? 'Kế hoạch từ khóa' : 'Website & audit'), $h, ['nav' => $tool, 'tool' => $tool, 'crumbs' => $go !== '' ? [[$go === 'keywords' ? 'Từ khóa' : 'Website & audit', null]] : [],
+    render($go === 'indexing' ? 'Nạp index' : ($go === 'keywords' ? 'Kế hoạch từ khóa' : 'Website & audit'), $h, ['nav' => $tool, 'tool' => $tool, 'js' => 'domains.js', 'crumbs' => $go !== '' ? [[$go === 'keywords' ? 'Từ khóa' : 'Website & audit', null]] : [],
         'sub' => '<p class="sub">' . count($sites) . ' website. Mỗi website được quét lại hằng tuần.</p>']);
 }
 
@@ -302,13 +324,28 @@ function page_keywords(int $id): void
     $src  = ($_GET['src'] ?? 'gsc') === 'planner' ? 'planner' : 'gsc';
     $h    = '<div class="toolbar"><div class="seg-control"><a href="' . e(url('/sites/' . $id . '/keywords')) . '"' . ($src === 'gsc' ? ' class="on"' : '') . '>Đang có trên Google</a><a href="' . e(url('/sites/' . $id . '/keywords', ['src' => 'planner'])) . '"' . ($src === 'planner' ? ' class="on"' : '') . '>Kế hoạch từ khóa</a></div></div>';
     if ($src === 'gsc') {
-        $list = rows("SELECT * FROM keywords WHERE site_id = ? AND source = 'gsc' ORDER BY impressions DESC LIMIT 500", [$id]);
-        if ($list) {
-            $h .= '<section class="panel flush"><table><thead><tr><th>Từ khóa, 28 ngày gần nhất</th><th>Trang</th><th class="num">Hiển thị</th><th class="num">Nhấp</th><th class="num">Vị trí TB</th></tr></thead><tbody>';
+        // Sắp xếp và chia trang phía máy chủ (tối đa 50.000 cặp từ khóa × trang)
+        $sorts = ['kw' => ['keyword', 'asc'], 'page' => ['page', 'asc'], 'impr' => ['impressions', 'desc'], 'clicks' => ['clicks', 'desc'], 'ctr' => ['ctr', 'desc'], 'pos' => ['COALESCE(position, 999)', 'asc']];
+        $sort  = isset($sorts[$_GET['sort'] ?? '']) ? (string) $_GET['sort'] : 'impr';
+        $dir   = gx_dir($sorts[$sort][1]);
+        $q     = trim((string) ($_GET['q'] ?? ''));
+        $w     = "site_id = ? AND source = 'gsc'" . ($q !== '' ? ' AND (keyword LIKE ? OR page LIKE ?)' : '');
+        $par   = $q !== '' ? [$id, '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%', '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%'] : [$id];
+        $page  = max(1, (int) ($_GET['p'] ?? 1));
+        $total = (int) val("SELECT COUNT(*) FROM keywords WHERE $w", $par);
+        $list  = rows("SELECT * FROM keywords WHERE $w ORDER BY " . $sorts[$sort][0] . ' ' . strtoupper($dir) . ', id LIMIT 100 OFFSET ' . (($page - 1) * 100), $par);
+        if ($list || $q !== '') {
+            $base = array_filter(['q' => $q]);
+            $sh   = fn(string $k, string $l, string $cls = 'num') => gx_sort_th('/sites/' . $id . '/keywords', $base, $k, $l, $sort, $dir, $sorts[$k][1], $cls);
+            $h   .= '<form method="get" class="search gx-kwsearch"><input type="search" name="q" value="' . e($q) . '" placeholder="Tìm từ khóa hoặc URL" aria-label="Tìm từ khóa"><input type="hidden" name="sort" value="' . e($sort) . '"><input type="hidden" name="dir" value="' . e($dir) . '"></form>';
+            $h   .= '<section class="panel flush"><table class="gi-table"><thead><tr>' . $sh('kw', 'Từ khóa, 28 ngày gần nhất', '') . $sh('page', 'Trang', '') . $sh('impr', 'Hiển thị') . $sh('clicks', 'Nhấp') . $sh('ctr', 'CTR') . $sh('pos', 'Vị trí TB') . '</tr></thead><tbody>';
             foreach ($list as $k) {
-                $h .= '<tr><td>' . e($k['keyword']) . '</td><td class="muted">' . e(short((string) parse_url($k['page'], PHP_URL_PATH), 50)) . '</td><td class="num">' . (int) $k['impressions'] . '</td><td class="num">' . (int) $k['clicks'] . '</td><td class="num">' . e($k['position']) . '</td></tr>';
+                $h .= '<tr><td>' . e($k['keyword']) . '</td><td class="muted">' . e(short((string) parse_url((string) $k['page'], PHP_URL_PATH), 50)) . '</td><td class="num">' . gx_n((int) $k['impressions']) . '</td><td class="num">' . gx_n((int) $k['clicks']) . '</td><td class="num">' . gx_pct((float) $k['ctr']) . '</td><td class="num">' . gx_pos($k['position'] === null ? null : (float) $k['position']) . '</td></tr>';
             }
-            $h .= '</tbody></table></section>';
+            if (!$list) {
+                $h .= '<tr><td colspan="6" class="muted">Không có từ khóa nào khớp.</td></tr>';
+            }
+            $h .= '</tbody></table></section>' . pager($total, $page, url('/sites/' . $id . '/keywords', array_filter(['q' => $q, 'sort' => $sort, 'dir' => $dir])));
         } else {
             $h .= '<section class="panel empty"><h2>' . ($site['gsc_property'] === '' ? 'Cần kết nối Search Console' : 'Chưa có dữ liệu') . '</h2><p>' . ($site['gsc_property'] === '' ? 'Danh sách từ khóa website đang hiển thị, kèm vị trí và lượt nhấp, lấy từ Google Search Console.' : 'Dữ liệu sẽ có sau lượt lấy tiếp theo từ Search Console.') . '</p>' . ($site['gsc_property'] === '' ? '<p><a class="btn" href="' . e(url('/google')) . '">' . icon('google') . 'Kết nối Search Console</a></p>' : '') . '</section>';
         }
@@ -317,7 +354,7 @@ function page_keywords(int $id): void
         $gap  = count(array_filter($list, fn($k) => $k['page'] === ''));
         $h   .= '<section class="panel"><h2>Nhập file từ Google Ads Keyword Planner</h2><form method="post" enctype="multipart/form-data" action="' . e(url('/sites/' . $id . '/keywords')) . '" class="uploadrow">' . csrf_field() . '<input type="file" name="file" accept=".csv,.tsv,.txt" required aria-label="File từ khóa"><button class="btn">Nhập file</button></form><p class="hint">File cần cột Keyword và Avg. monthly searches. Mỗi từ khóa được đối chiếu với title và H1 của các trang index được để tìm từ khóa chưa có trang.</p></section>';
         if ($list) {
-            $h .= '<section class="panel flush"><div class="panelhead pad"><h2>' . count($list) . ' từ khóa, ' . $gap . ' chưa có trang</h2></div><table><thead><tr><th>Từ khóa</th><th class="num">Lượt tìm/tháng</th><th>Trang đang phủ</th></tr></thead><tbody>';
+            $h .= '<section class="panel flush"><div class="panelhead pad"><h2>' . count($list) . ' từ khóa, ' . $gap . ' chưa có trang</h2></div><table data-sort-table><thead><tr><th>Từ khóa</th><th class="num">Lượt tìm/tháng</th><th>Trang đang phủ</th></tr></thead><tbody>';
             foreach ($list as $k) {
                 $h .= '<tr><td>' . e($k['keyword']) . '</td><td class="num">' . ($k['volume'] === null ? '–' : number_format((int) $k['volume'], 0, ',', '.')) . '</td><td>' . ($k['page'] === '' ? '<span class="st bad">Chưa có trang</span>' : e(short((string) parse_url($k['page'], PHP_URL_PATH), 60))) . '</td></tr>';
             }
