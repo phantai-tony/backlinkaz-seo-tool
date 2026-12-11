@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.1 (11/12/2026)
+
+- Giao diện các tab của website (Tổng quan, Việc nên làm, Cơ hội từ Google, Audit kỹ thuật, Trang, Nạp index, Từ khóa, Lịch sử quét): dạng nút có biểu tượng trong khung trắng, tab đang mở tô màu chính chữ trắng, chữ các tab khác đậm hơn cho dễ đọc; không còn thanh cuộn ngang trên máy tính (hẹp thì xuống dòng); trên điện thoại vuốt ngang và tự cuộn tới tab đang mở.
+- Các thanh chọn nhỏ (lọc trạng thái, Danh sách trang / Tốc độ / Sơ đồ, lọc link ra ngoài…): nền rõ hơn, mục đang chọn chữ xanh đậm có bóng, số đếm hiện dạng nhãn tròn.
+- Menu bên trái của Cơ hội từ Google: mục đang mở có vạch xanh bên trái và số đếm nền xanh; tiêu đề nhóm rõ hơn. Thêm viền nổi khi dùng phím Tab.
+
 ## v0.22.0 (11/12/2026)
 
 - **Tối ưu content / Chấm điểm theo từ khóa** (`/content`, nhóm Content, hai công cụ chuyển từ "Sắp có" sang dùng được): so một bài với 10 kết quả tự nhiên đứng đầu Google.
