@@ -711,3 +711,13 @@ th.sortable[aria-sort]{color:var(--pri)}
 .dw-move input[data-dw-newname]{width:190px;font-size:13px;padding:6px 8px}
 .dw-acts .textbtn{font-size:12px;padding:0}
 .dw-mark a{color:inherit;text-decoration:underline}
+/* v0.15.0: Ước tính traffic */
+.tr-bucket{font-size:13px}
+.tr-up{color:var(--ok);font-weight:600;white-space:nowrap}
+.tr-down{color:var(--bad);font-weight:600;white-space:nowrap}
+.tr-chart{display:flex;align-items:flex-end;gap:4px;height:220px;padding:8px 0;overflow-x:auto}
+.tr-col{flex:1 0 22px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:22px}
+.tr-col i{display:block;width:70%;background:var(--pri);border-radius:3px 3px 0 0;min-height:0}
+.tr-col small{font-size:10px;color:var(--mut);margin-top:4px;white-space:nowrap}
+.tr-lab{font-size:9px;color:var(--mut);margin-bottom:2px;white-space:nowrap}
+.tr-kpis b .tr-up,.tr-kpis b .tr-down{font-size:20px}

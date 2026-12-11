@@ -23,6 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Ước tính traffic | Mức traffic toàn cầu (bậc Chrome UX Report top 1 triệu), xu hướng 3 / 12 tháng, thứ hạng Tranco, Cloudflare Radar (tùy chọn) của bất kỳ website nào, miễn phí; không đưa ra số lượt truy cập bịa | Chạy được (thử với dữ liệu giả lập) |
 | Domain theo dõi | Xếp tên miền vào từng lô theo dõi (Sport, Finance…) kèm ghi chú, thêm từ lô Check tên miền / Check ref domain; tự tra lại theo lịch, ghi lịch sử khi hết hạn, chờ chuộc, chờ xóa, đăng ký được hoặc gia hạn | Chạy được (thử với RDAP giả lập) |
 | Khôi phục web từ Wayback | Tải lại website cũ của tên miền tại một bản lưu: gói HTML tĩnh (.zip) giữ giao diện và đường dẫn, file nhập WordPress (.xml) | Chạy được (thử với Wayback giả lập) |
 | Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết; lịch sử các lô đã tra | Chạy được (thử với dữ liệu giả lập) |
@@ -114,6 +115,13 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.15.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.15.0: `bash /root/deploy-tool.sh`. Schema 14: thêm bảng `tr_lookups`, `tr_cf`. Sau khi cài: đăng nhập quản trị viên → Cài đặt → **Mở Cài đặt dữ liệu traffic** → chọn số tháng → **Tải dữ liệu** (cron tải nền, khoảng 1 phút mỗi tháng dữ liệu). VPS cần ra được `raw.githubusercontent.com` và `tranco-list.eu`.
+
+- `app/Traffic.php`: mỗi tháng CrUX (`origin,rank`) đổi origin sang tên miền đăng ký (PSL), giữ bậc nhỏ nhất của các tên miền con, ghi `storage/traffic/crux/<YYYYMM>.bin` (bản ghi 12 byte: 8 byte đầu md5 tên miền + bậc big-endian, xếp theo khóa, tìm nhị phân). Tranco: `storage/traffic/tranco/latest.bin` cùng định dạng. `tr_runner()` (cron, khóa `storage/traffic/run.lock`) chạy khi được yêu cầu, và mỗi ngày kiểm tra tháng mới / Tranco cũ hơn 6 ngày.
+- `app/views_traffic.php`: `/traffic`, `/traffic/history/<id>`, `/traffic/site?d=`, `/settings/traffic`. Cloudflare Radar `GET /radar/ranking/domain/<tên>?includeTopLocations=true`, lưu đệm 7 ngày trong `tr_cf`.
 
 ## Nâng cấp lên v0.14.1
 

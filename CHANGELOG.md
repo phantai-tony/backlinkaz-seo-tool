@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.15.0 (11/12/2026)
+
+- Công cụ mới **Ước tính traffic** (`/traffic`, nhóm Website & audit): dán tối đa 10.000 website, xem **mức traffic toàn cầu** theo bậc Chrome UX Report (Top 1K, 5K, 10K… 1M; dữ liệu thật của người dùng Chrome, Google công bố hằng tháng), **xu hướng** so với 3 và 12 tháng trước, **thứ hạng Tranco**, điểm CC. Lọc đuôi, sắp xếp cột, xuất Excel / CSV; mỗi lần tra lưu thành lô (tra lại đúng danh sách cùng tháng dữ liệu thì mở lô cũ).
+- Trang từng website: biểu đồ bậc traffic từng tháng (12–72 tháng), Tranco, điểm CC và RD chất lượng, Cloudflare Radar (bậc theo DNS 1.1.1.1 và các nước truy cập nhiều, khi có token), link đối chiếu SimilarWeb / Ahrefs.
+- Không đưa ra số lượt truy cập: dữ liệu miễn phí chỉ có bậc / thứ hạng thật; website ngoài top 1 triệu toàn cầu ghi rõ "Ngoài top 1 triệu".
+- Cài đặt **dữ liệu traffic** (quản trị viên): tải CrUX top 1 triệu toàn cầu từ github.com/zakird/crux-top-lists (khoảng 9 MB / tháng, giữ 12 / 24 / 36 tháng hoặc từ 02/2021) và Tranco top 1 triệu; tự lấy tháng mới và cập nhật Tranco mỗi tuần; nhập token Cloudflare (mã hóa). Dữ liệu ở `storage/traffic/`, xóa được. Schema 14.
+
 ## v0.14.1 (11/12/2026)
 
 - Domain theo dõi: thanh thao tác luôn có ô **"Chuyển sang lô"** (các lô khác + **"Lô mới…"** gõ tên ngay, ví dụ Finance) và nút **Bỏ theo dõi**; trước đây hai nút này chỉ hiện khi đã tick tên và khi có từ 2 lô trở lên.
