@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.22.5';
-const APP_SCHEMA  = 22;
+const APP_VERSION = '0.23.0';
+const APP_SCHEMA  = 23;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -203,6 +203,8 @@ function db_migrate(PDO $pdo): void
         "ALTER TABLE sites ADD COLUMN ga_name VARCHAR(190) NOT NULL DEFAULT ''",
         'ALTER TABLE sites ADD COLUMN ga_at DATETIME NULL',
         'ALTER TABLE sites ADD COLUMN ga_error VARCHAR(250) NULL',
+        // v0.23.0: định dạng ảnh máy chủ trả khi trình duyệt nhận được WebP/AVIF
+        "ALTER TABLE img_sizes ADD COLUMN ctype VARCHAR(40) NOT NULL DEFAULT ''",
     ];
     foreach ($columns as $sql) {
         try {

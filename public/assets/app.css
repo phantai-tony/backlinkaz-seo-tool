@@ -215,6 +215,8 @@ label+p,label+label.chk{margin-top:14px}
 .sr-cov .cov{height:8px;margin-bottom:6px}
 .sr-num b{font-size:20px;font-weight:600;line-height:1.2}
 .sr-num.alert b{color:var(--bad)}
+.sr-new{font-style:normal;font-size:12px;font-weight:600;background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px;margin-left:4px;vertical-align:middle}
+.gx-newhigh{border-left:4px solid var(--bad);background:var(--bad-bg)}.gx-newhigh h2{display:flex;align-items:center;gap:8px;color:var(--bad)}.gx-newhigh .panelhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.gx-newhigh ul{margin:6px 0}.gx-newhigh li{margin:4px 0}
 .sr-gsc{text-align:right}
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;color:var(--mut);background:var(--surface);white-space:nowrap}
 .siterow .chip{display:inline-flex}

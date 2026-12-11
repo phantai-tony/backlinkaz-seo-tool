@@ -12,6 +12,7 @@ function icon(string $name): string
         'refresh'  => '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>',
         'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
         'plus'     => '<path d="M12 5v14M5 12h14"/>',
+        'alert'    => '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
         'criteria' => '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
         'indexcheck' => '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/><path d="M8 10.5l1.8 1.8 3.2-3.4"/>',
         'linkcheck' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -309,7 +310,7 @@ function page_dashboard(): void
         $h .= '<div class="sitelist">';
         foreach ($data as [$s, $st, $high, $clicks]) {
             $to   = url('/sites/' . $s['id'] . ($go !== '' ? '/' . $go : ''), $go === 'keywords' ? ['src' => 'planner'] : []);
-            $h   .= '<a class="siterow" href="' . e($to) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . '</b><span>lỗi mức cao</span></div><div class="sr-num"><b>' . ($clicks !== null ? gx_n($clicks) : '–') . '</b><span>nhấp 28 ngày</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
+            $h   .= '<a class="siterow" href="' . e($to) . '"><div class="sr-name"><b>' . e($s['domain']) . '</b><span>' . ($s['label'] !== '' ? e($s['label']) : 'Quét ' . fmt_date($s['last_crawl_at'])) . '</span></div><div class="sr-cov">' . coverage_bar($st, null, false) . '<span>' . ($st['busy'] ? 'Đang quét ' . $st['crawled'] . '/' . $st['total'] . ' URL' : $st['indexable'] . '/' . $st['total'] . ' URL index được') . '</span></div><div class="sr-num"><b>' . ($st['score'] === null ? '–' : $st['score']) . '</b><span>điểm audit</span></div><div class="sr-num' . ($high ? ' alert' : '') . '"><b>' . $high . (($nh = Scans::newHigh((int) $s['id'])) ? ' <i class="sr-new" title="Lỗi mức Cao mới ở lần quét gần nhất">+' . $nh['n'] . ' mới</i>' : '') . '</b><span>lỗi mức cao</span></div><div class="sr-num"><b>' . ($clicks !== null ? gx_n($clicks) : '–') . '</b><span>nhấp 28 ngày</span></div><div class="sr-gsc">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Search Console</span>' : '<span class="chip">Chưa nối Search Console</span>') . '</div></a>';
         }
         $h .= '</div>';
     }

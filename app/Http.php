@@ -37,7 +37,7 @@ final class Http
      * GET a page. Redirects are followed by hand so each hop is checked again.
      * Returns status 0 with an 'error' when nothing could be fetched.
      */
-    public static function get(string $url, int $maxBytes = 2_000_000, int $timeout = 15): array
+    public static function get(string $url, int $maxBytes = 2_000_000, int $timeout = 15, ?string $accept = null): array
     {
         $chain = [];
         $start = microtime(true);
@@ -61,7 +61,7 @@ final class Http
                 CURLOPT_CONNECTTIMEOUT => 8,
                 CURLOPT_ENCODING       => '',
                 CURLOPT_USERAGENT      => (string) cfg('user_agent', 'BacklinkAZ-SEO-Tool/' . APP_VERSION . ' (+https://tool.backlinkaz.com/bot)'),
-                CURLOPT_HTTPHEADER     => ['Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5', 'Accept-Language: en,vi;q=0.8'],
+                CURLOPT_HTTPHEADER     => ['Accept: ' . ($accept ?? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5'), 'Accept-Language: en,vi;q=0.8'],
                 CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
                 CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$headers) {
                     $parts = explode(':', $line, 2);

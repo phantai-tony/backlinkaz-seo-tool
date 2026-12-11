@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.23.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.5 rồi tới v0.23.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 23 (thêm một cột vào bảng `img_sizes`) ở lần mở tool đầu tiên. Các mục kiểm tra mới có kết quả từ lần quét kế tiếp của mỗi website. Cảnh báo lỗi mức Cao mới có từ lần quét kế tiếp. Các mục kiểm tra mới đều ở mức Trung bình hoặc Thấp, nên không gây cảnh báo nhầm ngay sau khi nâng cấp.
+
 ## Nâng cấp lên v0.22.5
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.5: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cấu trúc bảng, không gọi thêm API: các nhóm mới dùng số liệu sẵn có (kết quả kiểm tra URL của Google, lần quét gần nhất, số liệu GA4).

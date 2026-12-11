@@ -276,13 +276,30 @@ function page_todo(int $id): void
 
 /* ---------- Tab Tổng quan ---------- */
 
+/** v0.23.0: cảnh báo lỗi mức Cao mới của lần quét gần nhất (kể cả lần tự quét mỗi 7 ngày), tới khi bấm "Đã xem". */
+function gx_new_high_banner(int $id): string
+{
+    $nh = Scans::newHigh($id);
+    if (!$nh) {
+        return '';
+    }
+    $items = '';
+    foreach (array_slice($nh['list'], 0, 5) as [$path, $code]) {
+        $items .= '<li><a href="' . e(url('/sites/' . $id . '/issues', ['code' => $code])) . '">' . e(issue_title((string) $code, 3)) . '</a> <span class="muted">' . e((string) $path) . '</span></li>';
+    }
+    return '<section class="panel gx-newhigh" role="alert"><div class="panelhead"><h2>' . icon('alert') . 'Lần quét ' . fmt_date($nh['scan']['finished_at']) . ' có ' . $nh['n'] . ' lỗi mức Cao mới</h2>'
+        . '<form method="post" action="' . e(url('/sites/' . $id . '/seen-high')) . '">' . csrf_field() . '<button class="btn quiet">Đã xem</button></form></div>'
+        . '<ul class="plain">' . $items . '</ul>' . ($nh['n'] > 5 ? '<p class="hint">và ' . ($nh['n'] - 5) . ' lỗi khác.</p>' : '')
+        . '<p><a href="' . e(url('/sites/' . $id . '/scans/' . $nh['scan']['id'])) . '">So với lần quét trước</a></p></section>';
+}
+
 function page_site(int $id): void
 {
     $site = own_site($id);
     $st   = site_stats($id);
     $cat  = Checks::catalog();
     $gsc  = gx_gsc_state($site);
-    $h    = scan_panel($id, $st);
+    $h    = scan_panel($id, $st) . gx_new_high_banner($id);
 
     if ($gsc === 'ready') {
         $k    = gi_site_kpis($id);
