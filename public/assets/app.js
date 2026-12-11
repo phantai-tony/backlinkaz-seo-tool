@@ -111,3 +111,10 @@
     setTimeout(tick, 800);
   }
 })();
+// v0.22.1: trên điện thoại, cuộn thanh tab để tab đang mở luôn nằm trong tầm nhìn
+(function () {
+  var on = document.querySelector('.site-tabs a.on');
+  if (on && on.parentNode.scrollWidth > on.parentNode.clientWidth) {
+    on.parentNode.scrollLeft = on.offsetLeft - 16;
+  }
+})();

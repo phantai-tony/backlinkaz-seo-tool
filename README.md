@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.22.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.1: `bash /root/deploy-tool.sh`. Chỉ đổi giao diện (CSS, biểu tượng tab), không đổi cấu trúc bảng. Nếu trình duyệt còn giao diện cũ, bấm Ctrl + F5.
+
 ## Nâng cấp lên v0.22.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.0: `bash /root/deploy-tool.sh`. APP_SCHEMA 22 tự tạo bảng `co_runs`. Công cụ dùng tài khoản Serper đã cài ở Cài đặt Serper (1 credit mỗi lần phân tích) và cùng quyền dùng với Check index / Check link.

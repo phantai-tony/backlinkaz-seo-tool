@@ -195,9 +195,20 @@ function coverage_bar(array $st, ?int $siteId = null, bool $legend = true): stri
 
 function site_tabs(array $site, string $active): string
 {
-    $h = '<nav class="tabs" aria-label="Mục của website">';
-    foreach (['' => 'Tổng quan', '/todo' => 'Việc nên làm', '/insights' => 'Cơ hội từ Google', '/issues' => 'Audit kỹ thuật', '/urls' => 'Trang', '/indexing' => 'Nạp index', '/keywords' => 'Từ khóa', '/scans' => 'Lịch sử quét'] as $path => $label) {
-        $h .= '<a href="' . e(url('/sites/' . $site['id'] . $path)) . '"' . ($active === $path ? ' class="on" aria-current="page"' : '') . '>' . $label . '</a>';
+    // v0.22.1: thanh tab dạng nút có biểu tượng, tab đang mở tô màu chính, xuống dòng thay vì cuộn ngang
+    $tabs = [
+        ''          => ['Tổng quan', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
+        '/todo'     => ['Việc nên làm', '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'],
+        '/insights' => ['Cơ hội từ Google', '<path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3"/>'],
+        '/issues'   => ['Audit kỹ thuật', '<path d="M12 3l8 3v6c0 4.4-3.4 8.2-8 9-4.6-.8-8-4.6-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'],
+        '/urls'     => ['Trang', '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>'],
+        '/indexing' => ['Nạp index', '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
+        '/keywords' => ['Từ khóa', '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>'],
+        '/scans'    => ['Lịch sử quét', '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+    ];
+    $h = '<nav class="tabs site-tabs" aria-label="Mục của website">';
+    foreach ($tabs as $path => [$label, $svg]) {
+        $h .= '<a href="' . e(url('/sites/' . $site['id'] . $path)) . '"' . ($active === $path ? ' class="on" aria-current="page"' : '') . '><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $svg . '</svg>' . $label . '</a>';
     }
     return $h . '</nav>';
 }
