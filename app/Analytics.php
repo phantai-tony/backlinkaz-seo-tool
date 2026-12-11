@@ -129,12 +129,41 @@ function ga_totals(int $siteId): array
     return array_map(fn($v) => (float) $v, $r);
 }
 
+/**
+ * Vì sao chưa tính được các nhóm chuyển đổi; null khi tính được.
+ * Trả về ['title' => …, 'text' => …, 'steps' => [...]] để trang hiện lý do thay cho số 0 (số 0 dễ bị hiểu là "không có vấn đề").
+ */
+function ga_conv_gap(int $siteId): ?array
+{
+    $site = row('SELECT ga_property, ga_at FROM sites WHERE id = ?', [$siteId]);
+    $t    = ga_totals($siteId);
+    if (!$site || (string) $site['ga_property'] === '') {
+        return ['title' => 'Chưa kết nối Google Analytics 4', 'text' => 'Nhóm này cần số liệu chuyển đổi từ GA4. Kết nối GA4 ở ô Google Analytics 4 trong tab Tổng quan của website.', 'steps' => []];
+    }
+    if (!$site['ga_at'] || ($t['s'] ?? 0) <= 0) {
+        return ['title' => 'Chưa có số liệu GA4', 'text' => 'Công cụ chưa lấy được số liệu GA4 của website (lấy mỗi ngày một lần). Xem ô Google Analytics 4 trong tab Tổng quan, bấm “Lấy lại số liệu” nếu cần.', 'steps' => []];
+    }
+    if (($t['k'] ?? 0) <= 0) {
+        return ['title' => 'Website chưa đo chuyển đổi', 'text' => 'GA4 không ghi nhận sự kiện chính (key event) nào trong 28 ngày, ở mọi kênh. Không phải website không có vấn đề: công cụ chưa biết trang nào ra khách, nên chưa tính được nhóm này và chưa cộng điểm chuyển đổi vào Việc nên làm.',
+            'steps' => [
+                'Chọn hành động mang lại tiền của website: gửi form, bấm gọi / Zalo, mua hàng, bấm link affiliate sang sàn hoặc cửa hàng.',
+                'Ghi nhận hành động đó thành sự kiện GA4, qua Google Tag Manager hoặc đoạn mã gtag chèn bằng plugin chèn mã. Link affiliate đi qua đường dẫn chuyển hướng trên chính website (ví dụ /go/…) thì tính năng đo lượt click ra ngoài của GA4 không bắt được: cần sự kiện riêng khi bấm link đó.',
+                'Trong GA4: Quản trị → Hiển thị dữ liệu → Sự kiện (Events), bật “Đánh dấu là sự kiện chính” (Mark as key event) cho sự kiện vừa tạo.',
+                'Sau 1–2 ngày có số liệu, bấm “Lấy lại số liệu” ở ô GA4 trong Tổng quan.',
+            ]];
+    }
+    if (($t['ok'] ?? 0) <= 0) {
+        return ['title' => 'Chưa có chuyển đổi từ tìm kiếm tự nhiên', 'text' => 'GA4 ghi nhận ' . number_format((float) $t['k'], 0, ',', '.') . ' sự kiện chính trong 28 ngày, nhưng không lượt nào đến từ kênh Organic Search, nên chưa so được trang nào. Nhóm này tự hiện khi có chuyển đổi từ Google.', 'steps' => []];
+    }
+    return null;
+}
+
 /** Trang có traffic tự nhiên nhưng không có sự kiện chính (chỉ khi website có sự kiện chính ở trang khác). */
 function gi_conv(int $siteId): array
 {
     $tot = ga_totals($siteId);
     if (($tot['ok'] ?? 0) <= 0) {
-        return ['items' => [], 'gain' => 0];
+        return ['items' => [], 'gain' => 0, 'empty' => ga_conv_gap($siteId)];
     }
     $rate = $tot['ok'] / max(1, $tot['os']); // tỷ lệ chuyển đổi trung bình của website (kênh tự nhiên)
     $out  = [];
@@ -149,7 +178,7 @@ function gi_convrank(int $siteId): array
 {
     $tot = ga_totals($siteId);
     if (($tot['ok'] ?? 0) <= 0) {
-        return ['items' => [], 'gain' => 0];
+        return ['items' => [], 'gain' => 0, 'empty' => ga_conv_gap($siteId)];
     }
     $rate = $tot['ok'] / max(1, $tot['os']);
     $gsc  = [];

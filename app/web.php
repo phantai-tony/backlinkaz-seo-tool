@@ -433,7 +433,7 @@ function do_indexing(int $id): never
             flash($n ? 'Đã hỏi lại Google về ' . $n . ' URL: ' . $indexed . ' đã index.' . (count($ids) > 10 ? ' Mỗi lần kiểm tra tối đa 10 URL.' : '') : 'Google không trả lời (hết hạn mức hoặc mất quyền truy cập).', $n ? 'ok' : 'err');
         }
     }
-    redirect('/sites/' . $id . '/indexing');
+    redirect('/sites/' . $id . '/indexing' . (($_POST['f'] ?? '') === 'stale' ? '?f=stale' : ''));
 }
 
 /* ---------- export of one scan ---------- */

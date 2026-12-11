@@ -220,6 +220,9 @@ function gx_ga_panel(array $site): string
         if (($t['s'] ?? 0) > 0) {
             $h .= '<ul class="cwv-sum"><li><b>' . gx_n((int) $t['os']) . '</b> phiên tự nhiên ' . gx_delta((int) $t['os'], (int) $t['os_prev']) . '</li><li><b>' . gx_n((float) $t['ok']) . '</b> chuyển đổi tự nhiên ' . gx_delta((float) $t['ok'], (float) $t['ok_prev']) . '</li>'
                 . ((float) $t['orev'] > 0 ? '<li><b>' . gx_n((float) $t['orev']) . '</b> doanh thu tự nhiên</li>' : '') . '<li><b>' . gx_n((int) $t['s']) . '</b> phiên mọi kênh</li></ul><p class="hint">28 ngày, theo trang đích. Chuyển đổi = sự kiện chính (key events) trong GA4.</p>';
+            if (($t['k'] ?? 0) <= 0) {
+                $h .= '<p class="flash warn" role="status">GA4 chưa ghi nhận sự kiện chính nào: website chưa đo chuyển đổi, nên các nhóm chuyển đổi trong Cơ hội từ Google chưa tính được. <a href="' . e(url('/sites/' . $id . '/insights', ['i' => 'conv'])) . '">Cách đo chuyển đổi</a></p>';
+            }
         }
         return $h . '<form method="post" action="' . e(url('/sites/' . $id . '/ga')) . '" class="gx-gaform">' . csrf_field() . '<button class="textbtn" name="a" value="sync">Lấy lại số liệu</button> <button class="textbtn danger" name="a" value="off" data-confirm="Bỏ kết nối GA4 của website này?">Bỏ kết nối</button></form></section>';
     }
