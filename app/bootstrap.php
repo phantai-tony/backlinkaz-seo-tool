@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.12.1';
-const APP_SCHEMA  = 11;
+const APP_VERSION = '0.13.0';
+const APP_SCHEMA  = 12;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';

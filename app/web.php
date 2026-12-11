@@ -48,6 +48,7 @@ function route(): void
         $path === '/wayback-restore' => $post ? do_wr_create() : page_wr(),
         (bool) preg_match('#^/wayback-restore/(\d+)$#', $path, $m) => $post ? do_wr_job((int) $m[1]) : page_wr_job((int) $m[1]),
         (bool) preg_match('#^/wayback-restore/(\d+)/download$#', $path, $m) => do_wr_download((int) $m[1]),
+        (bool) preg_match('#^/refdomains/history/(\d+)$#', $path, $m) => $post ? do_rd_lot((int) $m[1]) : page_rd_lot((int) $m[1]),
         $path === '/refdomains/lists' => $post ? do_rd_list_create() : page_rd_lists(),
         (bool) preg_match('#^/refdomains/lists/(\d+)$#', $path, $m) => page_rd_list((int) $m[1]),
         $path === '/settings/refdomains' => $post ? do_rd_settings() : page_rd_settings(),
