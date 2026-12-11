@@ -114,6 +114,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.13.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.13.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng; chỉ chuyển công cụ `refdomain` sang nhóm `domain` trong `app/catalog.php`.
+
 ## Nâng cấp lên v0.13.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.13.0: `bash /root/deploy-tool.sh`. Schema 12: thêm bảng `rd_lookups` (tự tạo ở lần mở trang đầu tiên).
