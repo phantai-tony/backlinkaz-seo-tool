@@ -200,7 +200,7 @@ function gx_opportunity_cards(int $siteId, array $sum): string
             }
             [$n, $gain] = $sum[$k];
             $unit = in_array($k, ['near', 'gap', 'cannibal'], true) ? ($k === 'gap' ? 'trang' : ($k === 'near' ? 'từ khóa' : 'từ khóa')) : ($k === 'changes' ? 'lần sửa' : 'trang');
-            $h   .= '<a class="gx-opp' . ($n ? '' : ' zero') . '" href="' . e(url('/sites/' . $siteId . '/insights', ['i' => $k])) . '"><span class="t">' . e($title) . '</span><b>' . gx_n($n) . ' <small>' . $unit . '</small></b>'
+            $h   .= '<a class="gx-opp' . ($n ? '' : ' zero') . '" href="' . e(url('/sites/' . $siteId . '/insights', ['i' => $k])) . '"><span class="t">' . e($title) . '</span>' . (!empty($sum[$k][2]) ? '<b>– <small>chưa đo chuyển đổi</small></b>' : '<b>' . gx_n($n) . ' <small>' . $unit . '</small></b>')
                 . ($gain > 0 ? '<span class="g">' . ($k === 'decay' ? 'mất ~' . gx_n($gain) . ' nhấp / 28 ngày' : '+~' . gx_n($gain) . ' nhấp / 28 ngày') . '</span>' : '') . '</a>';
         }
         $h .= '</div>';
@@ -375,7 +375,7 @@ function page_insights(int $id): void
         $nav .= '<p class="gi-ng gi-ng-' . $g . '">' . e($gname) . '</p>';
         foreach (GI_CATS as $k => [$t, , , $grp]) {
             if ($grp === $g) {
-                $nav .= '<a href="' . e(url('/sites/' . $id . '/insights', ['i' => $k])) . '"' . ($k === $i ? ' class="on" aria-current="page"' : '') . '><span>' . e($t) . '</span><b class="' . ($sum[$k][0] ? '' : 'z') . '">' . gx_n($sum[$k][0]) . '</b></a>';
+                $nav .= '<a href="' . e(url('/sites/' . $id . '/insights', ['i' => $k])) . '"' . ($k === $i ? ' class="on" aria-current="page"' : '') . '><span>' . e($t) . '</span>' . (!empty($sum[$k][2]) ? '<b class="z" title="Chưa tính được">–</b>' : '<b class="' . ($sum[$k][0] ? '' : 'z') . '">' . gx_n($sum[$k][0]) . '</b>') . '</a>';
             }
         }
     }
@@ -392,6 +392,12 @@ function page_insights(int $id): void
 function gx_insight_table(int $id, string $i, array $r): string
 {
     $items = $r['items'];
+    if (!$items && !empty($r['empty'])) {
+        $g = $r['empty'];
+        return '<section class="panel empty gi-gap"><h2>' . e($g['title']) . '</h2><p>' . e($g['text']) . '</p>'
+            . ($g['steps'] ? '<ol class="howto">' . implode('', array_map(fn($s) => '<li>' . e($s) . '</li>', $g['steps'])) . '</ol>' : '')
+            . '<p><a class="btn quiet" href="' . e(url('/sites/' . $id)) . '">Mở ô Google Analytics 4 ở Tổng quan</a></p></section>';
+    }
     if (!$items && !($r['canon'] ?? [])) {
         return '<section class="panel empty"><h2>Không có mục nào</h2><p>Website không có vấn đề ở nhóm này theo số liệu hiện tại.</p></section>';
     }
@@ -453,13 +459,14 @@ function gx_insight_table(int $id, string $i, array $r): string
             $h = $t('<th>Trang</th><th>Google</th>' . $th('Số từ') . $th('Link nội bộ tới') . '<th>Gợi ý</th>');
             foreach ($items as $u) {
                 $tip = (int) $u['words'] < 300 ? 'Nội dung mỏng (' . (int) $u['words'] . ' từ): viết thêm hoặc gộp bài' : ((int) $u['inlinks'] <= 1 ? 'Gần như không có link nội bộ trỏ tới: thêm link từ bài liên quan' : 'Xem lại chủ đề: có ai tìm từ khóa này không');
-                $h  .= '<tr>' . gx_url($id, $u['url'], (int) $u['url_id'], $u['title']) . '<td>' . ($u['gsc_verdict'] ? ($u['gsc_verdict'] === 'PASS' ? '<span class="st ok">Đã index</span>' : '<span class="st bad">' . e(gsc_explain((string) $u['gsc_coverage'])[0]) . '</span>') : '<span class="muted">Chưa hỏi</span>') . '</td>'
+                $h  .= '<tr>' . gx_url($id, $u['url'], (int) $u['url_id'], $u['title']) . '<td>' . ($u['gsc_verdict'] ? ($u['gsc_verdict'] === 'PASS' ? '<span class="st ok">Đã index</span>' : '<span class="st bad">' . e(gsc_explain((string) $u['gsc_coverage'], $u)[0]) . '</span>') : '<span class="muted">Chưa hỏi</span>') . '</td>'
                     . '<td class="num" data-v="' . (int) $u['words'] . '">' . gx_n((int) $u['words']) . '</td><td class="num" data-v="' . (int) $u['inlinks'] . '">' . (int) $u['inlinks'] . '</td><td class="hint">' . e($tip) . '</td></tr>';
             }
             return $h . $end . $more;
         case 'noindex':
             foreach ($items as $title => $g) {
-                $h .= '<section class="panel flush gi-group"><div class="panelhead pad"><h3>' . e($title) . ' <span class="muted">(' . count($g['items']) . ')</span></h3></div><p class="gi-advice">' . e($g['advice']) . '</p><table class="gi-table" data-sort-table><thead><tr><th>Trang</th><th>Google thu thập lần cuối</th><th class="num">Link nội bộ tới</th><th>Sitemap</th></tr></thead><tbody>';
+                $go = $g['stale'] ? '<a class="btn quiet" href="' . e(url('/sites/' . $id . '/indexing', ['f' => 'stale'])) . '">' . icon('link') . 'Mở trong Nạp index</a>' : '';
+                $h .= '<section class="panel flush gi-group' . ($g['stale'] ? ' gi-stale' : '') . '"><div class="panelhead pad"><h3>' . e($title) . ' <span class="muted">(' . count($g['items']) . ')</span></h3>' . $go . '</div><p class="gi-advice">' . e($g['advice']) . '</p><table class="gi-table" data-sort-table><thead><tr><th>Trang</th><th>Google thu thập lần cuối</th><th class="num">Link nội bộ tới</th><th>Sitemap</th></tr></thead><tbody>';
                 foreach (array_slice($g['items'], 0, 100) as $u) {
                     $h .= '<tr>' . gx_url($id, $u['url'], (int) $u['url_id'], $u['title']) . '<td>' . fmt_date($u['gsc_last_crawl']) . '</td><td class="num">' . (int) $u['inlinks'] . '</td><td>' . ($u['in_sitemap'] ? 'Có' : '<span class="st bad">Không</span>') . '</td></tr>';
                 }
@@ -948,7 +955,7 @@ function gx_page_todo(int $id, array $u, ?array $g): string
         $h .= $li(2, 'Không có lượt hiển thị trong 90 ngày', e(GI_CATS['zero'][2]));
     }
     if ($u['gsc_checked_at'] && $u['gsc_verdict'] !== 'PASS' && $u['indexable']) {
-        [$t, $a] = gsc_explain((string) $u['gsc_coverage']);
+        [$t, $a] = gsc_explain((string) $u['gsc_coverage'], $u);
         $h .= $li(3, 'Google chưa index: ' . e($t), e($a));
     }
     if ($u['gsc_canonical'] && Http::clean((string) $u['gsc_canonical']) !== Http::clean($u['canonical'] !== '' ? $u['canonical'] : $u['url'])) {

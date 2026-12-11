@@ -766,6 +766,9 @@ th.sortable[aria-sort]{color:var(--pri)}
 .gi-table .urlcell{max-width:380px}
 .gi-group h3,.gi-cannibal h3{margin:0;font-size:16px}
 .gi-advice{padding:0 20px;color:var(--mut);font-size:14px;margin:4px 0 10px}
+.gi-group .panelhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gi-stale{border-left:4px solid var(--warn,#d97706)}
+.panel.empty.gi-gap{text-align:left;padding:28px 24px}.panel.empty.gi-gap p{margin:8px 0 0;max-width:120ch}.gi-gap .howto{max-width:120ch;margin:12px 0 4px}
 .gi-cannibal .gi-table{margin-top:4px}
 .gi-issues,.gi-src{list-style:none;padding:0;margin:0;font-size:13px;line-height:1.6}
 .gi-src li::before{content:"↳ ";color:var(--mut)}

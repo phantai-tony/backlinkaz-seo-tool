@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.22.5
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.5: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cấu trúc bảng, không gọi thêm API: các nhóm mới dùng số liệu sẵn có (kết quả kiểm tra URL của Google, lần quét gần nhất, số liệu GA4).
+
 ## Nâng cấp lên v0.22.4
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.22.4: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng. Lần quét tiếp theo của mỗi website sẽ dùng cách đếm mới, nên số lỗi nofollow, link hỏng và trang trùng do tham số utm sẽ giảm. Muốn thấy ngay thì bấm quét lại website đó.

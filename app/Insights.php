@@ -212,12 +212,14 @@ function gi_zero(int $siteId): array
 function gi_noindex(int $siteId): array
 {
     $groups = [];
-    foreach (rows("SELECT id url_id, url, title, gsc_coverage, gsc_last_crawl, inlinks, in_sitemap FROM urls WHERE site_id = ? AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS' AND indexable = 1 ORDER BY inlinks DESC", [$siteId]) as $u) {
-        [$title, $advice] = gsc_explain((string) $u['gsc_coverage']);
+    foreach (rows("SELECT id url_id, url, title, gsc_coverage, gsc_last_crawl, inlinks, in_sitemap, indexable, crawled_at FROM urls WHERE site_id = ? AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS' AND indexable = 1 ORDER BY inlinks DESC", [$siteId]) as $u) {
+        [$title, $advice] = gsc_explain((string) $u['gsc_coverage'], $u);
         $groups[$title]['advice']  = $advice;
+        $groups[$title]['stale']   = $title === 'Đã gỡ noindex, Google chưa thu thập lại';
         $groups[$title]['items'][] = $u;
     }
-    uasort($groups, fn($a, $b) => count($b['items']) <=> count($a['items']));
+    // Trang đã gỡ noindex đứng đầu: sửa xong rồi, chỉ cần báo Google; còn lại xếp theo số trang
+    uasort($groups, fn($a, $b) => [$b['stale'], count($b['items'])] <=> [$a['stale'], count($a['items'])]);
     $canon = [];
     foreach (rows("SELECT id url_id, url, title, canonical, gsc_canonical FROM urls WHERE site_id = ? AND gsc_canonical <> '' AND gsc_checked_at IS NOT NULL", [$siteId]) as $u) {
         $mine = Http::clean($u['canonical'] !== '' ? $u['canonical'] : $u['url']);
@@ -409,6 +411,12 @@ function gi_changes(int $siteId, ?int $urlId = null): array
     return ['items' => $out, 'gain' => 0];
 }
 
+/** Google báo noindex và thu thập lần cuối trước lần công cụ đọc thấy trang index được (hoặc không rõ lúc nào): đã gỡ, chỉ chờ Google quay lại. */
+function gsc_noindex_stale(array $u): bool
+{
+    return empty($u['gsc_last_crawl']) || (string) $u['gsc_last_crawl'] < (string) $u['crawled_at'];
+}
+
 /** Đếm nhanh mọi nhóm cho trang tổng quan: [khóa => [số mục, lượt nhấp có thể thêm]]. */
 function gi_summary(int $siteId): array
 {
@@ -416,7 +424,7 @@ function gi_summary(int $siteId): array
     foreach (array_keys(GI_CATS) as $k) {
         $r       = $k === 'links' ? gi_links($siteId, 0, true) : ('gi_' . $k)($siteId);
         $n       = $r['count'] ?? ($k === 'gap' ? $r['pages'] : ($r['total'] ?? count($r['items'])));
-        $out[$k] = [(int) $n, (int) $r['gain']];
+        $out[$k] = [(int) $n, (int) $r['gain'], !empty($r['empty'])];
     }
     return $out;
 }
@@ -533,9 +541,15 @@ function gi_device_label(string $d): string
 }
 
 /** Lý do Google chưa index (coverageState của URL Inspection) bằng tiếng Việt: [tên, cách xử lý]. */
-function gsc_explain(string $coverage): array
+function gsc_explain(string $coverage, ?array $u = null): array
 {
     $c = strtolower($coverage);
+    // Google báo noindex nhưng lần quét của công cụ thấy trang index được: so thời điểm Google thu thập với lần công cụ đọc trang
+    if (str_contains($c, 'noindex') && $u !== null && (int) ($u['indexable'] ?? 0) === 1 && !empty($u['crawled_at'])) {
+        return gsc_noindex_stale($u)
+            ? ['Đã gỡ noindex, Google chưa thu thập lại', 'Lần quét gần nhất thấy trang đã index được, nhưng Google thu thập lần cuối khi trang còn noindex. Gửi lại sitemap rồi yêu cầu index trong Search Console, ưu tiên trang mang traffic, chuyển đổi hoặc nhiều link nội bộ; Google index khi thu thập lại.']
+            : ['Google vẫn thấy noindex', 'Công cụ đọc trang không thấy noindex, nhưng Google thu thập sau đó vẫn thấy. Thường do noindex chèn bằng JavaScript, plugin cache trả bản cũ, hoặc header X-Robots-Tag chỉ gửi cho Googlebot. Mở URL Inspection, xem bản Google thu thập (View crawled page) để tìm chỗ còn noindex.'];
+    }
     return match (true) {
         str_contains($c, 'crawled - currently not indexed') => ['Google đã thu thập nhưng chưa index', 'Thường gặp và không hẳn là lỗi: Google không index mọi trang. Với trang quan trọng, xem lại nội dung và link nội bộ, rồi kiểm tra trong URL Inspection.'],
         str_contains($c, 'discovered - currently not indexed') => ['Google đã biết URL nhưng chưa thu thập', 'Google hoãn thu thập, thường để không làm quá tải máy chủ. Chờ thêm; có thể yêu cầu index cho trang quan trọng.'],

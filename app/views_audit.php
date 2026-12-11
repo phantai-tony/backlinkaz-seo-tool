@@ -350,11 +350,20 @@ function page_indexing(int $id): void
     }
     $h .= '</section>';
 
-    $list = rows("SELECT * FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS' ORDER BY (idx_requested_at IS NOT NULL), in_sitemap DESC, inlinks DESC, id LIMIT 300", [$id]);
+    $all   = rows("SELECT * FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_verdict <> 'PASS' ORDER BY (idx_requested_at IS NOT NULL), in_sitemap DESC, inlinks DESC, id", [$id]);
+    $stale = array_values(array_filter($all, fn($u) => str_contains(strtolower((string) $u['gsc_coverage']), 'noindex') && !empty($u['crawled_at']) && gsc_noindex_stale($u)));
+    $f     = ($_GET['f'] ?? '') === 'stale' && $stale ? 'stale' : '';
+    $list  = array_slice($f === 'stale' ? $stale : $all, 0, 300);
     if ($list) {
-        $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/indexing')) . '">' . csrf_field() . '<div class="bulkbar"><span>Với các URL đã tích</span><button class="btn quiet" name="action" value="requested">Đã yêu cầu index</button><button class="btn quiet" name="action" value="recheck">Hỏi lại Google ngay</button><button class="textbtn" name="action" value="clear">Bỏ đánh dấu</button></div><section class="panel flush"><div class="panelhead pad"><h2>' . $missing . ' URL Google chưa index</h2></div><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Google nói</th><th>Google thu thập lần cuối</th><th>Sitemap</th><th class="num">Link tới</th></tr></thead><tbody>';
+        if ($stale) {
+            $h .= '<div class="toolbar"><nav class="seg-control" aria-label="Lọc URL"><a href="' . e(url('/sites/' . $id . '/indexing')) . '"' . ($f === '' ? ' class="on"' : '') . '>Tất cả <span>' . gx_n(count($all)) . '</span></a><a href="' . e(url('/sites/' . $id . '/indexing', ['f' => 'stale'])) . '"' . ($f === 'stale' ? ' class="on"' : '') . '>Đã gỡ noindex, Google chưa thu thập lại <span>' . gx_n(count($stale)) . '</span></a></nav></div>';
+            if ($f === 'stale') {
+                $h .= '<p class="hint">Các trang này đã sửa xong: lần quét gần nhất thấy trang index được, nhưng Google thu thập lần cuối khi trang còn noindex. Bấm “Gửi lại sitemap cho Google” ở trên, rồi yêu cầu index từng trang quan trọng trong Search Console và tích “Đã yêu cầu index” để công cụ theo dõi.</p>';
+            }
+        }
+        $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/indexing')) . '">' . csrf_field() . '<input type="hidden" name="f" value="' . e($f) . '"><div class="bulkbar"><span>Với các URL đã tích</span><button class="btn quiet" name="action" value="requested">Đã yêu cầu index</button><button class="btn quiet" name="action" value="recheck">Hỏi lại Google ngay</button><button class="textbtn" name="action" value="clear">Bỏ đánh dấu</button></div><section class="panel flush"><div class="panelhead pad"><h2>' . ($f === 'stale' ? count($stale) . ' URL đã gỡ noindex, Google chưa thu thập lại' : $missing . ' URL Google chưa index') . '</h2></div><table data-sort-table><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>URL</th><th>Google nói</th><th>Google thu thập lần cuối</th><th>Sitemap</th><th class="num">Link tới</th></tr></thead><tbody>';
         foreach ($list as $u) {
-            [$label, $advice] = gsc_explain((string) $u['gsc_coverage']);
+            [$label, $advice] = gsc_explain((string) $u['gsc_coverage'], $u);
             $link             = $u['gsc_link'] !== '' ? $u['gsc_link'] : 'https://search.google.com/search-console/inspect?resource_id=' . rawurlencode($site['gsc_property']) . '&id=' . rawurlencode($u['url']);
             $h               .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $u['id'] . '" aria-label="Chọn URL"></td><td class="urlcell"><a href="' . e(url('/sites/' . $id . '/url/' . $u['id'])) . '">' . e(url_label($u['url'], 60)) . '</a><span>' . e(short((string) $u['title'], 70)) . '</span>' . ($u['idx_requested_at'] ? '<span class="stt stt-doing">Đã yêu cầu index ' . e(substr(fmt_date($u['idx_requested_at']), 0, 5)) . '</span>' : '') . '</td><td class="gsay"><b>' . e($label) . '</b><span>' . e($advice) . '</span><a class="extlink" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">Mở trong Search Console để yêu cầu index</a></td><td>' . fmt_date($u['gsc_last_crawl']) . '</td><td>' . ($u['in_sitemap'] ? 'Có' : '<span class="st bad">Không</span>') . '</td><td class="num">' . (int) $u['inlinks'] . '</td></tr>';
         }

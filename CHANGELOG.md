@@ -2,6 +2,18 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.5 (11/12/2026)
+
+- **Tách các trang đã gỡ noindex nhưng Google chưa thu thập lại.** Ở Cơ hội từ Google → Google chưa index, các trang Google báo "bị loại do thẻ noindex" giờ được chia thành hai nhóm, theo thời điểm Google thu thập so với lần công cụ đọc trang:
+  - **Đã gỡ noindex, Google chưa thu thập lại:** trang đã sửa xong, chỉ cần báo Google. Nhóm này đứng đầu, có viền cam và nút "Mở trong Nạp index".
+  - **Google vẫn thấy noindex:** Google thu thập sau lần quét mà vẫn thấy noindex. Thường do noindex chèn bằng JavaScript, plugin cache trả bản cũ, hoặc header chỉ gửi cho Googlebot.
+- Nạp index có bộ lọc mới "Đã gỡ noindex, Google chưa thu thập lại", đi kèm hướng dẫn (gửi lại sitemap, yêu cầu index từng trang quan trọng). Bộ lọc vẫn giữ sau khi bấm các nút hàng loạt. Cột "Google nói" dùng cùng hai nhãn mới.
+- **Báo rõ khi website chưa đo chuyển đổi.** Hai nhóm "Có traffic nhưng không chuyển đổi" và "Trang ra chuyển đổi chưa lên top 3" không còn hiện số 0 dễ gây hiểu lầm:
+  - Menu trái và thẻ ở Tổng quan hiện "–" (chưa đo chuyển đổi).
+  - Trang nhóm giải thích lý do: chưa kết nối GA4, chưa có số liệu, GA4 không có sự kiện chính nào, hoặc chưa có chuyển đổi từ tìm kiếm tự nhiên.
+  - Kèm 4 bước tạo sự kiện chính, có lưu ý riêng cho link affiliate qua đường dẫn chuyển hướng /go/.
+- Ô Google Analytics 4 ở Tổng quan cảnh báo khi GA4 chưa ghi nhận sự kiện chính nào.
+
 ## v0.22.4 (11/12/2026)
 
 - Bớt 3 loại báo nhầm khi quét website (gặp khi audit brokerdossier.com):
