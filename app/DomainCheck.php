@@ -549,6 +549,39 @@ function dc_claim(int $limit, ?int $batchId = null): array
     return rows('SELECT * FROM dc_items WHERE lock_token = ? ORDER BY id', [$token]);
 }
 
+/**
+ * Tra một tên miền và kết luận (kèm các bước hỏi thêm khi "không tìm thấy": DNS, tên bị giữ / giá cao cấp, đuôi cần hỏi nhà đăng ký).
+ * Trả về kết quả của dc_lookup() có thêm khóa 'verdict'. Dùng chung cho lô Check tên miền và Domain theo dõi.
+ */
+function dc_check(string $domain, string $tld): array
+{
+    try {
+        $r = dc_lookup($domain, $tld);
+    } catch (Throwable $e) {
+        $r          = dc_blank('');
+        $r['retry'] = true;
+        $r['note']  = 'Lỗi khi tra cứu: ' . short($e->getMessage(), 120);
+    }
+    $v = dc_verdict($r);
+    if ($v === 'available') {
+        // Hỏi thêm DNS: còn máy chủ tên miền thì không thể là tên trống
+        $dns = dc_dns($domain);
+        if ($dns['found']) {
+            $v         = 'registered';
+            $r['ns']   = $dns['ns'];
+            $r['note'] = 'Nhà quản lý đuôi không trả về bản ghi nhưng DNS vẫn có máy chủ tên miền: nhiều khả năng đã có người dùng, cần xác nhận tay';
+        } elseif (($why = dc_premium_hint($domain)) !== '') {
+            $v         = 'premium';
+            $r['note'] = 'Chưa ai đăng ký nhưng ' . $why . ': thường bị giữ lại hoặc bán giá cao cấp, xem giá ở nhà đăng ký';
+        } elseif (!dc_free_reliable($domain)) {
+            $v         = 'ask_reg';
+            $r['note'] = dc_ask_reg_note($domain);
+        }
+    }
+    $r['verdict'] = $v;
+    return $r;
+}
+
 /** Check các tên miền đã nhận, dừng sau khoảng $seconds giây (phần chưa làm trả về hàng đợi). Trả về số tên miền đã ghi kết quả. */
 function dc_run(array $items, int $seconds = 20): int
 {
@@ -558,29 +591,8 @@ function dc_run(array $items, int $seconds = 20): int
         if ($i > 0 && microtime(true) > $end) {
             break;
         }
-        try {
-            $r = dc_lookup((string) $it['domain'], (string) $it['tld']);
-        } catch (Throwable $e) {
-            $r          = dc_blank('');
-            $r['retry'] = true;
-            $r['note']  = 'Lỗi khi tra cứu: ' . short($e->getMessage(), 120);
-        }
-        $v = dc_verdict($r);
-        if ($v === 'available') {
-            // Hỏi thêm DNS: còn máy chủ tên miền thì không thể là tên trống
-            $dns = dc_dns((string) $it['domain']);
-            if ($dns['found']) {
-                $v        = 'registered';
-                $r['ns']  = $dns['ns'];
-                $r['note'] = 'Nhà quản lý đuôi không trả về bản ghi nhưng DNS vẫn có máy chủ tên miền: nhiều khả năng đã có người dùng, cần xác nhận tay';
-            } elseif (($why = dc_premium_hint((string) $it['domain'])) !== '') {
-                $v         = 'premium';
-                $r['note'] = 'Chưa ai đăng ký nhưng ' . $why . ': thường bị giữ lại hoặc bán giá cao cấp, xem giá ở nhà đăng ký';
-            } elseif (!dc_free_reliable((string) $it['domain'])) {
-                $v         = 'ask_reg';
-                $r['note'] = dc_ask_reg_note((string) $it['domain']);
-            }
-        }
+        $r = dc_check((string) $it['domain'], (string) $it['tld']);
+        $v = $r['verdict'];
         if ($v === 'error') {
             $tries = (int) $it['tries'] + 1;
             // Giữ kết quả cũ nếu đã có; thử lại sau 2, 5, 15 phút, rồi thôi

@@ -54,6 +54,11 @@ $dn = dc_run_queue(min(15, max(5, $budget - (time() - $started) - 10)));
 if ($dn) {
     echo 'domains: ' . $dn . "\n";
 }
+// Domain theo dõi (app/DomainWatch.php): tra lại các tên tới lịch, chung nhịp hỏi chậm với Check tên miền
+$dw = dw_run_queue(min(10, max(0, $budget - (time() - $started) - 10)));
+if ($dw) {
+    echo 'watch: ' . $dw . "\n";
+}
 $wb = dh_wb_run(min(15, max(0, $budget - (time() - $started) - 10)));
 // Khôi phục website từ Wayback (dùng chung nhịp hỏi archive.org)
 $wr = wr_run_queue(min(20, max(0, $budget - (time() - $started) - 12)));

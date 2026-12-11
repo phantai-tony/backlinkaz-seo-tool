@@ -23,6 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Domain theo dõi | Xếp tên miền vào từng lô theo dõi (Sport, Finance…) kèm ghi chú, thêm từ lô Check tên miền / Check ref domain; tự tra lại theo lịch, ghi lịch sử khi hết hạn, chờ chuộc, chờ xóa, đăng ký được hoặc gia hạn | Chạy được (thử với RDAP giả lập) |
 | Khôi phục web từ Wayback | Tải lại website cũ của tên miền tại một bản lưu: gói HTML tĩnh (.zip) giữ giao diện và đường dẫn, file nhập WordPress (.xml) | Chạy được (thử với Wayback giả lập) |
 | Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết; lịch sử các lô đã tra | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
@@ -113,6 +114,13 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.14.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.14.0: `bash /root/deploy-tool.sh`. Schema 13: thêm bảng `dw_lists`, `dw_items`, `dw_events` (tự tạo ở lần mở trang đầu tiên).
+
+- `app/DomainWatch.php`: `dw_run_queue()` (cron, tối đa 10 giây mỗi phút) tra các tên tới lịch bằng `dc_check()` (tách từ `dc_run()` của Check tên miền: RDAP → WHOIS → DNS, hỏi thêm DNS, tên bị giữ / giá cao cấp, đuôi cần hỏi nhà đăng ký). Lịch: `dw_next()`. Đổi kết luận hoặc ngày hết hạn lùi xa hơn (gia hạn) → `dw_events` + `change_text`, `changed_at`.
+- `app/views_watch.php`: `/domain-watch` (tổng, Cần chú ý, tạo lô, dán tay), `/domain-watch/<id>` (lô), `POST /domain-watch/add` (từ lô Check tên miền: `from=dc&batch=&ids[]|one`; từ lô ref domain: `from=rd&lot=&domain|domains`). Lô chọn gần nhất nhớ trong cookie `dw_last`.
 
 ## Nâng cấp lên v0.13.2
 

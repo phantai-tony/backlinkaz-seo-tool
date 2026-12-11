@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.14.0 (11/12/2026)
+
+- Công cụ mới **Domain theo dõi** (`/domain-watch`, nhóm Tên miền): xếp các tên miền có chỉ số tốt vào từng **lô theo dõi** (ví dụ Sport, Finance), kèm ghi chú sửa ngay trên bảng. Tool tự tra lại RDAP / WHOIS theo lịch: tên đăng ký được mỗi 24 giờ, đã hết hạn / chờ chuộc / chờ xóa mỗi 12 giờ, sắp hết hạn mỗi ngày, còn hạn 31–60 ngày mỗi 3 ngày, còn lâu mỗi tuần.
+- Mỗi lần đổi tình trạng (ví dụ Còn hạn → Hết hạn, chờ chuộc → Sắp bị xóa → Có thể đăng ký) hoặc được gia hạn: ghi lịch sử, tô nổi 7 ngày, có tab "Thay đổi 7 ngày". Trang tổng có bảng **Cần chú ý** gom tên đăng ký được, sắp bị xóa, đã hết hạn, sắp hết hạn ở mọi lô.
+- Thêm vào theo dõi: nút **"＋ theo dõi"** cạnh từng tên và **"Theo dõi tên đã chọn"** ở lô Check tên miền; **"＋ theo dõi"** và **"Theo dõi tên đang hiện"** ở lô Check ref domain; hoặc dán tay. Chọn lô có sẵn hoặc tạo lô mới ngay khi thêm. Kết quả tra, chỉ số RD chất lượng / điểm CC / DR, RD Ahrefs được chép sang. Tên đang theo dõi hiện dấu ★ ở các lô check.
+- Trang lô theo dõi: lọc theo tình trạng, sắp xếp cột, tra lại ngay, chuyển lô, bỏ theo dõi, xuất Excel / CSV, đổi tên / xóa lô. Schema 13.
+
 ## v0.13.2 (11/12/2026)
 
 - Check tên miền: "Có thể đăng ký" chỉ còn dành cho đuôi .com, .net, .org, .info, .biz. Ở các đuôi khác (.pro, .xyz, .online, đuôi quốc gia…), RDAP "không tìm thấy" chưa chắc mua được: nhà quản lý đuôi có thể giữ lại hoặc bán giá cao mà RDAP / WHOIS không cho biết (như wallpapers.pro). Các tên này chuyển sang kết luận mới **"Có thể còn trống, hỏi nhà đăng ký"**: vẫn ở nhóm Đáng chú ý để mua nhưng đếm riêng. Các lô cũ tự chuyển.

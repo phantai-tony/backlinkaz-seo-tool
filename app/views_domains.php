@@ -14,15 +14,18 @@ function dc_url(int $id, string $more = '', array $query = []): string
 }
 
 /** Các ô của một dòng (trang lô và cập nhật trực tiếp khi đang chạy). */
-function dc_row_html(array $it, int $no): string
+function dc_row_html(array $it, int $no, ?array $watched = null): string
 {
+    $watched ??= dw_watched((int) (current_user()['id'] ?? 0), [(string) $it['domain']]);
     $left = dc_days_left($it['expires_on']);
     $leftTxt = $left === null ? '<span class="muted">—</span>' : ($left < 0 ? '<b class="hot">Quá ' . lc_n(-$left) . ' ngày</b>' : ($left <= DC_SOON_DAYS ? '<b class="warn-text">' . lc_n($left) . ' ngày</b>' : lc_n($left) . ' ngày'));
     $note = array_filter([dc_notable_statuses($it['statuses']), (string) $it['note']]);
     $src  = ['rdap' => 'RDAP', 'whois' => 'WHOIS', 'dns' => 'DNS'][(string) $it['source']] ?? '';
     return '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $it['id'] . '" aria-label="Chọn ' . e($it['domain']) . '"></td>'
         . '<td class="num muted dc-no">' . $no . '</td>'
-        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>' . dc_ah_html($it) . dc_cc_html($it) . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
+        . '<td class="dc-domain"><b>' . e($it['domain']) . '</b>'
+        . (isset($watched[$it['domain']]) ? dw_mark_html($watched[$it['domain']]) : '<button class="textbtn dw-add" type="submit" name="one" value="' . (int) $it['id'] . '" formaction="' . e(url('/domain-watch/add')) . '" title="Thêm tên này vào lô theo dõi đang chọn ở thanh trên bảng">＋ theo dõi</button>')
+        . dc_ah_html($it) . dc_cc_html($it) . dc_refs_html($it) . ($it['nameservers'] ? '<small class="cellnote">NS: ' . e(short((string) $it['nameservers'], 70)) . '</small>' : '') . '</td>'
         . '<td class="dc-res"' . ($it['statuses'] ? ' title="Trạng thái đầy đủ: ' . e((string) $it['statuses']) . '"' : '') . '>' . dc_vbadge((string) $it['verdict']) . ($note ? '<small class="cellnote">' . e(short(implode('. ', $note), 160)) . '</small>' : '') . '</td>'
         . '<td class="nowrap">' . ($it['created_on'] ? e(lc_dt($it['created_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
         . '<td class="nowrap">' . ($it['expires_on'] ? e(lc_dt($it['expires_on'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td>'
@@ -553,21 +556,23 @@ function page_dc_batch(int $id): void
         $h .= '<p class="hint dc-tldnote">Đang xem đuôi <b>.' . e($tld) . '</b>: ' . lc_n($n) . ' tên. <a href="' . e(dc_url($id, '', array_filter(['v' => $v ?: null, 'sort' => $sort ?: null, 'dir' => $keep['dir'] ?? null]))) . '">Bỏ lọc đuôi</a></p>';
     }
 
-    $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="tld" value="' . e($tld) . '">'
-        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức; “hỏi nhà đăng ký” mở Namecheap để xem tên mua được không và giá.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
+    $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="tld" value="' . e($tld) . '"><input type="hidden" name="from" value="dc"><input type="hidden" name="batch" value="' . $id . '">'
+        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức; “hỏi nhà đăng ký” mở Namecheap để xem tên mua được không và giá; “＋ theo dõi” đưa tên vào lô theo dõi chọn ở cuối thanh này.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
         . '<button class="btn" type="submit" name="scope" value="picked" data-dc-need disabled>Check lại tên đã chọn</button>'
         . '<button class="btn quiet" type="submit" name="scope" value="picked" formaction="' . e(dc_url($id, '/wayback')) . '" data-dc-need disabled title="Năm có bản lưu, tiêu đề cũ, dấu hiệu spam (tên mua được tự lấy)">Lấy lịch sử Wayback</button>'
         . '<span class="dc-exp"><button class="btn quiet" type="submit" name="fmt" value="xlsx" formaction="' . e(dc_url($id, '/export')) . '" data-dc-need disabled title="Tải file Excel chỉ gồm các tên đã tick">Xuất Excel tên đã chọn</button>'
         . '<button class="btn quiet" type="submit" name="fmt" value="csv" formaction="' . e(dc_url($id, '/export')) . '" data-dc-need disabled title="Tải file CSV chỉ gồm các tên đã tick">CSV</button></span>'
         . ($v !== '' || $tld !== '' ? '<button class="btn quiet" type="submit" name="scope" value="view" formaction="' . e(dc_url($id, '/export')) . '" title="Tải file Excel gồm mọi tên theo bộ lọc đang xem (mọi trang)">Xuất ' . lc_n($n) . ' tên đang xem</button>' : '')
         . '<button class="btn quiet" type="submit" name="scope" value="view" data-lc-confirm="Check lại ' . lc_n($n) . ' tên miền đang xem?">Check lại ' . lc_n($n) . ' tên đang xem</button>'
-        . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(dc_url($id, '/remove')) . '" data-dc-need data-lc-confirm="Xóa các tên miền đã chọn khỏi lô?" disabled>Xóa tên đã chọn</button></div>';
+        . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(dc_url($id, '/remove')) . '" data-dc-need data-lc-confirm="Xóa các tên miền đã chọn khỏi lô?" disabled>Xóa tên đã chọn</button>'
+        . '<span class="dw-pick"><label>Lô theo dõi ' . dw_select((int) current_user()['id'], $b['name']) . '</label><button class="btn quiet" type="submit" formaction="' . e(url('/domain-watch/add')) . '" data-dc-need disabled title="Đưa các tên đã tick vào lô theo dõi đang chọn">Theo dõi tên đã chọn</button></span></div>';
     $h .= '<section class="panel flush"><table class="lc-table dc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả tên miền trên trang này"></th>' . dc_th($id, '#', '', $sort, $dir, $keep, 'num') . dc_th($id, 'Tên miền', 'name', $sort, $dir, $keep) . dc_th($id, 'Kết quả', 'verdict', $sort, $dir, $keep)
         . dc_th($id, 'Ngày đăng ký', 'created', $sort, $dir, $keep) . dc_th($id, 'Ngày hết hạn', 'exp', $sort, $dir, $keep) . dc_th($id, 'Còn lại', 'exp', $sort, $dir, $keep)
         . dc_th($id, 'Lịch sử Wayback', 'age', $sort, $dir, $keep) . dc_th($id, 'Nhà đăng ký', 'registrar', $sort, $dir, $keep) . '</tr></thead><tbody' . ($busy && $v === '' && $sort === '' && $dir === 'asc' && $page === 1 && $n < $per ? ' data-dc-append' : '') . '>';
+    $watched = dw_watched((int) current_user()['id'], array_column($items, 'domain'));
     foreach ($items as $i => $it) {
         $no = ($page - 1) * $per + $i + 1;
-        $h .= '<tr data-dc-row="' . (int) $it['id'] . '" data-no="' . $no . '">' . dc_row_html($it, $no) . '</tr>';
+        $h .= '<tr data-dc-row="' . (int) $it['id'] . '" data-no="' . $no . '">' . dc_row_html($it, $no, $watched) . '</tr>';
     }
     if (!$items) {
         $h .= '<tr><td colspan="9" class="muted">' . ($busy && !$s['total'] ? 'Chưa tìm thấy tên miền nào, đang quét…' : 'Không có tên miền nào ở mục này.') . '</td></tr>';

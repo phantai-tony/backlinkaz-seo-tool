@@ -10,6 +10,7 @@ require_once __DIR__ . '/views_domains.php';
 require_once __DIR__ . '/views_emails.php';
 require_once __DIR__ . '/views_refdomains.php';
 require_once __DIR__ . '/views_wayback.php';
+require_once __DIR__ . '/views_watch.php';
 
 function route(): void
 {
@@ -45,6 +46,9 @@ function route(): void
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback|continue|ahrefs)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
         $path === '/refdomains' => page_rd(),
+        $path === '/domain-watch/add' && $post => do_dw_from(),
+        $path === '/domain-watch' => page_dw(),
+        (bool) preg_match('#^/domain-watch/(\d+)$#', $path, $m) => $post ? do_dw_list((int) $m[1]) : page_dw_list((int) $m[1]),
         $path === '/wayback-restore' => $post ? do_wr_create() : page_wr(),
         (bool) preg_match('#^/wayback-restore/(\d+)$#', $path, $m) => $post ? do_wr_job((int) $m[1]) : page_wr_job((int) $m[1]),
         (bool) preg_match('#^/wayback-restore/(\d+)/download$#', $path, $m) => do_wr_download((int) $m[1]),
