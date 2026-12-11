@@ -255,6 +255,10 @@ function do_settings(): never
     }
     setting_save('psi_pages', (string) max(5, min(200, (int) ($_POST['psi_pages'] ?? 30))));
     setting_save('psi_days', (string) max(1, min(60, (int) ($_POST['psi_days'] ?? 7))));
+    if (isset($_POST['spell_ignore'])) {
+        $words = array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/u', mb_substr((string) $_POST['spell_ignore'], 0, 20000)))));
+        setting_save('spell_ignore', implode("\n", array_slice($words, 0, 2000)));
+    }
     flash('Đã lưu cài đặt.');
     redirect('/settings');
 }

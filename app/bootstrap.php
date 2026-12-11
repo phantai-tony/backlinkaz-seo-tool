@@ -5,7 +5,7 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.23.0';
+const APP_VERSION = '0.24.0';
 const APP_SCHEMA  = 23;
 define('APP_ROOT', dirname(__DIR__));
 
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 

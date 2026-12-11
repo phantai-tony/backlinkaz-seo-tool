@@ -318,13 +318,42 @@ final class Checks
                 'group' => 'intl', 'rule' => 'Trang có hreflang trỏ về chính nó (không tính x-default) nhưng thẻ html thiếu lang, hoặc ngôn ngữ trong lang khác ngôn ngữ của hreflang đó (so phần ngôn ngữ, bỏ vùng: en-US khớp en).',
                 'says' => 'Google không dùng thuộc tính lang để xác định ngôn ngữ (dựa vào nội dung và hreflang), nhưng Bing dùng, và trình đọc màn hình cần lang để đọc đúng giọng. Lang sai thường do bản dịch dùng chung cấu hình bản gốc.',
                 'url' => $g . 'specialty/international/localized-versions', 'limit' => ''],
+            // v0.24.0: khả năng tiếp cận (WCAG 2.2, phần đọc được từ HTML) và chính tả
+            'a11y_zoom' => [self::LOW, 'practice', 'Chặn phóng to trên điện thoại', 'Bỏ user-scalable=no và maximum-scale khỏi thẻ viewport (hoặc đặt maximum-scale từ 2 trở lên).',
+                'group' => 'a11y', 'rule' => 'Thẻ viewport có user-scalable=no / 0, hoặc maximum-scale nhỏ hơn 2. WCAG 2.2, tiêu chí 1.4.4 Resize Text (mức AA).',
+                'says' => 'Người nhìn kém cần phóng to chữ tới 200% mà không mất nội dung. Chặn phóng to là lỗi tiếp cận thường gặp nhất trên điện thoại; không phải yếu tố xếp hạng.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html', 'limit' => ''],
+            'a11y_form_label' => [self::LOW, 'practice', 'Ô nhập liệu không có nhãn', 'Gắn <label for="…"> cho từng ô, hoặc thêm aria-label; form liên hệ của plugin thường có tùy chọn hiện nhãn.',
+                'group' => 'a11y', 'rule' => 'Ô input (trừ hidden, submit, button, reset, image), select, textarea không có nhãn: không nằm trong <label>, không có <label for>, aria-label, aria-labelledby, title hay placeholder. Bỏ qua ô ẩn (aria-hidden, hidden, display:none, class hidden / honeypot). WCAG 2.2, tiêu chí 1.3.1 và 4.1.2 (mức A).',
+                'says' => 'Trình đọc màn hình đọc nhãn để người khiếm thị biết ô cần nhập gì. Placeholder được chấp nhận ở đây nhưng biến mất khi gõ, nên nhãn hiện rõ vẫn tốt hơn.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html', 'limit' => 'Chỉ đọc HTML; ô do JavaScript tạo hoặc ẩn bằng CSS ngoài thẻ không được nhận ra.'],
+            'a11y_button_name' => [self::LOW, 'practice', 'Nút không có tên đọc được', 'Thêm chữ trong nút, hoặc aria-label (ví dụ nút chỉ có biểu tượng: aria-label="Mở menu").',
+                'group' => 'a11y', 'rule' => 'Thẻ <button>, phần tử role="button" hoặc input type="image" không có chữ, aria-label, aria-labelledby, title, ảnh có alt hay <title> trong SVG. WCAG 2.2, tiêu chí 4.1.2 Name, Role, Value (mức A).',
+                'says' => 'Nút chỉ có biểu tượng (menu, tìm kiếm, đóng) mà không có tên thì trình đọc màn hình chỉ đọc “nút”, người dùng không biết bấm vào để làm gì.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html', 'limit' => 'Chỉ đọc HTML; biểu tượng chèn bằng CSS (font icon) không được coi là tên.'],
+            'a11y_iframe_title' => [self::LOW, 'practice', 'Iframe không có tiêu đề', 'Thêm title mô tả nội dung khung nhúng, ví dụ title="Video giới thiệu", title="Bản đồ cửa hàng".',
+                'group' => 'a11y', 'rule' => 'Thẻ <iframe> hiển thị (không aria-hidden, không rộng 0–1 px) thiếu title và aria-label. WCAG 2.2, tiêu chí 4.1.2 (mức A).',
+                'says' => 'Trình đọc màn hình đọc title để người dùng biết khung nhúng chứa gì (video YouTube, bản đồ, form) trước khi vào trong.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html', 'limit' => ''],
+            'a11y_lang' => [self::LOW, 'practice', 'Trang không khai báo ngôn ngữ (lang)', 'Thêm lang vào thẻ html, ví dụ <html lang="vi">; WordPress tự thêm theo Cài đặt → Chung → Ngôn ngữ của trang web.',
+                'group' => 'a11y', 'rule' => 'Thẻ <html> không có thuộc tính lang (trang có hreflang đã được báo ở mục “Thuộc tính lang không khớp hreflang”). WCAG 2.2, tiêu chí 3.1.1 Language of Page (mức A).',
+                'says' => 'Trình đọc màn hình dùng lang để đọc đúng giọng; trình duyệt dùng để dịch và gạch chân lỗi chính tả. Google không dùng lang để xác định ngôn ngữ.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html', 'limit' => ''],
+            'a11y_tabindex' => [self::LOW, 'practice', 'Có tabindex lớn hơn 0', 'Bỏ tabindex dương; để thứ tự phím Tab theo thứ tự trong HTML (dùng tabindex="0" hoặc "-1" nếu cần).',
+                'group' => 'a11y', 'rule' => 'Có phần tử mang tabindex lớn hơn 0. WCAG 2.2, tiêu chí 2.4.3 Focus Order (mức A).',
+                'says' => 'Tabindex dương làm phím Tab nhảy lung tung, người dùng bàn phím mất dấu vị trí trên trang.',
+                'url' => 'https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html', 'limit' => ''],
+            'spelling' => [self::LOW, 'google', 'Có thể sai chính tả ở title, mô tả hoặc H1', 'Sửa các từ trong danh sách; từ đúng (tên riêng, thuật ngữ) thì thêm vào danh sách bỏ qua ở Cài đặt.',
+                'group' => 'meta', 'rule' => 'Từ trong title, meta description, H1 của trang index được không có trong từ điển Hunspell của ngôn ngữ trang (theo thuộc tính lang). Hiện kiểm tra tiếng Anh (en_US, en_GB) và tiếng Tây Ban Nha; trang tiếng Tây Ban Nha chấp nhận cả từ tiếng Anh. Bỏ qua: từ 1–2 chữ, viết tắt toàn chữ hoa, từ có chữ hoa giữa từ (cTrader), từ trong tên miền, từ xuất hiện ở từ 2 trang trở lên (tên sàn, thương hiệu), từ trong danh sách bỏ qua.',
+                'says' => 'Trong bộ câu hỏi tự đánh giá nội dung hữu ích, Google hỏi nội dung có lỗi chính tả hay lỗi trình bày không. Lỗi ở title và mô tả hiện thẳng trên trang kết quả, ảnh hưởng tới lượt nhấp và độ tin cậy.',
+                'url' => $g . 'fundamentals/creating-helpful-content', 'limit' => 'Cần từ điển trên VPS (apt install hunspell-en-us hunspell-en-gb hunspell-es). Không kiểm tra tiếng Việt. Không bắt lỗi dùng sai từ đúng chính tả; từ ghép hiếm có thể bị báo nhầm.'],
         ];
     }
 
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'ext' => 'Link ra ngoài'];
+        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'a11y' => 'Khả năng tiếp cận (WCAG)', 'ext' => 'Link ra ngoài'];
     }
 
     /**
@@ -475,6 +504,28 @@ final class Checks
         if (($soft = self::softNotFound($p)) !== '') {
             $issues['soft_404'] = $soft;
         }
+        // v0.24.0: khả năng tiếp cận
+        if (isset($p['a11y'])) {
+            $a = $p['a11y'];
+            if ($a['zoom'] !== '') {
+                $issues['a11y_zoom'] = 'content="' . short((string) $a['zoom'], 100) . '"';
+            }
+            if ($a['unlabeled']) {
+                $issues['a11y_form_label'] = count($a['unlabeled']) . ' ô: ' . $examples($a['unlabeled'], 3);
+            }
+            if ($a['btn_noname'] > 0) {
+                $issues['a11y_button_name'] = $a['btn_noname'] . ' nút';
+            }
+            if ($a['iframe_notitle'] > 0) {
+                $issues['a11y_iframe_title'] = $a['iframe_notitle'] . ' iframe';
+            }
+            if ($a['tabindex_pos'] > 0) {
+                $issues['a11y_tabindex'] = $a['tabindex_pos'] . ' phần tử';
+            }
+            if (trim((string) $p['lang']) === '' && ($p['hreflang_self_code'] ?? '') === '') {
+                $issues['a11y_lang'] = '';
+            }
+        }
         if (($p['hreflang_self_code'] ?? '') !== '') {
             $want = explode('-', strtolower((string) $p['hreflang_self_code']))[0];
             $have = explode('-', strtolower(str_replace('_', '-', trim((string) $p['lang']))))[0];
@@ -567,8 +618,14 @@ final class Checks
     /** Checks that need the whole site: duplicate titles and descriptions, pages nobody links to. */
     public static function siteIssues(int $siteId): void
     {
-        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target','host_variants')", [$siteId]);
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target','host_variants','spelling')", [$siteId]);
         self::linkIssues($siteId);
+        // v0.24.0: chính tả title / mô tả / H1 (cần từ điển Hunspell trên máy chủ; không có thì bỏ qua)
+        if (Spell::available()) {
+            foreach (Spell::site($siteId, spell_ignore()) as $uid => $list) {
+                self::add($siteId, $uid, 'spelling', implode('; ', array_map(fn($x) => $x[0] . ($x[1] !== '' ? ' → ' . $x[1] : '') . ' (' . $x[2] . ')', $list)));
+            }
+        }
         // v0.23.0: http/https, www/không www của trang chủ (4 lượt tải nhẹ mỗi lần quét)
         $home0 = (string) val('SELECT home_url FROM sites WHERE id = ?', [$siteId]);
         if ($home0 !== '' && ($hv = self::hostVariants($home0))) {

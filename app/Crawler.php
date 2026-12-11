@@ -53,6 +53,55 @@ final class Crawler
         return $rules;
     }
 
+    /**
+     * Khả năng tiếp cận đọc được từ HTML (không tính CSS, không chạy JavaScript):
+     * chặn phóng to, ô nhập không có nhãn, nút không có tên, iframe không có tiêu đề, tabindex dương.
+     */
+    public static function a11y(DOMXPath $xp, string $viewport, callable $text): array
+    {
+        $out = ['zoom' => '', 'unlabeled' => [], 'btn_noname' => 0, 'iframe_notitle' => 0, 'tabindex_pos' => 0];
+        if (preg_match('/user-scalable\s*=\s*(no|0)\b/i', $viewport) || (preg_match('/maximum-scale\s*=\s*([\d.]+)/i', $viewport, $m) && (float) $m[1] < 2)) {
+            $out['zoom'] = $viewport;
+        }
+        $nonEmpty = fn(DOMElement $e, string $a): bool => trim($e->getAttribute($a)) !== '';
+        $hidden   = fn(DOMElement $e): bool => $e->getAttribute('aria-hidden') === 'true' || $e->hasAttribute('hidden') || $e->getAttribute('tabindex') === '-1'
+            || (bool) preg_match('/display\s*:\s*none|visibility\s*:\s*hidden/i', $e->getAttribute('style')) || (bool) preg_match('/(^|\s)(hidden|honeypot|screen-reader-text)(\s|$)/i', $e->getAttribute('class'));
+        $forIds = [];
+        foreach ($xp->query('//label[@for]') as $l) {
+            $forIds[trim($l->getAttribute('for'))] = true;
+        }
+        foreach ($xp->query('//input|//select|//textarea') as $e) {
+            $type = strtolower(trim($e->getAttribute('type'))) ?: 'text';
+            if ($e->nodeName === 'input' && in_array($type, ['hidden', 'submit', 'button', 'reset', 'image'], true)) {
+                continue;
+            }
+            if ($hidden($e) || $xp->query('ancestor::label', $e)->length || $nonEmpty($e, 'aria-label') || $nonEmpty($e, 'aria-labelledby') || $nonEmpty($e, 'title')
+                || $nonEmpty($e, 'placeholder') || ($e->getAttribute('id') !== '' && isset($forIds[$e->getAttribute('id')]))) {
+                continue;
+            }
+            $out['unlabeled'][] = ($e->nodeName === 'input' ? 'ô ' . $type : ($e->nodeName === 'select' ? 'ô chọn' : 'ô nhiều dòng')) . ($e->getAttribute('name') !== '' ? ' "' . mb_substr($e->getAttribute('name'), 0, 30) . '"' : '');
+        }
+        foreach ($xp->query('//button|//*[@role="button"]|//input[@type="image"]') as $e) {
+            if ($hidden($e) || $nonEmpty($e, 'aria-label') || $nonEmpty($e, 'aria-labelledby') || $nonEmpty($e, 'title') || $text($e) !== ''
+                || ($e->nodeName === 'input' && $nonEmpty($e, 'alt')) || $xp->query('.//img[normalize-space(@alt)!=""]|.//*[local-name()="title" and normalize-space(.)!=""]', $e)->length) {
+                continue;
+            }
+            $out['btn_noname']++;
+        }
+        foreach ($xp->query('//iframe') as $e) {
+            if (!$hidden($e) && !$nonEmpty($e, 'title') && !$nonEmpty($e, 'aria-label') && !in_array(trim($e->getAttribute('width')), ['0', '1'], true)) {
+                $out['iframe_notitle']++;
+            }
+        }
+        foreach ($xp->query('//*[@tabindex]') as $e) {
+            if ((int) $e->getAttribute('tabindex') > 0) {
+                $out['tabindex_pos']++;
+            }
+        }
+        $out['unlabeled'] = array_slice(array_values(array_unique($out['unlabeled'])), 0, 20);
+        return $out;
+    }
+
     /** Longest matching rule wins, and Allow wins a tie: the rule Google documents. */
     public static function blocked(array $rules, string $url): bool
     {
@@ -229,6 +278,8 @@ final class Crawler
             'hreflangs' => [], 'jsonld' => [], 'simhash' => null,
             // v0.23.0: viewport, thẻ chia sẻ mạng xã hội, class của body (soft 404), mã hreflang trỏ về chính trang
             'viewport' => null, 'og' => [], 'twitter_card' => '', 'body_class' => '', 'hreflang_self_code' => '',
+            // v0.24.0: khả năng tiếp cận đọc được từ HTML (WCAG 2.2)
+            'a11y' => ['zoom' => '', 'unlabeled' => [], 'btn_noname' => 0, 'iframe_notitle' => 0, 'tabindex_pos' => 0],
         ];
         if ($out['blocked']) {
             return $out;
@@ -301,6 +352,7 @@ final class Crawler
             }
         }
         $out['body_class']  = substr($attr('//body', 'class'), 0, 500);
+        $out['a11y']        = self::a11y($xp, (string) $out['viewport'], $text);
         $h1s                = $xp->query('//h1');
         $out['h1_count']    = $h1s->length;
         $out['h1']          = $text($h1s->item(0));
