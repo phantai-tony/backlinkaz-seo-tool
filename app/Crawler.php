@@ -227,6 +227,8 @@ final class Crawler
             'img_no_size' => 0, 'img_urls' => [], 'mixed' => [], 'insecure_forms' => 0, 'sec_missing' => [], 'body_hash' => null, 'ext' => [],
             // v0.19.0
             'hreflangs' => [], 'jsonld' => [], 'simhash' => null,
+            // v0.23.0: viewport, thẻ chia sẻ mạng xã hội, class của body (soft 404), mã hreflang trỏ về chính trang
+            'viewport' => null, 'og' => [], 'twitter_card' => '', 'body_class' => '', 'hreflang_self_code' => '',
         ];
         if ($out['blocked']) {
             return $out;
@@ -287,6 +289,18 @@ final class Crawler
         }
         $out['robots_meta'] = trim(implode(',', array_filter([...$metas, $xRobots])), ',');
         $out['lang']        = $attr('//html', 'lang');
+        $vp                 = $xp->query('//meta[translate(@name,"VIEWPORT","viewport")="viewport"]')->item(0);
+        $out['viewport']    = $vp instanceof DOMElement ? trim($vp->getAttribute('content')) : null;
+        // Open Graph (Facebook, Zalo, LinkedIn…) và thẻ X: lấy giá trị đầu tiên của mỗi thẻ; chấp nhận cả property= và name=
+        foreach ($xp->query('//meta[@property or @name]') as $m) {
+            $k = strtolower(trim($m->getAttribute('property') ?: $m->getAttribute('name')));
+            if (in_array($k, ['og:title', 'og:description', 'og:image', 'og:url', 'og:type'], true) && !isset($out['og'][$k])) {
+                $out['og'][$k] = trim($m->getAttribute('content'));
+            } elseif ($k === 'twitter:card' && $out['twitter_card'] === '') {
+                $out['twitter_card'] = trim($m->getAttribute('content'));
+            }
+        }
+        $out['body_class']  = substr($attr('//body', 'class'), 0, 500);
         $h1s                = $xp->query('//h1');
         $out['h1_count']    = $h1s->length;
         $out['h1']          = $text($h1s->item(0));
@@ -312,6 +326,9 @@ final class Crawler
             }
             if (Http::clean(Http::absolute($l->getAttribute('href'), $res['url'])) === Http::clean($res['url'])) {
                 $out['hreflang_self'] = true;
+                if ($code !== 'x-default' && $out['hreflang_self_code'] === '') {
+                    $out['hreflang_self_code'] = substr($code, 0, 20);
+                }
             }
             if (count($out['hreflangs']) < 60 && ($hu = Http::absolute(trim($l->getAttribute('href')), $res['url'])) !== '') {
                 $out['hreflangs'][] = [substr($code, 0, 20), $hu];

@@ -293,13 +293,38 @@ final class Checks
                 'group' => 'security', 'rule' => 'Trang chủ (https) thiếu một trong các header: Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options / CSP frame-ancestors. Chỉ báo ở trang chủ.',
                 'says' => 'Các header này giúp trình duyệt luôn dùng HTTPS, không đoán sai loại tệp và không cho trang khác nhúng website. Không phải yếu tố xếp hạng của Google.',
                 'url' => 'https://owasp.org/www-project-secure-headers/', 'limit' => ''],
+            // v0.23.0
+            'viewport_missing' => [self::MED, 'google', 'Thiếu thẻ viewport cho điện thoại', 'Thêm <meta name="viewport" content="width=device-width, initial-scale=1"> vào <head> (theme WordPress chuẩn đều có sẵn).',
+                'group' => 'mobile', 'rule' => 'Trang index được không có thẻ meta viewport, hoặc thẻ không có width=device-width.',
+                'says' => 'Google dùng bản điện thoại của trang để index và xếp hạng (mobile-first indexing). Không có viewport, trình duyệt điện thoại hiển thị trang như màn hình máy tính thu nhỏ, chữ rất bé.',
+                'url' => $g . 'crawling-indexing/mobile/mobile-sites-mobile-first-indexing', 'limit' => 'Chỉ đọc HTML máy chủ trả về; viewport do JavaScript chèn không được tính.'],
+            'social_meta' => [self::LOW, 'practice', 'Thiếu thẻ chia sẻ mạng xã hội (Open Graph)', 'Bật Open Graph trong plugin SEO (Rank Math, Yoast: mục Social) và đặt ảnh chia sẻ mặc định; ảnh nên 1200×630 px.',
+                'group' => 'mobile', 'rule' => 'Trang index được thiếu một trong các thẻ og:title, og:description, og:image, hoặc og:image không phải địa chỉ đầy đủ (https://…). Chi tiết ghi thêm nếu thiếu twitter:card.',
+                'says' => 'Facebook, Zalo, LinkedIn, X đọc Open Graph để tạo khung xem trước khi link được chia sẻ. Thiếu thẻ, link hiện không có ảnh hoặc lấy sai tiêu đề. Không phải yếu tố xếp hạng của Google.',
+                'url' => 'https://ogp.me/', 'limit' => 'Không kiểm tra kích thước thật của ảnh chia sẻ.'],
+            'img_legacy' => [self::LOW, 'practice', 'Ảnh lớn chưa dùng định dạng mới (WebP/AVIF)', 'Chuyển ảnh sang WebP hoặc AVIF (plugin nén ảnh, hoặc CDN tự chuyển theo trình duyệt).',
+                'group' => 'speed', 'rule' => 'Ảnh trên trang từ 50 KB trở lên mà máy chủ vẫn trả JPEG, PNG, GIF hoặc BMP, dù công cụ đã báo nhận được WebP/AVIF (header Accept). Dùng cùng các ảnh đo dung lượng: tối đa 300 ảnh mỗi lần quét, 8 ảnh mới mỗi trang.',
+                'says' => 'Google khuyên dùng định dạng ảnh hiện đại như WebP, AVIF: cùng chất lượng nhưng nhẹ hơn đáng kể so với JPEG, PNG, giúp trang tải nhanh hơn.',
+                'url' => $g . 'appearance/google-images', 'limit' => 'Ảnh không trả Content-Length thì không đo được; ảnh nền CSS và ảnh JavaScript chèn sau không được kiểm tra.'],
+            'soft_404' => [self::MED, 'google', 'Có thể là soft 404 (trang lỗi nhưng trả mã 200)', 'Trang đã mất thì cho trả 404 hoặc 410 (hoặc 301 về trang thay thế); trang còn dùng thì bổ sung nội dung thật.',
+                'group' => 'index', 'rule' => 'Trang trả 200 và index được nhưng: thẻ body có class error404 (giao diện 404 của WordPress), hoặc title / H1 có cụm “not found”, “404”, “không tìm thấy”, “no encontrada”… và nội dung chính dưới 250 từ.',
+                'says' => 'Trang báo không tồn tại nhưng trả mã 200 là soft 404. Google loại trang này khỏi kết quả và báo trong Search Console; người dùng và Googlebot đều nhận tín hiệu sai.',
+                'url' => $g . 'crawling-indexing/http-network-errors', 'limit' => 'Đoán theo dấu hiệu; trang nói về lỗi 404 (bài hướng dẫn) có thể bị báo nhầm, khi đó chọn Không xử lý.'],
+            'host_variants' => [self::MED, 'google', 'Các biến thể tên miền chưa về một địa chỉ', 'Chuyển hướng 301 http://, https://, có và không có www về đúng một địa chỉ trang chủ (ở máy chủ, Cloudflare hoặc plugin chuyển hướng).',
+                'group' => 'index', 'rule' => 'Công cụ mở trang chủ ở 4 dạng http / https, có / không www. Báo khi một dạng trả 200 mà không chuyển về địa chỉ chính (bản sao toàn website), chuyển hướng bằng mã tạm thời (302/303/307), hoặc qua từ 3 bước. Dạng không có DNS hoặc không mở được cổng thì bỏ qua. Báo ở trang chủ.',
+                'says' => 'Mỗi trang chỉ nên có một địa chỉ. Google khuyên chuyển hướng 301 về địa chỉ chính để gom tín hiệu và tránh nội dung trùng giữa http/https, www/không www.',
+                'url' => $g . 'crawling-indexing/consolidate-duplicate-urls', 'limit' => 'Chỉ kiểm tra trang chủ; tường lửa hoặc CDN có thể trả công cụ khác với Googlebot.'],
+            'lang_mismatch' => [self::LOW, 'practice', 'Thuộc tính lang không khớp hreflang', 'Đặt <html lang="…"> đúng ngôn ngữ của trang (WordPress: Cài đặt → Chung → Ngôn ngữ, hoặc cấu hình plugin đa ngôn ngữ cho từng bản).',
+                'group' => 'intl', 'rule' => 'Trang có hreflang trỏ về chính nó (không tính x-default) nhưng thẻ html thiếu lang, hoặc ngôn ngữ trong lang khác ngôn ngữ của hreflang đó (so phần ngôn ngữ, bỏ vùng: en-US khớp en).',
+                'says' => 'Google không dùng thuộc tính lang để xác định ngôn ngữ (dựa vào nội dung và hreflang), nhưng Bing dùng, và trình đọc màn hình cần lang để đọc đúng giọng. Lang sai thường do bản dịch dùng chung cấu hình bản gốc.',
+                'url' => $g . 'specialty/international/localized-versions', 'limit' => ''],
         ];
     }
 
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'ext' => 'Link ra ngoài'];
+        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'ext' => 'Link ra ngoài'];
     }
 
     /**
@@ -432,6 +457,33 @@ final class Checks
         if (stripos((string) $p['final_url'], 'http://') === 0) {
             $issues['http_page'] = '';
         }
+        // v0.23.0
+        if (array_key_exists('viewport', $p) && ($p['viewport'] === null || !preg_match('/width\s*=\s*device-width/i', (string) $p['viewport']))) {
+            $issues['viewport_missing'] = $p['viewport'] === null ? 'Không có thẻ viewport' : 'content="' . short((string) $p['viewport'], 100) . '"';
+        }
+        if (isset($p['og'])) {
+            $og   = $p['og'];
+            $miss = array_values(array_filter(['og:title', 'og:description', 'og:image'], fn($k) => trim((string) ($og[$k] ?? '')) === ''));
+            $rel  = trim((string) ($og['og:image'] ?? '')) !== '' && !preg_match('#^https?://#i', (string) $og['og:image']);
+            if ($miss || $rel) {
+                $issues['social_meta'] = trim(($miss ? 'Thiếu ' . implode(', ', $miss) : '') . ($rel ? ($miss ? '; ' : '') . 'og:image không phải địa chỉ đầy đủ' : '') . (($p['twitter_card'] ?? '') === '' ? '; thiếu twitter:card' : ''), '; ');
+            }
+        }
+        if (!empty($p['img_legacy'])) {
+            $issues['img_legacy'] = count($p['img_legacy']) . ' ảnh: ' . $examples($p['img_legacy'], 2);
+        }
+        if (($soft = self::softNotFound($p)) !== '') {
+            $issues['soft_404'] = $soft;
+        }
+        if (($p['hreflang_self_code'] ?? '') !== '') {
+            $want = explode('-', strtolower((string) $p['hreflang_self_code']))[0];
+            $have = explode('-', strtolower(str_replace('_', '-', trim((string) $p['lang']))))[0];
+            if ($have === '') {
+                $issues['lang_mismatch'] = 'Thiếu lang; hreflang trỏ về chính trang: ' . $p['hreflang_self_code'];
+            } elseif ($have !== $want) {
+                $issues['lang_mismatch'] = 'lang="' . short((string) $p['lang'], 20) . '", hreflang trỏ về chính trang: ' . $p['hreflang_self_code'];
+            }
+        }
         if (!empty($p['mixed'])) {
             $issues['mixed_content'] = count($p['mixed']) . ' tài nguyên: ' . $examples($p['mixed'], 2);
         }
@@ -515,8 +567,16 @@ final class Checks
     /** Checks that need the whole site: duplicate titles and descriptions, pages nobody links to. */
     public static function siteIssues(int $siteId): void
     {
-        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target')", [$siteId]);
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target','host_variants')", [$siteId]);
         self::linkIssues($siteId);
+        // v0.23.0: http/https, www/không www của trang chủ (4 lượt tải nhẹ mỗi lần quét)
+        $home0 = (string) val('SELECT home_url FROM sites WHERE id = ?', [$siteId]);
+        if ($home0 !== '' && ($hv = self::hostVariants($home0))) {
+            $hid = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($home0))]);
+            if ($hid) {
+                self::add($siteId, (int) $hid, 'host_variants', implode('; ', $hv));
+            }
+        }
         foreach (['title' => 'title_dup', 'description' => 'desc_dup', 'h1' => 'h1_dup'] as $col => $code) {
             $dups = rows("SELECT $col AS v, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND $col IS NOT NULL AND $col <> '' GROUP BY $col HAVING COUNT(*) > 1", [$siteId]);
             foreach ($dups as $d) {
@@ -550,6 +610,67 @@ final class Checks
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], 'orphan', self::catalog()['orphan'][0], '']);
             }
         }
+    }
+
+    /** Dấu hiệu trang 404 trả mã 200. Trả về chi tiết để báo, hoặc '' khi không có dấu hiệu. */
+    public static function softNotFound(array $p): string
+    {
+        if (preg_match('/(^|\s)error404(\s|$)/', (string) ($p['body_class'] ?? ''))) {
+            return 'Thẻ body có class error404 (giao diện trang 404 của WordPress)';
+        }
+        if ((int) ($p['words'] ?? 0) >= 250) {
+            return '';
+        }
+        $re = '/\b404\b|not found|page (?:does not|doesn\'t) exist|nothing (?:was )?found|no encontrad[ao]|no existe|không tìm thấy|khong tim thay|không tồn tại|khong ton tai|introuvable|nicht gefunden|non trovat[ao]|não encontrad[ao]/iu';
+        foreach (['title' => 'Title', 'h1' => 'H1'] as $k => $label) {
+            $v = (string) ($p[$k] ?? '');
+            if ($v !== '' && preg_match($re, $v)) {
+                return $label . ': “' . short($v, 80) . '”, ' . (int) $p['words'] . ' từ';
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Mở trang chủ ở 4 dạng (http/https × có/không www) và đánh giá: dạng nào trả 200 mà không về địa chỉ chính,
+     * chuyển hướng tạm thời, hay qua nhiều bước. $fetch để kiểm thử; mặc định là Http::get.
+     */
+    public static function hostVariants(string $home, ?callable $fetch = null): array
+    {
+        $fetch ??= fn(string $u) => Http::get($u, 2048, 10);
+        $p      = parse_url($home);
+        $host   = strtolower((string) ($p['host'] ?? ''));
+        if ($host === '' || filter_var($host, FILTER_VALIDATE_IP)) {
+            return [];
+        }
+        $port   = isset($p['port']) ? ':' . $p['port'] : '';
+        $origin = fn(string $u): string => strtolower((string) parse_url($u, PHP_URL_SCHEME)) . '://' . strtolower((string) parse_url($u, PHP_URL_HOST)) . (parse_url($u, PHP_URL_PORT) ? ':' . parse_url($u, PHP_URL_PORT) : '');
+        $main   = $fetch($home);
+        if ((int) $main['status'] !== 200) {
+            return [];
+        }
+        $canon = $origin((string) $main['url']);
+        $bare  = preg_replace('/^www\./', '', $host);
+        $out   = [];
+        foreach (['http://' . $bare, 'http://www.' . $bare, 'https://' . $bare, 'https://www.' . $bare] as $o) {
+            if ($o . $port === $canon) {
+                continue;
+            }
+            $r = $fetch($o . $port . '/');
+            if ((int) $r['status'] === 0 && !$r['chain']) {
+                continue; // không có DNS hoặc không mở cổng: không ai vào được, không phải bản sao
+            }
+            $first = (int) ($r['chain'][0]['status'] ?? 0);
+            $hops  = count($r['chain']);
+            if ((int) $r['status'] === 200 && $origin((string) $r['url']) !== $canon) {
+                $out[] = $o . ' trả 200, không chuyển về ' . $canon;
+            } elseif (in_array($first, [302, 303, 307], true)) {
+                $out[] = $o . ' chuyển hướng tạm thời ' . $first;
+            } elseif ($hops >= 3) {
+                $out[] = $o . ' qua ' . $hops . ' bước chuyển hướng';
+            }
+        }
+        return $out;
     }
 
     private static function add(int $siteId, int $urlId, string $code, string $detail): void

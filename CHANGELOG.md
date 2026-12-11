@@ -2,6 +2,29 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.23.0 (11/12/2026)
+
+Thêm 6 loại kiểm tra (tổng 72) và cảnh báo lỗi mức Cao mới. Tất cả chạy trong lần quét như cũ, chỉ thêm 4 lượt tải trang chủ mỗi lần quét.
+
+- **Thiếu thẻ viewport cho điện thoại** (Trung bình, theo Google): trang không có `<meta name="viewport">`, hoặc thẻ không có `width=device-width`. Nằm trong nhóm mới "Điện thoại và mạng xã hội".
+- **Thiếu thẻ chia sẻ mạng xã hội** (Thấp): thiếu og:title, og:description hoặc og:image, hoặc og:image không phải địa chỉ đầy đủ. Chi tiết ghi thêm nếu thiếu twitter:card.
+- **Ảnh lớn chưa dùng định dạng mới** (Thấp): ảnh từ 50 KB trở lên mà máy chủ vẫn trả JPEG, PNG, GIF hoặc BMP.
+  - Công cụ hỏi ảnh giống trình duyệt (báo nhận được WebP/AVIF), nên CDN tự đổi định dạng không bị báo nhầm.
+  - Dùng chung các ảnh đã đo dung lượng.
+- **Có thể là soft 404** (Trung bình, theo Google): trang trả 200 nhưng có một trong hai dấu hiệu:
+  - thẻ body có class `error404` (trang 404 của WordPress);
+  - title hoặc H1 có cụm "not found", "404", "không tìm thấy", "no encontrada"… và nội dung dưới 250 từ.
+- **Các biến thể tên miền chưa về một địa chỉ** (Trung bình, theo Google): công cụ mở trang chủ ở 4 dạng (http/https × có/không www). Báo khi:
+  - một dạng trả 200 mà không chuyển về địa chỉ chính;
+  - chuyển hướng bằng mã tạm thời;
+  - hoặc qua từ 3 bước.
+- **Thuộc tính lang không khớp hreflang** (Thấp): trang có hreflang trỏ về chính nó nhưng `<html lang>` thiếu hoặc khác ngôn ngữ (ví dụ bản ES vẫn để lang="en-US").
+- **Cảnh báo lỗi mức Cao mới.** Sau mỗi lần quét, kể cả lần tự quét mỗi 7 ngày, công cụ so với lần trước:
+  - Tổng quan của website hiện khung đỏ liệt kê tối đa 5 lỗi, có link "So với lần quét trước" và nút "Đã xem".
+  - Danh sách website hiện nhãn "+N mới" ở cột lỗi mức cao.
+  - Lỗi đã chọn Không xử lý không tính.
+- Bảng `img_sizes` thêm cột `ctype` (APP_SCHEMA 23, tự nâng cấp khi mở tool).
+
 ## v0.22.5 (11/12/2026)
 
 - **Tách các trang đã gỡ noindex nhưng Google chưa thu thập lại.** Ở Cơ hội từ Google → Google chưa index, các trang Google báo "bị loại do thẻ noindex" giờ được chia thành hai nhóm, theo thời điểm Google thu thập so với lần công cụ đọc trang:

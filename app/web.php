@@ -100,6 +100,7 @@ function route(): void
         (bool) preg_match('#^/content/(\d+)/step$#', $path, $m) && $post => do_content_step((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed$#', $path, $m) => page_speed((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/ga$#', $path, $m) && $post => do_site_ga((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/seen-high$#', $path, $m) && $post => do_seen_high((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed/run$#', $path, $m) && $post => do_speed_run((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/structure$#', $path, $m) => page_structure((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/structure\.json$#', $path, $m) => do_structure_json((int) $m[1]),
@@ -375,6 +376,14 @@ function do_site_action(int $id, string $action): never
         'scans'  => '/sites/' . $id . '/scans',
         default  => '/sites/' . $id,
     });
+}
+
+/** v0.23.0: tắt cảnh báo lỗi mức Cao mới của lần quét gần nhất. */
+function do_seen_high(int $id): never
+{
+    own_site($id);
+    Scans::seenHigh($id);
+    redirect('/sites/' . $id);
 }
 
 /* ---------- indexing: pages Google has not indexed ---------- */

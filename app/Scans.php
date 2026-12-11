@@ -88,7 +88,7 @@ final class Scans
         $blob = function_exists('gzcompress') ? 'z:' . base64_encode((string) gzcompress($json, 6)) : 'j:' . $json;
         // How this scan differs from the one before is worked out once, here, so lists of scans stay cheap to show.
         $row  = row('SELECT * FROM scans WHERE id = ?', [$scanId]);
-        $diff = array_intersect_key((array) json_decode((string) ($row['counts'] ?? ''), true), ['fixed' => 1, 'new' => 1, 'gained' => 1, 'lost' => 1]);
+        $diff = array_intersect_key((array) json_decode((string) ($row['counts'] ?? ''), true), ['fixed' => 1, 'new' => 1, 'gained' => 1, 'lost' => 1, 'new_high' => 1, 'new_high_list' => 1]);
         if ($close && $row) {
             $prev  = self::previous($row);
             $pdata = $prev ? self::data($prev) : null;
@@ -96,6 +96,10 @@ final class Scans
             if ($pdata && $cdata) {
                 $c    = self::compare($pdata, $cdata);
                 $diff = ['fixed' => count($c['fixed']), 'new' => count($c['new']), 'gained' => count($c['gained']), 'lost' => count($c['lost'])];
+                // v0.23.0: lỗi mức Cao mới phát sinh (không tính lỗi đã chọn Không xử lý), để báo ở Tổng quan và danh sách website
+                $high = array_values(array_filter($c['new'], fn($i) => (int) $i['severity'] === 3 && $i['status'] !== 'skip'));
+                $diff['new_high']      = count($high);
+                $diff['new_high_list'] = array_map(fn($i) => [short((string) (parse_url((string) $i['url'], PHP_URL_PATH) ?: '/'), 120), $i['code']], array_slice($high, 0, 10));
             }
         }
         $counts = ['groups' => $counts] + $diff;
@@ -110,6 +114,32 @@ final class Scans
     {
         $s = row("SELECT COUNT(*) AS total, SUM(CASE WHEN crawled_at IS NOT NULL THEN 1 ELSE 0 END) AS crawled, SUM(CASE WHEN crawled_at IS NOT NULL AND indexable = 1 THEN 1 ELSE 0 END) AS indexable, SUM(CASE WHEN crawled_at IS NOT NULL AND indexable = 0 THEN 1 ELSE 0 END) AS blocked, SUM(in_sitemap) AS in_sitemap, SUM(CASE WHEN indexable = 1 AND gsc_checked_at IS NOT NULL THEN 1 ELSE 0 END) AS gsc_checked, SUM(CASE WHEN indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_verdict = 'PASS' THEN 1 ELSE 0 END) AS gsc_indexed FROM urls WHERE site_id = ?", [$siteId]) ?? [];
         return array_map('intval', $s);
+    }
+
+    /**
+     * Lỗi mức Cao mới ở lần quét gần nhất mà người dùng chưa bấm "Đã xem": ['scan' => …, 'n' => …, 'list' => [[đường dẫn, mã lỗi]…]], hoặc null.
+     */
+    public static function newHigh(int $siteId): ?array
+    {
+        $scan = self::latest($siteId);
+        if (!$scan) {
+            return null;
+        }
+        $c = (array) json_decode((string) $scan['counts'], true);
+        if ((int) ($c['new_high'] ?? 0) <= 0 || (string) val('SELECT v FROM meta WHERE k = ?', ['seenhigh:' . $siteId]) === (string) $scan['id']) {
+            return null;
+        }
+        return ['scan' => $scan, 'n' => (int) $c['new_high'], 'list' => (array) ($c['new_high_list'] ?? [])];
+    }
+
+    /** Người dùng đã xem cảnh báo lỗi mức Cao mới của lần quét gần nhất. */
+    public static function seenHigh(int $siteId): void
+    {
+        $scan = self::latest($siteId);
+        if ($scan) {
+            q('DELETE FROM meta WHERE k = ?', ['seenhigh:' . $siteId]);
+            q('INSERT INTO meta (k, v) VALUES (?, ?)', ['seenhigh:' . $siteId, (string) $scan['id']]);
+        }
     }
 
     public static function latest(int $siteId): ?array
