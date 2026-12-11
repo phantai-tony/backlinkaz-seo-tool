@@ -22,6 +22,7 @@ const DC_SOON_DAYS   = 30;     // còn ít hơn số ngày này thì báo "Sắp
 /** Kết luận: nhãn, màu nhãn, giải thích ngắn. */
 const DC_VERDICTS = [
     'available'   => ['Có thể đăng ký', 'good', 'Nhà quản lý đuôi không có bản ghi của tên miền này'],
+    'ask_reg'     => ['Có thể còn trống, hỏi nhà đăng ký', 'info', 'Nhà quản lý đuôi không có bản ghi, nhưng đuôi này có danh sách tên bị giữ / bán giá cao mà RDAP không cho biết: xem ở nhà đăng ký trước khi tính mua'],
     'premium'     => ['Có thể bị giữ / giá cao cấp', 'warning', 'Chưa ai đăng ký nhưng tên rất ngắn hoặc là từ phổ thông trên đuôi mới: nhà quản lý đuôi thường giữ lại hoặc bán giá cao cấp, hãy xem giá ở nhà đăng ký'],
     'maybe_free'  => ['Có thể còn trống', 'good', 'Không thấy bản ghi DNS; đuôi này không có WHOIS công khai nên cần xác nhận tay'],
     'pending_del' => ['Sắp bị xóa', 'serious', 'Đang chờ xóa (pending delete), thường trả về đăng ký tự do sau khoảng 5 ngày'],
@@ -36,7 +37,7 @@ const DC_VERDICTS = [
 ];
 
 /** Kết luận đáng chú ý khi tìm tên miền để mua (thứ tự hiện trên trang). */
-const DC_BUYABLE = ['available', 'premium', 'maybe_free', 'pending_del', 'redemption', 'expired'];
+const DC_BUYABLE = ['available', 'ask_reg', 'premium', 'maybe_free', 'pending_del', 'redemption', 'expired'];
 
 function dc_schema(string $pk, string $tail): array
 {
@@ -167,6 +168,29 @@ function dc_premium_hint(string $domain): string
         return 'tên ngắn ' . strlen($name) . ' ký tự trên đuôi .' . $tld;
     }
     return isset(dc_words()[$name]) ? 'từ phổ thông “' . $name . '” trên đuôi .' . $tld : '';
+}
+
+/** Đuôi mà RDAP "không tìm thấy" gần như chắc chắn là tên còn trống (nhà quản lý đuôi ít giữ tên). */
+const DC_FREE_RELIABLE = ['com', 'net', 'org', 'info', 'biz'];
+
+/** RDAP / WHOIS "không tìm thấy" có đủ tin là đăng ký được không: chỉ với các đuôi phổ thông ở DC_FREE_RELIABLE. */
+function dc_free_reliable(string $domain): bool
+{
+    $labels = explode('.', strtolower($domain));
+    return dc_suffix_len($labels) === 1 && in_array((string) end($labels), DC_FREE_RELIABLE, true);
+}
+
+function dc_ask_reg_note(string $domain): string
+{
+    $labels = explode('.', strtolower($domain));
+    $suffix = implode('.', array_slice($labels, -dc_suffix_len($labels)));
+    return 'Đuôi .' . $suffix . ' có thể bị giữ lại hoặc bán giá cao mà RDAP không cho biết';
+}
+
+/** Trang tìm tên miền của nhà đăng ký (xem tên mua được không, giá thường hay giá cao cấp). */
+function dc_registrar_url(string $domain): string
+{
+    return 'https://www.namecheap.com/domains/registration/results/?domain=' . rawurlencode($domain);
 }
 
 /** Từ tiếng Anh phổ thông 3–8 chữ (app/data/words.txt). */
@@ -552,6 +576,9 @@ function dc_run(array $items, int $seconds = 20): int
             } elseif (($why = dc_premium_hint((string) $it['domain'])) !== '') {
                 $v         = 'premium';
                 $r['note'] = 'Chưa ai đăng ký nhưng ' . $why . ': thường bị giữ lại hoặc bán giá cao cấp, xem giá ở nhà đăng ký';
+            } elseif (!dc_free_reliable((string) $it['domain'])) {
+                $v         = 'ask_reg';
+                $r['note'] = dc_ask_reg_note((string) $it['domain']);
             }
         }
         if ($v === 'error') {
@@ -721,6 +748,23 @@ function dc_fix_once(): int
     }
     q("UPDATE dc_items SET next_check_at = ? WHERE verdict = 'available'", [now()]);
     setting_save('dc_fix_011', '1');
+    return $n;
+}
+
+/** Sửa một lần sau khi cập nhật v0.13.2: tên "Có thể đăng ký" ở đuôi ngoài .com/.net/.org/.info/.biz -> "Có thể còn trống, hỏi nhà đăng ký". */
+function dc_fix_0132(): int
+{
+    if (setting('dc_fix_0132') === '1') {
+        return 0;
+    }
+    $n = 0;
+    foreach (rows("SELECT id, domain FROM dc_items WHERE verdict = 'available'") as $it) {
+        if (!dc_free_reliable((string) $it['domain'])) {
+            q("UPDATE dc_items SET verdict = 'ask_reg', note = ? WHERE id = ?", [dc_ask_reg_note((string) $it['domain']), $it['id']]);
+            $n++;
+        }
+    }
+    setting_save('dc_fix_0132', '1');
     return $n;
 }
 

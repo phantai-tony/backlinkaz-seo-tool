@@ -29,7 +29,8 @@ function dc_row_html(array $it, int $no): string
         . '<td class="nowrap">' . $leftTxt . '</td>'
         . '<td class="dc-wb">' . dc_wb_html($it) . '</td>'
         . '<td class="dc-reg">' . ($it['registrar'] ? e(short((string) $it['registrar'], 40)) : '<span class="muted">—</span>')
-        . '<small class="cellnote"><span title="Nguồn dữ liệu">' . e($src ?: '—') . '</span> · <a href="' . e(dc_manual_url((string) $it['domain'], (string) $it['tld'])) . '" target="_blank" rel="noopener noreferrer" title="Tra tay ở ' . ($it['tld'] === 'vn' ? 'cổng tracuutenmien.gov.vn của VNNIC' : 'ICANN Lookup') . '">tra tay ↗</a></small></td>';
+        . '<small class="cellnote"><span title="Nguồn dữ liệu">' . e($src ?: '—') . '</span> · <a href="' . e(dc_manual_url((string) $it['domain'], (string) $it['tld'])) . '" target="_blank" rel="noopener noreferrer" title="Tra tay ở ' . ($it['tld'] === 'vn' ? 'cổng tracuutenmien.gov.vn của VNNIC' : 'ICANN Lookup') . '">tra tay ↗</a>'
+        . (in_array($it['verdict'], ['available', 'ask_reg', 'premium'], true) ? ' · <a href="' . e(dc_registrar_url((string) $it['domain'])) . '" target="_blank" rel="noopener noreferrer" title="Mở trang tìm tên miền của Namecheap: xem tên mua được không và giá">hỏi nhà đăng ký ↗</a>' : '') . '</small></td>';
 }
 
 /** Số link trỏ tới tên này trong lô quét / file (và trang đầu tiên thấy link). */
@@ -100,7 +101,7 @@ function dc_kpis_html(array $s): string
     $k = fn(string $label, int $v, string $sub, string $cls = ''): string => '<div><span>' . e($label) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . lc_n($v) . '</b><small>' . e($sub) . '</small></div>';
     return '<div class="kpis kpis-big">'
         . $k('Tổng số tên miền', $s['total'], $s['queue'] ? lc_n($s['queue']) . ' đang chờ check' : ' ')
-        . $k('Có thể đăng ký', $s['available'] + $s['maybe_free'], $s['maybe_free'] ? lc_n($s['maybe_free']) . ' cần xác nhận tay (.vn…)' : 'chưa ai đăng ký', 'goodnum')
+        . $k('Có thể đăng ký', $s['available'], implode(', ', array_filter([$s['ask_reg'] ? '+' . lc_n($s['ask_reg']) . ' cần hỏi nhà đăng ký (đuôi khác .com/.net/.org…)' : '', $s['maybe_free'] ? '+' . lc_n($s['maybe_free']) . ' cần xác nhận tay (.vn…)' : ''])) ?: 'chưa ai đăng ký', 'goodnum')
         . $k('Sắp bị xóa · chờ chuộc', $s['pending_del'] + $s['redemption'], 'canh để đăng ký khi được thả')
         . $k('Đã hết hạn', $s['expired'], 'trong thời gian gia hạn')
         . $k('Sắp hết hạn', $s['expiring'], 'dưới ' . DC_SOON_DAYS . ' ngày')
@@ -238,7 +239,7 @@ function page_dc_list(): void
         $st  = $job && in_array($job['status'], ['queued', 'running'], true) ? lc_badge('Đang quét ' . lc_n((int) $job['pages_done']) . '/' . lc_n(dh_goal($job)) . ' trang', 'warning')
             : ($s['queue'] ? lc_badge('Đang check ' . lc_n($s['total'] - $s['queue']) . '/' . lc_n($s['total']), 'warning') : ($s['error'] ? lc_badge(lc_n($s['error']) . ' chưa kiểm tra được', 'serious') : lc_badge('Xong', 'good')));
         $h  .= '<tr data-dc-row="' . (int) $b['id'] . '"><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $b['id'] . '" aria-label="Chọn lô ' . e($b['name']) . '"></td><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(dc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($sub ? '<small class="cellnote">' . e(implode(' · ', $sub)) . '</small>' : '') . '</td>'
-            . '<td class="num">' . lc_n($s['total']) . '</td><td class="num"><b class="goodnum">' . lc_n($s['available'] + $s['maybe_free']) . '</b></td><td class="num">' . lc_n($s['pending_del'] + $s['redemption']) . '</td><td class="num">' . lc_n($s['expired']) . '</td>'
+            . '<td class="num">' . lc_n($s['total']) . '</td><td class="num"><b class="goodnum">' . lc_n($s['available']) . '</b>' . ($s['ask_reg'] + $s['maybe_free'] ? '<small class="cellnote" title="Cần hỏi nhà đăng ký hoặc xác nhận tay">+' . lc_n($s['ask_reg'] + $s['maybe_free']) . ' cần xác nhận</small>' : '') . '</td><td class="num">' . lc_n($s['pending_del'] + $s['redemption']) . '</td><td class="num">' . lc_n($s['expired']) . '</td>'
             . '<td class="nowrap">' . $st . '</td>'
             . '<td class="nowrap"><button class="textbtn danger" type="submit" name="one" value="' . (int) $b['id'] . '" data-lc-confirm="Xóa lô “' . e($b['name']) . '” (' . lc_n($s['total']) . ' tên miền) cùng toàn bộ kết quả? Không hoàn tác được.">Xóa</button></td></tr>';
     }
@@ -553,7 +554,7 @@ function page_dc_batch(int $id): void
     }
 
     $h .= '<form method="post" action="' . e(dc_url($id, '/recheck')) . '" data-dc-bulk>' . csrf_field() . '<input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="tld" value="' . e($tld) . '">'
-        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
+        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, lấy lịch sử Wayback hoặc xóa nhiều tên. “tra tay” mở trang tra cứu chính thức; “hỏi nhà đăng ký” mở Namecheap để xem tên mua được không và giá.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> tên.</span>'
         . '<button class="btn" type="submit" name="scope" value="picked" data-dc-need disabled>Check lại tên đã chọn</button>'
         . '<button class="btn quiet" type="submit" name="scope" value="picked" formaction="' . e(dc_url($id, '/wayback')) . '" data-dc-need disabled title="Năm có bản lưu, tiêu đề cũ, dấu hiệu spam (tên mua được tự lấy)">Lấy lịch sử Wayback</button>'
         . '<span class="dc-exp"><button class="btn quiet" type="submit" name="fmt" value="xlsx" formaction="' . e(dc_url($id, '/export')) . '" data-dc-need disabled title="Tải file Excel chỉ gồm các tên đã tick">Xuất Excel tên đã chọn</button>'
