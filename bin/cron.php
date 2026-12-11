@@ -93,6 +93,11 @@ q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmd
 // để các phút sau cron vẫn chạy các việc khác; tiến trình này giữ khóa riêng storage/ccgraph/run.lock.
 flock($lock, LOCK_UN);
 fclose($lock);
+// Ước tính traffic (app/Traffic.php): tải tháng CrUX mới / Tranco khi cần (khóa riêng storage/traffic/run.lock)
+$tr = tr_runner();
+if ($tr !== '') {
+    echo $tr . "\n";
+}
 $cc = cc_runner();
 if ($cc !== '') {
     echo $cc . "\n";
