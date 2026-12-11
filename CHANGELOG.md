@@ -2,6 +2,16 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.18.0 (11/12/2026)
+
+- **Kiểm tra link ra ngoài** của website đang audit.
+  - Gom link ra ngoài trong lúc quét (tối đa 100 link mỗi trang, kèm chữ link và rel), rồi kiểm tra ở bước nền mới "extlinks" sau khi quét xong; lần quét chỉ chốt (báo cáo, lịch sử) khi kiểm tra xong.
+  - Kết quả: Tên miền đã chết (không còn NS, hỏi lại lần hai), Link hỏng (404 / 410 hoặc máy chủ con không còn địa chỉ), Lỗi tạm thời (5xx, hết giờ), Chặn công cụ (401 / 403 / 429), Hoạt động, Không kiểm tra (mạng xã hội, website lớn, vượt giới hạn).
+  - Hai mục audit mới (nhóm "Link ra ngoài"): `ext_dead_domain` (Trung bình) và `ext_broken` (Thấp), báo ở trang chứa link; tự vào tab Việc nên làm.
+  - Trang **Link ra ngoài** (từ dòng tóm tắt ở Audit kỹ thuật): lọc theo kết quả, xem trang nào trỏ tới với chữ link gì; nút **Kiểm tra ở Check tên miền hết hạn** tạo lô Check tên miền với các tên miền đã chết.
+  - Nhẹ cho VPS: mỗi URL hỏi một lần mỗi lần quét, chỉ đọc vài KB đầu rồi ngắt; tối đa 500 URL mỗi lần quét (`ext_check_max`), cách 1,2 giây với cùng máy chủ, thời gian chờ 10 giây (`ext_timeout`). Tắt hẳn bằng `'ext_check' => false` trong config.
+- APP_SCHEMA 18: bảng ext_links, ext_refs.
+
 ## v0.17.1 (11/12/2026)
 
 - Tab mới **Việc nên làm** (và bảng 8 trang đầu ở Tổng quan): gộp lỗi kỹ thuật chưa xử lý và cơ hội từ Search Console theo từng trang, xếp theo mức ảnh hưởng tới traffic.

@@ -83,6 +83,7 @@ final class Jobs
         q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
         q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
         q('DELETE FROM img_sizes WHERE site_id = ?', [$siteId]); // đo lại dung lượng ảnh mỗi lần quét
+        el_reset($siteId); // kiểm tra lại link ra ngoài mỗi lần quét
         q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
         self::addUrl($siteId, $site['home_url'], false, 0);
         foreach ($found as $u) {
@@ -101,10 +102,12 @@ final class Jobs
         if (!$batch) {
             Checks::siteIssues($siteId);
             q('UPDATE sites SET last_crawl_at = ? WHERE id = ?', [now(), $siteId]);
-            Scans::finish($siteId);
-            if ($site['google_account_id'] && $site['gsc_property'] !== '') {
-                self::enqueue($siteId, 'gsc');
+            // Còn link ra ngoài chưa kiểm tra: kiểm tra xong mới chốt lần quét (để lỗi link ra ngoài có trong báo cáo)
+            if (cfg('ext_check', true) && val('SELECT id FROM ext_links WHERE site_id = ? AND status IS NULL LIMIT 1', [$siteId])) {
+                self::enqueue($siteId, 'extlinks');
+                return ['done', 'Thu thập xong, đang kiểm tra link ra ngoài'];
             }
+            self::finishScan($site);
             return ['done', 'Thu thập xong'];
         }
         $robots  = Crawler::robots($site['home_url']);
@@ -141,10 +144,40 @@ final class Jobs
                 }
             }
             gd_save_links($siteId, (int) $u['id'], $linkIds);
+            if ($p['ext'] && cfg('ext_check', true)) {
+                el_save($siteId, (int) $u['id'], $p['ext']);
+            }
             usleep((int) cfg('crawl_delay_ms', 250) * 1000);
         }
         $left = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND crawled_at IS NULL', [$siteId]);
         return ['again', 'Còn ' . $left . ' URL'];
+    }
+
+    /** Chốt lần quét: lỗi link ra ngoài, số liệu lần quét, rồi hỏi Google (nếu đã kết nối Search Console). */
+    private static function finishScan(array $site): void
+    {
+        $siteId = (int) $site['id'];
+        Checks::extIssues($siteId);
+        Scans::finish($siteId);
+        if ($site['google_account_id'] && $site['gsc_property'] !== '') {
+            self::enqueue($siteId, 'gsc');
+        }
+    }
+
+    /** Step 3 (v0.18.0): kiểm tra link ra ngoài gom được trong lúc quét (app/ExtLinks.php), mỗi lượt khoảng 25 giây. */
+    private static function jobExtlinks(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$siteId])) {
+            return ['done', 'Bỏ: website đang được quét lại'];
+        }
+        $left = el_run($siteId, (float) cfg('ext_batch_seconds', 25));
+        if ($left > 0) {
+            $all = (int) val("SELECT COUNT(*) FROM ext_links WHERE site_id = ? AND (status IS NULL OR status <> 'skip')", [$siteId]);
+            return ['again', 'kiểm tra link ra ngoài ' . max(0, $all - $left) . '/' . $all];
+        }
+        self::finishScan($site);
+        return ['done', 'Đã kiểm tra link ra ngoài'];
     }
 
     /**
@@ -199,7 +232,7 @@ final class Jobs
         }
         // While the site is being scanned, Google's answers would be about pages whose result is about to
         // change, and would be asked again once the scan ends. Wait for the scan instead.
-        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$siteId])) {
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
             return ['again', 'Chờ quét xong', 30];
         }
         // Từ khóa và số liệu hiệu suất: việc gscdata (app/GscData.php), mỗi ngày một lần.

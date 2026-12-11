@@ -118,6 +118,16 @@ final class Checks
                 'says' => 'Mốc 2 giây là quy ước của công cụ. Để tham khảo, web.dev coi thời gian tới byte đầu tiên (TTFB) từ 0,8 giây trở xuống là tốt, và TTFB không phải chỉ số Core Web Vitals.',
                 'url' => 'https://web.dev/articles/ttfb', 'limit' => 'Không phải Core Web Vitals và không phải trải nghiệm người dùng thật; một lần đo từ một vị trí. Dùng PageSpeed Insights để xem số liệu thật.'],
 
+            /* ---------- v0.18.0: link ra ngoài (app/ExtLinks.php) ---------- */
+            'ext_dead_domain' => [self::MED, 'practice', 'Link ra ngoài tới tên miền đã chết', 'Gỡ link hoặc thay bằng nguồn khác còn sống. Nếu tên miền có giá trị (nhiều backlink, cùng chủ đề), kiểm tra ở Check tên miền hết hạn để cân nhắc mua lại.',
+                'group' => 'ext', 'rule' => 'Trang có link (thẻ a) tới tên miền không còn máy chủ tên (NS) khi kiểm tra, đã hỏi lại lần hai để tránh lỗi DNS tạm thời.',
+                'says' => 'Tên miền hết hạn ai cũng mua lại được và đặt nội dung bất kỳ (cờ bạc, spam…); link từ website của bạn khi đó trỏ tới nội dung xấu. Google không công bố đây là yếu tố xếp hạng; khuyên chỉ trỏ link tới nguồn đáng tin.',
+                'url' => $g . 'crawling-indexing/links-crawlable', 'limit' => 'Tên miền không có NS cũng có thể đang chờ gia hạn hoặc cấu hình DNS sai; Check tên miền hết hạn cho kết quả chắc hơn.'],
+            'ext_broken' => [self::LOW, 'practice', 'Link ra ngoài hỏng (404 / 410)', 'Thay bằng trang còn sống cùng nội dung, hoặc bản lưu trên archive.org; không còn nguồn thay thì gỡ link.',
+                'group' => 'ext', 'rule' => 'Trang có link tới URL ngoài trả 404 / 410, hoặc tên máy chủ của URL không còn địa chỉ (tên miền vẫn còn). Mỗi lần quét kiểm tra tối đa 500 URL ngoài, ưu tiên URL được nhiều trang trỏ tới.',
+                'says' => 'Link hỏng đưa người đọc tới trang lỗi, làm bài kém tin cậy. Google không xác nhận link ra ngoài hỏng ảnh hưởng thứ hạng. Bỏ qua mạng xã hội và website luôn chặn công cụ; lỗi 5xx, hết thời gian chờ được coi là tạm thời, không báo.',
+                'url' => '', 'limit' => 'Website chặn công cụ (403, 429) không kết luận được.'],
+
             /* ---------- v0.17.0 ---------- */
             'nofollow_meta' => [self::MED, 'google', 'Trang mang chỉ thị nofollow', 'Gỡ nofollow khỏi thẻ meta robots / X-Robots-Tag nếu muốn Google đi theo link trên trang.',
                 'group' => 'index', 'rule' => 'Trang index được nhưng thẻ meta robots, meta googlebot hoặc header X-Robots-Tag có nofollow.',
@@ -249,7 +259,7 @@ final class Checks
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)'];
+        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'ext' => 'Link ra ngoài'];
     }
 
     /**
@@ -490,6 +500,24 @@ final class Checks
     private static function add(int $siteId, int $urlId, string $code, string $detail): void
     {
         q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $urlId, $code, self::catalog()[$code][0], short($detail, 250)]);
+    }
+
+    /** Lỗi link ra ngoài (sau việc kiểm tra extlinks): báo ở trang chứa link. */
+    public static function extIssues(int $siteId): void
+    {
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('ext_dead_domain','ext_broken')", [$siteId]);
+        $rows = rows("SELECT r.from_id, l.url, l.domain, l.status, l.code FROM ext_refs r JOIN ext_links l ON l.id = r.ext_id WHERE r.site_id = ? AND l.status IN ('dead','broken') ORDER BY r.from_id, l.id", [$siteId]);
+        $by   = [];
+        foreach ($rows as $r) {
+            $code = $r['status'] === 'dead' ? 'ext_dead_domain' : 'ext_broken';
+            $by[$code][(int) $r['from_id']][] = $r['status'] === 'dead' ? (string) $r['domain'] : short(preg_replace('#^https?://(www\.)?#', '', (string) $r['url']), 70) . ' (' . ($r['code'] ?: 'không còn máy chủ') . ')';
+        }
+        foreach ($by as $code => $pages) {
+            foreach ($pages as $from => $list) {
+                $list = array_values(array_unique($list));
+                self::add($siteId, $from, $code, count($list) . ' link: ' . implode('; ', array_slice($list, 0, 3)) . (count($list) > 3 ? '…' : ''));
+            }
+        }
     }
 
     /** Link nội bộ tới trang lỗi / trang chuyển hướng: báo ở trang chứa link (nơi cần sửa). */

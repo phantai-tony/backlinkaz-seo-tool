@@ -92,6 +92,8 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/issues$#', $path, $m) => page_issues((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/insights$#', $path, $m) => page_insights((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/todo$#', $path, $m) => page_todo((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/outlinks$#', $path, $m) => page_outlinks((int) $m[1]),
+        (bool) preg_match('#^/sites/(\d+)/outlinks/domains$#', $path, $m) && $post => do_outlinks_domains((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
         default => not_found(),
@@ -336,7 +338,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);
@@ -593,8 +595,8 @@ function site_stats(int $id): array
     $s['accepted'] = array_sum(array_column($s['groups'], 'skip'));
     $s['waiting']  = array_sum(array_column($s['groups'], 'done'));
     $s['score']    = Checks::score($id);
-    $s['job']      = row("SELECT type, status, note FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') ORDER BY id DESC LIMIT 1", [$id]);
-    $s['busy']     = (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl') AND status IN ('queued','running')", [$id]);
+    $s['job']      = row("SELECT type, status, note FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') ORDER BY id DESC LIMIT 1", [$id]);
+    $s['busy']     = (bool) val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$id]);
     // Pages whose index status Google confirmed since the latest scan began.
     $since          = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$id]);
     $s['gsc_fresh'] = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ? AND indexable = 1 AND gsc_checked_at IS NOT NULL AND gsc_checked_at >= ?', [$id, $since === '' ? '1970-01-01' : $since]);

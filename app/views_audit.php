@@ -27,7 +27,7 @@ function scan_panel(int $id, array $st): string
     // A scan that was just requested has not reset the pages yet; the old numbers would show a full bar.
     $fresh = $crawl && ($st['job']['type'] ?? '') === 'sitemap';
     $pct   = $all && !$fresh ? (int) round(100 * $done / $all) : 0;
-    return '<div class="panel scan' . ($crawl ? '' : ' quiet') . '" id="scan" data-mode="' . ($crawl ? 'crawl' : 'gsc') . '" data-run="' . e(url('/sites/' . $id . '/run')) . '" data-csrf="' . e(csrf_token()) . '"><div class="scanhead"><b>' . ($crawl ? 'Đang quét website' : 'Đang hỏi Google về trạng thái index') . '</b><span id="scan-text">' . ($fresh ? 'Đang đọc sitemap' : $done . '/' . $all . ' URL') . '</span></div><div class="bar"><span id="scan-bar" style="width:' . $pct . '%"></span></div><p class="hint">' . ($crawl ? 'Trang tự cập nhật. Bạn có thể rời đi, việc quét vẫn tiếp tục ở nền.' : 'Kết quả quét đã đầy đủ. Bước này chỉ cập nhật cột Google, và vẫn chạy ở nền nếu bạn rời trang.') . '</p></div>';
+    return '<div class="panel scan' . ($crawl ? '' : ' quiet') . '" id="scan" data-mode="' . ($crawl ? 'crawl' : 'gsc') . '" data-run="' . e(url('/sites/' . $id . '/run')) . '" data-csrf="' . e(csrf_token()) . '"><div class="scanhead"><b>' . ($crawl ? 'Đang quét website' : 'Đang hỏi Google về trạng thái index') . '</b><span id="scan-text">' . ($fresh ? 'Đang đọc sitemap' : $done . '/' . $all . ' URL' . (($st['job']['type'] ?? '') === 'extlinks' && ($st['job']['note'] ?? '') !== '' ? ', ' . e((string) $st['job']['note']) : '')) . '</span></div><div class="bar"><span id="scan-bar" style="width:' . $pct . '%"></span></div><p class="hint">' . ($crawl ? 'Trang tự cập nhật. Bạn có thể rời đi, việc quét vẫn tiếp tục ở nền.' : 'Kết quả quét đã đầy đủ. Bước này chỉ cập nhật cột Google, và vẫn chạy ở nền nếu bạn rời trang.') . '</p></div>';
 }
 
 /** "12 đã hết, 3 mới" for a scan, from the numbers stored when it finished. Empty for the first scan. */
@@ -81,6 +81,7 @@ function page_issues(int $id): void
     if ($delta !== '') {
         $h .= '<p class="verify">Lần quét ' . fmt_date($last['finished_at']) . ' so với lần trước: ' . $delta . '. <a href="' . e(url('/sites/' . $id . '/scans/' . $last['id'])) . '">Xem lỗi nào đã hết</a></p>';
     }
+    $h .= el_summary_line($id);
 
     $rows = '';
     foreach ($groups as $g) {
@@ -410,4 +411,117 @@ function page_report(string $token, int $scanId = 0): void
         $h .= '</tbody></table></section>';
     }
     render('Báo cáo ' . $site['domain'], $h . $foot, ['public' => true]);
+}
+
+
+/* ---------- Link ra ngoài (v0.18.0) ---------- */
+
+/** Một dòng tóm tắt link ra ngoài ở trang Audit kỹ thuật. */
+function el_summary_line(int $id): string
+{
+    $c = el_counts($id);
+    if (!$c) {
+        return '';
+    }
+    $n = fn(string $k): int => $c[$k][0] ?? 0;
+    return '<p class="verify el-line">' . icon('link') . ' <b>Link ra ngoài:</b> ' . lc_n(array_sum(array_column($c, 0))) . ' URL'
+        . ($n('wait') ? ', đang kiểm tra ' . lc_n($n('wait')) : '')
+        . ($n('dead') ? ', <b class="hot">' . lc_n($c['dead'][1]) . ' tên miền đã chết</b>' : '')
+        . ($n('broken') ? ', ' . lc_n($n('broken')) . ' link hỏng' : '')
+        . '. <a href="' . e(url('/sites/' . $id . '/outlinks')) . '">Xem danh sách</a></p>';
+}
+
+/** Danh sách link ra ngoài của website, lọc theo kết quả; gửi tên miền chết sang Check tên miền hết hạn. */
+function page_outlinks(int $id): void
+{
+    $site = own_site($id);
+    $c    = el_counts($id);
+    $f    = (string) ($_GET['f'] ?? '');
+    $f    = $f === 'all' ? '' : (isset(EL_STATUS[$f]) || $f === 'wait' ? $f : (($c['dead'][0] ?? 0) ? 'dead' : (($c['broken'][0] ?? 0) ? 'broken' : '')));
+    $per  = 200;
+    $page = max(1, (int) ($_GET['p'] ?? 1));
+    $w    = 'site_id = ?' . ($f === 'wait' ? ' AND status IS NULL' : ($f !== '' ? ' AND status = ?' : ''));
+    $args = $f !== '' && $f !== 'wait' ? [$id, $f] : [$id];
+    $n    = (int) val("SELECT COUNT(*) FROM ext_links WHERE $w", $args);
+    $list = rows("SELECT * FROM ext_links WHERE $w ORDER BY pages DESC, domain, id LIMIT $per OFFSET " . (($page - 1) * $per), $args);
+
+    $h = '<p class="crumb"><a href="' . e(url('/sites/' . $id . '/issues')) . '">Audit</a> / Link ra ngoài</p>';
+    if (!$c) {
+        $h .= '<section class="panel empty"><h2>Chưa có dữ liệu link ra ngoài</h2><p class="muted">Danh sách có sau lần quét tiếp theo của website (từ phiên bản 0.18.0).</p></section>';
+        site_frame($site, '/issues', $h);
+        return;
+    }
+    $dead = el_dead_domains($id);
+    $h   .= '<section class="panel"><div class="panelhead"><h2>Link ra ngoài</h2><span class="hint">Kiểm tra trong lần quét gần nhất; mỗi URL hỏi một lần, tối đa ' . lc_n((int) cfg('ext_check_max', 500)) . ' URL mỗi lần quét</span></div><div class="seg-control el-tabs">';
+    $tabs = ['' => ['Tất cả', array_sum(array_column($c, 0))]] + array_map(fn($k) => [EL_STATUS[$k][0], $c[$k][0] ?? 0], array_combine(array_keys(EL_STATUS), array_keys(EL_STATUS)));
+    if (isset($c['wait'])) {
+        $tabs['wait'] = ['Đang chờ kiểm tra', $c['wait'][0]];
+    }
+    foreach ($tabs as $k => [$label, $cnt]) {
+        if ($k !== '' && !$cnt) {
+            continue;
+        }
+        $h .= '<a href="' . e(url('/sites/' . $id . '/outlinks', $k === '' ? ['f' => 'all'] : ['f' => $k])) . '"' . ($f === $k || ($k === '' && $f === '') ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($cnt) . '</span></a>';
+    }
+    $h .= '</div>' . ($f !== '' && isset(EL_STATUS[$f]) ? '<p class="hint">' . e(EL_STATUS[$f][1]) . '</p>' : '');
+    if ($dead) {
+        $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/outlinks/domains')) . '" class="el-send">' . csrf_field()
+            . '<p><b>' . lc_n(count($dead)) . ' tên miền đã chết</b> mà website đang trỏ link tới: ' . e(implode(', ', array_slice($dead, 0, 8))) . (count($dead) > 8 ? '…' : '') . '</p>'
+            . '<button class="btn">Kiểm tra ở Check tên miền hết hạn</button> <span class="hint">Tạo một lô với các tên miền này để xem tên nào đăng ký được, hết hạn ngày nào.</span></form>';
+    }
+    $h .= '</section>';
+    if (!$list) {
+        $h .= '<section class="panel empty"><p class="muted">Không có link nào trong mục này.</p></section>';
+        site_frame($site, '/issues', $h);
+        return;
+    }
+    $ids  = array_map(fn($l) => (int) $l['id'], $list);
+    $refs = [];
+    foreach (rows('SELECT r.ext_id, r.anchor, r.rel, u.id url_id, u.url FROM ext_refs r JOIN urls u ON u.id = r.from_id WHERE r.site_id = ? AND r.ext_id IN (' . implode(',', $ids) . ') ORDER BY u.id', [$id]) as $r) {
+        $refs[(int) $r['ext_id']][] = $r;
+    }
+    $h .= '<section class="panel flush"><table class="gi-table" data-sort-table><thead><tr><th data-sort="text">Link ra ngoài</th><th data-sort="text">Kết quả</th><th class="num" data-sort="num">Số trang trỏ tới</th><th data-sort="text">Trang có link (chữ link, rel)</th></tr></thead><tbody>';
+    foreach ($list as $l) {
+        $st   = $l['status'] ?? 'wait';
+        $lab  = $st === 'wait' ? 'Chờ kiểm tra' : EL_STATUS[$st][0];
+        $code = $l['code'] ? ' · HTTP ' . (int) $l['code'] : '';
+        $from = '';
+        foreach (array_slice($refs[(int) $l['id']] ?? [], 0, 3) as $r) {
+            $from .= '<div><a href="' . e(url('/sites/' . $id . '/url/' . $r['url_id'])) . '">' . e(url_label($r['url'], 50)) . '</a> <span class="muted">“' . e(short((string) $r['anchor'], 50) ?: '—') . '”' . ($r['rel'] !== '' ? ' · ' . e($r['rel']) : '') . '</span></div>';
+        }
+        if (count($refs[(int) $l['id']] ?? []) > 3) {
+            $from .= '<div class="muted">và ' . (count($refs[(int) $l['id']]) - 3) . ' trang khác</div>';
+        }
+        $h .= '<tr><td class="urlcell"><a href="' . e($l['url']) . '" target="_blank" rel="noopener noreferrer nofollow">' . e(url_label($l['url'], 70)) . ' ↗</a><span>' . e($l['domain']) . ($l['final_url'] !== '' ? ' → ' . e(url_label($l['final_url'], 50)) : '') . '</span></td>'
+            . '<td data-v="' . e($lab) . '"><span class="el-st el-' . e($st) . '">' . e($lab) . '</span><span class="muted">' . e($code) . '</span></td><td class="num" data-v="' . (int) $l['pages'] . '">' . lc_n((int) $l['pages']) . '</td><td class="el-from">' . $from . '</td></tr>';
+    }
+    $h .= '</tbody></table></section>';
+    if ($n > $per) {
+        $h .= '<nav class="pager">';
+        for ($i = 1; $i <= (int) ceil($n / $per); $i++) {
+            $h .= '<a href="' . e(url('/sites/' . $id . '/outlinks', array_filter(['f' => $f ?: 'all', 'p' => $i > 1 ? $i : null]))) . '"' . ($i === $page ? ' class="on"' : '') . '>' . $i . '</a>';
+        }
+        $h .= '</nav>';
+    }
+    site_frame($site, '/issues', $h);
+}
+
+/** Gửi các tên miền đã chết sang một lô Check tên miền hết hạn. */
+function do_outlinks_domains(int $id): never
+{
+    $site = own_site($id);
+    $user = require_login();
+    $dead = el_dead_domains($id);
+    [$parsed] = dc_parse(implode("\n", $dead));
+    if (!$parsed) {
+        flash('Không có tên miền đã chết nào để kiểm tra.', 'err');
+        redirect('/sites/' . $id . '/outlinks');
+    }
+    db()->beginTransaction();
+    q('INSERT INTO dc_batches (user_id, name, note, created_at, source, target) VALUES (?,?,?,?,?,?)', [$user['id'], 'Link ra ngoài chết của ' . $site['domain'] . ' ' . lc_dt(now(), 'd/m/Y'), 'Tên miền website ' . $site['domain'] . ' đang trỏ link tới nhưng không còn máy chủ tên (Website & audit).', now(), 'paste', $site['domain']]);
+    $bid = (int) db()->lastInsertId();
+    $n   = dc_add($bid, array_slice($parsed, 0, DC_MAX_DOMAINS));
+    db()->commit();
+    flash('Đã tạo lô Check tên miền với ' . lc_n($n) . ' tên miền. Đang check…');
+    redirect('/domains/' . $bid);
 }

@@ -816,3 +816,15 @@ th.sortable[aria-sort]{color:var(--pri)}
 .gx-todo details.gx-more{display:inline}
 .gx-todof{margin-top:4px}
 @media (max-width:720px){.gx-todo .gx-chips{min-width:0}.gx-chip{white-space:normal}}
+/* v0.18.0: link ra ngoài */
+.el-line .icon{vertical-align:-3px}
+.el-line .hot{color:var(--bad)}
+.el-tabs{margin:6px 0 8px;flex-wrap:wrap}
+.el-send{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--bad-bg);border:1px solid #f3c3bd}
+.el-send p{margin:0 0 8px}
+.el-st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;margin-right:6px;background:#f1f4f8;color:#475569}
+.el-st.el-dead{background:var(--bad);color:#fff}
+.el-st.el-broken{background:var(--bad-bg);color:var(--bad)}
+.el-st.el-error,.el-st.el-blocked{background:var(--warn-bg);color:#7a4a05}
+.el-st.el-ok{background:var(--ok-bg);color:var(--ok)}
+.el-from div{font-size:13px;line-height:1.5}
