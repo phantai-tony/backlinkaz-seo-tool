@@ -114,6 +114,13 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.12.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.12.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng.
+
+- Trang việc khôi phục: tiến độ = (trang + file tĩnh đã xử lý) / tổng, kèm số mục còn lại và thời gian ước tính (khoảng 4,5 giây / mục theo nhịp archive.org).
+- `bin/cron.php`: thời gian rảnh còn lại của phút chạy thêm `wr_run_queue()`.
+
 ## Nâng cấp lên v0.12.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.12.0: `bash /root/deploy-tool.sh`. Schema 11: thêm bảng `wr_jobs`, `wr_items`. File tải về nằm ở `storage/wayback/<id>/` (xóa việc là xóa thư mục).

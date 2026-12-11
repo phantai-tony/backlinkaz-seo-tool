@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.12.1 (11/12/2026)
+
+- Khôi phục web từ Wayback: thanh tiến độ tính cả ảnh, CSS, JS (trước chỉ tính trang HTML nên chạy hết thanh khi ảnh còn đang tải), hiện số mục còn lại và thời gian ước tính.
+- Cron dành thêm thời gian rảnh của mỗi phút cho việc khôi phục (nhanh hơn khi không có việc khác).
+
 ## v0.12.0 (11/12/2026)
 
 - Công cụ mới **Khôi phục web từ Wayback** (`/wayback-restore`, nhóm Tên miền): nhập tên miền → chọn một bản lưu trang chủ (mỗi tháng một bản, có link xem trên archive.org) → tool tải nền mọi trang HTML (bản lưu mới nhất không sau thời điểm chọn, trong 3 năm trước đó, tối đa 10.000 trang), ảnh, CSS, JS, font; bỏ trang rác / spam; sửa link về đường dẫn cũ.

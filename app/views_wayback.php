@@ -113,7 +113,10 @@ function page_wr_job(int $id): void
     $busy = in_array($j['status'], ['queued', 'running', 'building'], true);
     $h    = cron_note();
     $h   .= '<section class="panel"><h2>' . e($j['domain']) . ' · bản lưu ' . e(wr_ts_text((string) $j['ts'], true)) . ' ' . wr_status_badge($j) . '</h2>';
-    $pct  = (int) $j['pages_total'] ? min(100, 100 * ((int) $j['pages_done'] + (int) $j['pages_spam']) / max(1, (int) $j['pages_total'])) : 2;
+    // Tiến độ tính cả trang lẫn file tĩnh (ảnh, CSS, JS): một trang có thể kéo theo hàng chục file
+    $all  = (int) $j['pages_total'] + (int) $j['assets_total'];
+    $left = (int) val('SELECT COUNT(*) FROM wr_items WHERE job_id = ? AND state = 0', [$id]);
+    $pct  = $all ? min(99.5, 100 * ($all - $left) / $all) : 2;
     $h   .= '<div class="dc-kpis wr-kpis">'
         . '<div class="kpi"><span>Trang đã tải</span><b>' . lc_n((int) $j['pages_done']) . '</b><small>/ ' . lc_n((int) $j['pages_total']) . ' trang</small></div>'
         . '<div class="kpi"><span>File tĩnh</span><b>' . lc_n((int) $j['assets_done']) . '</b><small>/ ' . lc_n((int) $j['assets_total']) . ' ảnh, CSS, JS</small></div>'
@@ -122,7 +125,7 @@ function page_wr_job(int $id): void
         . '<div class="kpi"><span>Dung lượng</span><b>' . e(cc_size_text((int) $j['bytes'])) . '</b><small>đã tải</small></div></div>';
     if ($busy) {
         $h .= '<div class="bar"><span style="width:' . number_format($pct, 1, '.', '') . '%"></span></div>'
-            . '<p class="hint">' . ($j['status'] === 'queued' ? 'Đang lấy danh sách trang từ Wayback…' : ($j['status'] === 'building' ? 'Đang đóng gói…' : 'Đang tải trang trước, rồi tới ảnh, CSS, JS.')) . ' Tải lại trang để xem tiến độ.</p>';
+            . '<p class="hint">' . ($j['status'] === 'queued' ? 'Đang lấy danh sách trang từ Wayback…' : ($j['status'] === 'building' ? 'Đang đóng gói…' : ($left ? 'Còn ' . lc_n($left) . ' mục chưa tải (trang trước, rồi tới ảnh, CSS, JS), khoảng ' . lc_n(max(1, (int) ceil($left * 4.5 / 60))) . ' phút nữa' : 'Sắp xong, đang chờ đóng gói') . '.')) . ' Khi xong, trạng thái chuyển sang “Xong” và hiện nút tải gói. Tải lại trang để xem tiến độ.</p>';
     }
     if ($j['note']) {
         $h .= '<p class="hint">' . e((string) $j['note']) . '</p>';
