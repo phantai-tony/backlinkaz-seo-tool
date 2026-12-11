@@ -274,7 +274,7 @@ final class Checks
                 'says' => 'Ảnh không có kích thước làm nội dung bị đẩy khi ảnh tải xong, làm tăng chỉ số CLS (một trong ba Core Web Vitals).',
                 'url' => 'https://web.dev/articles/optimize-cls', 'limit' => 'Kích thước đặt bằng CSS (aspect-ratio) công cụ chưa thấy được.'],
             'img_heavy' => [self::LOW, 'practice', 'Ảnh nặng hơn 200 KB', 'Nén ảnh, đổi sang WebP/AVIF, cắt đúng kích thước hiển thị.',
-                'group' => 'speed', 'rule' => 'Ảnh trên trang có dung lượng (header Content-Length) lớn hơn 200 KB. Mỗi lần quét đo tối đa 300 ảnh khác nhau, mỗi trang tối đa 8 ảnh mới.',
+                'group' => 'speed', 'rule' => 'Ảnh trên trang có dung lượng (header Content-Length) lớn hơn 200 KB. Mỗi lần quét đo tối đa 600 ảnh khác nhau, mỗi trang tối đa 12 ảnh mới.',
                 'says' => 'Google khuyên tối ưu ảnh để trang tải nhanh. Mốc 200 KB là quy ước của công cụ.',
                 'url' => $g . 'appearance/google-images', 'limit' => 'Ảnh không trả Content-Length (một số CDN) thì không đo được.'],
             'http_page' => [self::MED, 'google', 'Trang chạy http, không có HTTPS', 'Cài SSL và chuyển hướng 301 toàn bộ http sang https.',
@@ -303,7 +303,7 @@ final class Checks
                 'says' => 'Facebook, Zalo, LinkedIn, X đọc Open Graph để tạo khung xem trước khi link được chia sẻ. Thiếu thẻ, link hiện không có ảnh hoặc lấy sai tiêu đề. Không phải yếu tố xếp hạng của Google.',
                 'url' => 'https://ogp.me/', 'limit' => 'Không kiểm tra kích thước thật của ảnh chia sẻ.'],
             'img_legacy' => [self::LOW, 'practice', 'Ảnh lớn chưa dùng định dạng mới (WebP/AVIF)', 'Chuyển ảnh sang WebP hoặc AVIF (plugin nén ảnh, hoặc CDN tự chuyển theo trình duyệt).',
-                'group' => 'speed', 'rule' => 'Ảnh trên trang từ 50 KB trở lên mà máy chủ vẫn trả JPEG, PNG, GIF hoặc BMP, dù công cụ đã báo nhận được WebP/AVIF (header Accept). Dùng cùng các ảnh đo dung lượng: tối đa 300 ảnh mỗi lần quét, 8 ảnh mới mỗi trang.',
+                'group' => 'speed', 'rule' => 'Ảnh trên trang từ 50 KB trở lên mà máy chủ vẫn trả JPEG, PNG, GIF hoặc BMP, dù công cụ đã báo nhận được WebP/AVIF (header Accept). Dùng cùng các ảnh đo dung lượng: tối đa 600 ảnh mỗi lần quét, 12 ảnh mới mỗi trang.',
                 'says' => 'Google khuyên dùng định dạng ảnh hiện đại như WebP, AVIF: cùng chất lượng nhưng nhẹ hơn đáng kể so với JPEG, PNG, giúp trang tải nhanh hơn.',
                 'url' => $g . 'appearance/google-images', 'limit' => 'Ảnh không trả Content-Length thì không đo được; ảnh nền CSS và ảnh JavaScript chèn sau không được kiểm tra.'],
             'soft_404' => [self::MED, 'google', 'Có thể là soft 404 (trang lỗi nhưng trả mã 200)', 'Trang đã mất thì cho trả 404 hoặc 410 (hoặc 301 về trang thay thế); trang còn dùng thì bổ sung nội dung thật.',
@@ -318,6 +318,15 @@ final class Checks
                 'group' => 'intl', 'rule' => 'Trang có hreflang trỏ về chính nó (không tính x-default) nhưng thẻ html thiếu lang, hoặc ngôn ngữ trong lang khác ngôn ngữ của hreflang đó (so phần ngôn ngữ, bỏ vùng: en-US khớp en).',
                 'says' => 'Google không dùng thuộc tính lang để xác định ngôn ngữ (dựa vào nội dung và hreflang), nhưng Bing dùng, và trình đọc màn hình cần lang để đọc đúng giọng. Lang sai thường do bản dịch dùng chung cấu hình bản gốc.',
                 'url' => $g . 'specialty/international/localized-versions', 'limit' => ''],
+            // v0.25.0: ảnh và tệp CSS / JavaScript không tải được
+            'img_broken' => [self::MED, 'google', 'Có ảnh hỏng', 'Tải lại ảnh lên đúng địa chỉ, hoặc sửa hay gỡ thẻ ảnh trong bài (thường do ảnh bị xóa khỏi thư viện hoặc đổi tên miền).',
+                'group' => 'speed', 'rule' => 'Ảnh trong thẻ <img> của trang index được trả 404 hoặc 410, hoặc tên máy chủ của ảnh không còn địa chỉ. Lỗi 5xx, 403 và hết giờ chờ không tính (có thể tạm thời hoặc do chặn công cụ). Dùng chung lượt đo ảnh: tối đa 600 ảnh mỗi lần quét, 12 ảnh mới mỗi trang.',
+                'says' => 'Ảnh không tải được thì người đọc thấy ô trống và Google không thể index ảnh đó cho Google Hình ảnh.',
+                'url' => $g . 'appearance/google-images', 'limit' => 'Ảnh nền CSS và ảnh do JavaScript chèn sau khi tải trang không được kiểm tra. Website quá nhiều ảnh thì phần vượt giới hạn không được đo.'],
+            'res_broken' => [self::MED, 'google', 'Tệp CSS hoặc JavaScript không tải được', 'Sửa đường dẫn tệp trong giao diện hoặc plugin, hoặc gỡ dòng nạp tệp không còn dùng; xóa cache sau khi sửa.',
+                'group' => 'speed', 'rule' => 'Tệp trong thẻ <link rel="stylesheet"> hoặc <script src> của trang index được trả 404 hoặc 410, hoặc tên máy chủ của tệp không còn địa chỉ. Mỗi tệp hỏi một lần mỗi lần quét, tối đa 300 tệp.',
+                'says' => 'Google cần tải được CSS và JavaScript để dựng trang như người dùng thấy. Tệp hỏng có thể làm vỡ bố cục, mất chức năng, và làm chậm trang vì trình duyệt chờ tệp không tồn tại.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Tệp do JavaScript nạp sau, font và tệp gọi từ trong CSS không được kiểm tra.'],
             // v0.24.0: khả năng tiếp cận (WCAG 2.2, phần đọc được từ HTML) và chính tả
             'a11y_zoom' => [self::LOW, 'practice', 'Chặn phóng to trên điện thoại', 'Bỏ user-scalable=no và maximum-scale khỏi thẻ viewport (hoặc đặt maximum-scale từ 2 trở lên).',
                 'group' => 'a11y', 'rule' => 'Thẻ viewport có user-scalable=no / 0, hoặc maximum-scale nhỏ hơn 2. WCAG 2.2, tiêu chí 1.4.4 Resize Text (mức AA).',
@@ -353,7 +362,7 @@ final class Checks
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ và ảnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'a11y' => 'Khả năng tiếp cận (WCAG)', 'ext' => 'Link ra ngoài'];
+        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ, ảnh và tệp tĩnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'a11y' => 'Khả năng tiếp cận (WCAG)', 'ext' => 'Link ra ngoài'];
     }
 
     /**
@@ -497,6 +506,12 @@ final class Checks
             if ($miss || $rel) {
                 $issues['social_meta'] = trim(($miss ? 'Thiếu ' . implode(', ', $miss) : '') . ($rel ? ($miss ? '; ' : '') . 'og:image không phải địa chỉ đầy đủ' : '') . (($p['twitter_card'] ?? '') === '' ? '; thiếu twitter:card' : ''), '; ');
             }
+        }
+        if (!empty($p['img_broken'])) {
+            $issues['img_broken'] = count($p['img_broken']) . ' ảnh: ' . $examples($p['img_broken'], 3);
+        }
+        if (!empty($p['res_broken'])) {
+            $issues['res_broken'] = count($p['res_broken']) . ' tệp: ' . $examples($p['res_broken'], 3);
         }
         if (!empty($p['img_legacy'])) {
             $issues['img_legacy'] = count($p['img_legacy']) . ' ảnh: ' . $examples($p['img_legacy'], 2);

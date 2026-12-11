@@ -2,6 +2,31 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.25.0 (11/12/2026)
+
+Ba phần bổ sung sau khi so sánh với Screaming Frog và WebSite Auditor. Tổng số mục kiểm tra: 81.
+
+- **Phạm vi quét của từng website** (Tổng quan → Phạm vi quét):
+  - "Chỉ quét các đường dẫn" và "Bỏ qua các đường dẫn", mỗi dòng một mẫu. Mẫu bắt đầu bằng `/` so từ đầu đường dẫn, `*` là chuỗi bất kỳ, `$` là hết địa chỉ (giống robots.txt). Mẫu khác chỉ cần có trong địa chỉ.
+  - "Độ sâu tối đa": số bước đi theo link tính từ trang chủ.
+  - Áp dụng từ lần quét toàn bộ kế tiếp. URL ngoài phạm vi bị bỏ khỏi danh sách trang, cùng trạng thái xử lý đã đặt cho chúng. Trang chủ luôn được quét.
+- **Quét lại theo danh sách URL**, để kiểm tra một nhóm trang sau khi sửa mà không quét cả website:
+  - Lịch sử quét → "Quét lại theo danh sách URL": dán tối đa 200 URL của website.
+  - Trang của từng loại lỗi: tích các URL rồi bấm "Quét lại URL đã tích".
+  - Trang chi tiết URL: nút "Quét lại trang này".
+  - Công cụ đọc lại đúng các trang đó, cập nhật lỗi của chúng và các lỗi so sánh giữa các trang (trùng title, link hỏng, hreflang…). Không đọc lại sitemap, không đi theo link mới, không hỏi lại Google về mọi trang.
+  - Lịch sử quét có thêm một dòng mang nhãn "Quét lại N URL", so được với lần trước như mọi lần quét.
+- **Tìm & trích dữ liệu** (tab Trang → Tìm & trích dữ liệu): tối đa 10 quy tắc mỗi website, 5 loại:
+  - Có chứa, Không chứa: một chuỗi trong mã HTML.
+  - Regex: trích phần trong ngoặc đầu tiên.
+  - CSS selector: trích chữ của phần tử, hoặc một thuộc tính khi viết `selector@thuộc_tính`.
+  - XPath.
+  - Kết quả theo từng quy tắc: trang khớp, số lần, tối đa 5 giá trị trích được, xuất CSV. Quy tắc chạy trong lúc quét, nên kết quả có sau lần quét kế tiếp hoặc sau khi quét lại vài URL.
+- **Có ảnh hỏng** (mức Trung bình): ảnh trả 404 hoặc 410, hoặc tên máy chủ của ảnh không còn. Lỗi 5xx, 403 và hết giờ chờ không tính.
+- **Tệp CSS hoặc JavaScript không tải được** (mức Trung bình): cùng tiêu chí như ảnh. Mỗi tệp hỏi một lần mỗi lần quét, tối đa 300 tệp.
+- Lượt đo ảnh mỗi lần quét tăng từ 300 lên 600 ảnh, mỗi trang từ 8 lên 12 ảnh mới, để phát hiện ảnh hỏng đủ rộng. Lần quét website nhiều ảnh dài thêm vài phút.
+- APP_SCHEMA 24, tự nâng cấp khi mở tool: thêm bảng `cx_rules`, `cx_hits`, `res_checks`; thêm cột `sites.scope_include`, `sites.scope_exclude`, `sites.max_depth`, `img_sizes.status`, `img_sizes.at`.
+
 ## v0.24.0 (11/12/2026)
 
 Thêm 7 loại kiểm tra (tổng 79). Phần này đọc từ HTML trong lần quét như cũ: không cần Chrome, không tốn thêm tài nguyên đáng kể.

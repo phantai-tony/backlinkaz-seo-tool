@@ -263,7 +263,7 @@ final class Crawler
     }
 
     /** Fetch one page and pull out everything the checks need. */
-    public static function page(string $url, array $robots): array
+    public static function page(string $url, array $robots, array $rules = []): array
     {
         $out = [
             'http_status' => null, 'final_url' => '', 'content_type' => '', 'title' => '', 'description' => '', 'h1' => '', 'h1_count' => 0,
@@ -280,6 +280,8 @@ final class Crawler
             'viewport' => null, 'og' => [], 'twitter_card' => '', 'body_class' => '', 'hreflang_self_code' => '',
             // v0.24.0: khả năng tiếp cận đọc được từ HTML (WCAG 2.2)
             'a11y' => ['zoom' => '', 'unlabeled' => [], 'btn_noname' => 0, 'iframe_notitle' => 0, 'tabindex_pos' => 0],
+            // v0.25.0: tệp CSS / JavaScript của trang, kết quả các quy tắc Tìm & trích
+            'res_urls' => [], 'cx' => [],
         ];
         if ($out['blocked']) {
             return $out;
@@ -428,6 +430,17 @@ final class Crawler
             }
         }
         $out['img_urls'] = array_keys($out['img_urls']);
+        // Tệp CSS và JavaScript trang tải (để kiểm tra tệp hỏng): tối đa 40 tệp mỗi trang
+        foreach ($xp->query('//link[@href][contains(translate(@rel,"STYLESHEET","stylesheet"),"stylesheet")]|//script[@src]') as $n) {
+            $ru = Http::absolute(trim($n->getAttribute($n->nodeName === 'link' ? 'href' : 'src')), $res['url']);
+            if ($ru !== '' && count($out['res_urls']) < 40) {
+                $out['res_urls'][$ru] = true;
+            }
+        }
+        $out['res_urls'] = array_keys($out['res_urls']);
+        if ($rules) {
+            $out['cx'] = cx_eval($rules, $res['body'], $xp);
+        }
         if ($https) {
             // Tài nguyên http:// trên trang https (mixed content): trình duyệt chặn hoặc cảnh báo
             foreach ($xp->query('//img[@src]|//script[@src]|//iframe[@src]|//source[@src]|//video[@src]|//audio[@src]|//embed[@src]|//link[@href][contains(translate(@rel,"STYLESHEET","stylesheet"),"stylesheet")]') as $n) {

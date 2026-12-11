@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.24.0';
-const APP_SCHEMA  = 23;
+const APP_VERSION = '0.25.0';
+const APP_SCHEMA  = 24;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -159,6 +159,9 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, dw_schema($pk, $tail));
     // Schema 15: số liệu Search Console cho audit, link nội bộ, lịch sử thay đổi trang (app/GscData.php).
     $tables = array_merge($tables, gd_schema($pk, $tail));
+    // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
+    $tables   = array_merge($tables, cx_schema($pk, $tail));
+    $tables[] = "CREATE TABLE IF NOT EXISTS res_checks (site_id BIGINT NOT NULL, res_hash CHAR(40) NOT NULL, url VARCHAR(700) NOT NULL, status INT NULL, at DATETIME NULL)$tail";
     // Schema 22: Tối ưu content (app/Content.php)
     $tables = array_merge($tables, co_schema($pk, $tail, $mysql));
     // Schema 21: Google Analytics 4 (app/Analytics.php)
@@ -205,6 +208,12 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE sites ADD COLUMN ga_error VARCHAR(250) NULL',
         // v0.23.0: định dạng ảnh máy chủ trả khi trình duyệt nhận được WebP/AVIF
         "ALTER TABLE img_sizes ADD COLUMN ctype VARCHAR(40) NOT NULL DEFAULT ''",
+        // v0.25.0: ảnh hỏng (mã HTTP, lúc đo); phạm vi quét của từng website
+        'ALTER TABLE img_sizes ADD COLUMN status INT NULL',
+        'ALTER TABLE img_sizes ADD COLUMN at DATETIME NULL',
+        'ALTER TABLE sites ADD COLUMN scope_include TEXT',
+        'ALTER TABLE sites ADD COLUMN scope_exclude TEXT',
+        'ALTER TABLE sites ADD COLUMN max_depth INT NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -228,7 +237,8 @@ function db_migrate(PDO $pdo): void
         'psi_site_url' => 'CREATE INDEX psi_site_url ON psi (site_id, url_id, strategy)',
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
-    ] + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+        'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
+    ] + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);
