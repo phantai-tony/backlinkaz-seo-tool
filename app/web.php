@@ -13,6 +13,7 @@ require_once __DIR__ . '/views_wayback.php';
 require_once __DIR__ . '/views_watch.php';
 require_once __DIR__ . '/views_insights.php';
 require_once __DIR__ . '/views_speed.php';
+require_once __DIR__ . '/views_content.php';
 
 function route(): void
 {
@@ -94,6 +95,9 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/insights$#', $path, $m) => page_insights((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/todo$#', $path, $m) => page_todo((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/outlinks$#', $path, $m) => page_outlinks((int) $m[1]),
+        $path === '/content' => $post ? do_content_create() : page_content(),
+        (bool) preg_match('#^/content/(\d+)$#', $path, $m) => page_content_run((int) $m[1]),
+        (bool) preg_match('#^/content/(\d+)/step$#', $path, $m) && $post => do_content_step((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed$#', $path, $m) => page_speed((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/ga$#', $path, $m) && $post => do_site_ga((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/speed/run$#', $path, $m) && $post => do_speed_run((int) $m[1]),

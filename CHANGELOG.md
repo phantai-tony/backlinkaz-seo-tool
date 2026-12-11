@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.22.0 (11/12/2026)
+
+- **Tối ưu content / Chấm điểm theo từ khóa** (`/content`, nhóm Content, hai công cụ chuyển từ "Sắp có" sang dùng được): so một bài với 10 kết quả tự nhiên đứng đầu Google.
+  - Hỏi Google qua Serper (1 credit, dùng chung tài khoản và quyền của Check index / Check link), đọc lần lượt bài của bạn và các trang đối thủ (mỗi bước một trang, trang báo cáo tự chạy tiếp), bỏ YouTube / Facebook / PDF.
+  - Kết quả: điểm 0–100 (từ khóa chính 30, cụm từ liên quan 45, độ dài 15, số mục H2 10); từ khóa có ở title, H1, 100 từ đầu, H2/H3, meta description, URL không; số từ và số mục H2 so với trung vị đối thủ; 40 cụm từ 1–3 chữ đối thủ hay dùng (ở ≥ 30% số trang) kèm số lần trong bài của bạn; câu hỏi đối thủ đang trả lời (H2 / H3 dạng câu hỏi); dàn ý 3 trang đầu; vị trí hiện tại của bài trong top 10.
+  - Không nhập URL: chỉ ra gợi ý để viết bài mới. Lịch sử các lần phân tích.
+  - Trang chi tiết URL có nút "Tối ưu theo top 10 Google" điền sẵn URL và từ khóa chính (từ Search Console).
+- APP_SCHEMA 22: bảng co_runs.
+
 ## v0.21.0 (11/12/2026)
 
 - **Google Analytics 4** cho từng website (ô GA4 ở Tổng quan): dùng chung tài khoản Google đã kết nối, thêm quyền đọc Analytics (nút "Cho phép đọc Google Analytics", giữ các quyền cũ); chọn property GA4 của website.
