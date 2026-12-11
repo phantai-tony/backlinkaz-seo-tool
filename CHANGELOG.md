@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.14.1 (11/12/2026)
+
+- Domain theo dõi: thanh thao tác luôn có ô **"Chuyển sang lô"** (các lô khác + **"Lô mới…"** gõ tên ngay, ví dụ Finance) và nút **Bỏ theo dõi**; trước đây hai nút này chỉ hiện khi đã tick tên và khi có từ 2 lô trở lên.
+- Mỗi tên có thêm nút **"Chuyển lô"** và **"Bỏ theo dõi"** ngay dưới tên (chuyển theo lô đang chọn ở ô "Chuyển sang lô").
+- Dấu ★ Đang theo dõi ở lô Check tên miền / Check ref domain bấm được để mở lô theo dõi chứa tên đó.
+
 ## v0.14.0 (11/12/2026)
 
 - Công cụ mới **Domain theo dõi** (`/domain-watch`, nhóm Tên miền): xếp các tên miền có chỉ số tốt vào từng **lô theo dõi** (ví dụ Sport, Finance), kèm ghi chú sửa ngay trên bảng. Tool tự tra lại RDAP / WHOIS theo lịch: tên đăng ký được mỗi 24 giờ, đã hết hạn / chờ chuộc / chờ xóa mỗi 12 giờ, sắp hết hạn mỗi ngày, còn hạn 31–60 ngày mỗi 3 ngày, còn lâu mỗi tuần.

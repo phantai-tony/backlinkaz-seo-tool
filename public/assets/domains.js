@@ -93,6 +93,14 @@
     sync();
   }
 
+  // Domain theo dõi: chọn "Lô mới" thì hiện ô nhập tên lô
+  Array.prototype.forEach.call(document.querySelectorAll('select[data-dw-to]'), function (sel) {
+    var box = sel.closest('.dw-move'), inp = box && box.querySelector('[data-dw-newname]');
+    var show = function () { if (inp) { inp.hidden = sel.value !== 'new'; } };
+    sel.addEventListener('change', show);
+    show();
+  });
+
   // Ô dán tên miền: đếm số dòng
   var ta = $('textarea[data-dc-count]');
   if (ta) {

@@ -707,3 +707,7 @@ th.sortable[aria-sort]{color:var(--pri)}
 .dw-hist{font-size:12px;margin-top:4px}
 .dw-hist summary{cursor:pointer;color:var(--pri)}
 .dw-hist ul{margin:4px 0 0;padding-left:16px}
+/* v0.14.1: chuyển lô / bỏ theo dõi */
+.dw-move input[data-dw-newname]{width:190px;font-size:13px;padding:6px 8px}
+.dw-acts .textbtn{font-size:12px;padding:0}
+.dw-mark a{color:inherit;text-decoration:underline}
