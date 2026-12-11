@@ -68,6 +68,10 @@ if ($em) {
 if (($rest = $budget - (time() - $started) - 15) >= 5) {
     $hp += dh_run_queue($rest);
 }
+// Còn thời gian thì khôi phục Wayback tiếp (archive.org vẫn giãn nhịp chung)
+if (($rest = $budget - (time() - $started) - 15) >= 5) {
+    $wr += wr_run_queue($rest);
+}
 if ($hp || $wb) {
     echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
 }
