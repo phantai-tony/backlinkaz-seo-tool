@@ -119,8 +119,8 @@ final class Jobs
             // Trang đọc được: ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước (để so traffic trước và sau khi sửa)
             $hash = $p['http_status'] === 200 && $p['text'] !== '' ? gd_track_changes($siteId, $u, $p) : ($u['content_hash'] ?? null);
             q(
-                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=?, body_hash=? WHERE id=?',
-                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $p['body_hash'], $u['id']]
+                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=?, body_hash=?, simhash=? WHERE id=?',
+                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $p['body_hash'], $p['simhash'], $u['id']]
             );
             $linkIds = [];
             q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
@@ -144,6 +144,10 @@ final class Jobs
                 }
             }
             gd_save_links($siteId, (int) $u['id'], $linkIds);
+            q('DELETE FROM url_hreflang WHERE site_id = ? AND url_id = ?', [$siteId, $u['id']]);
+            foreach ($p['hreflangs'] as [$lang, $href]) {
+                q('INSERT INTO url_hreflang (site_id, url_id, lang, href_hash) VALUES (?,?,?,?)', [$siteId, $u['id'], $lang, sha1(Http::clean($href))]);
+            }
             if ($p['ext'] && cfg('ext_check', true)) {
                 el_save($siteId, (int) $u['id'], $p['ext']);
             }

@@ -229,7 +229,7 @@ function gx_todo_table(int $siteId, array $rows, int $from = 1, string $head = '
         }
         foreach ($r['issues'] as $i) {
             $c       = $cat[$i['code']] ?? [1, 'practice', $i['code'], ''];
-            $chips[] = '<a class="gx-chip s' . $i['sev'] . ($c[1] === 'practice' ? ' prac' : '') . '" href="' . e(url('/sites/' . $siteId . '/issues', ['code' => $i['code']])) . '" title="' . e(($i['detail'] !== '' ? $i['detail'] . ' · ' : '') . $c[3]) . '">' . e(issue_title($i['code'], $i['sev'])) . ($i['status'] === 'redo' ? ' ↺' : '') . '</a>';
+            $chips[] = '<a class="gx-chip s' . $i['sev'] . ($c[1] === 'practice' ? ' prac' : '') . '" href="' . e(url('/sites/' . $siteId . '/issues', ['code' => $i['code']])) . '" title="' . e(($i['detail'] !== '' ? $i['detail'] . ' · ' : '') . $c[3]) . '">' . e(issue_title($i['code'], $i['sev'])) . ($i['status'] === 'redo' ? ' ↺' : '') . (!empty($i['new']) ? ' <i class="gx-new">mới</i>' : '') . '</a>';
         }
         $more = count($chips) > 6 ? '<details class="gx-more"><summary>+' . (count($chips) - 6) . ' việc khác</summary>' . implode('', array_slice($chips, 6)) . '</details>' : '';
         $h   .= '<tr><td class="num" data-v="' . ($from + $n) . '">' . ($from + $n) . '</td>' . gx_url($siteId, $r['url'], $r['url_id'], $r['title'])
@@ -269,7 +269,7 @@ function page_todo(int $id): void
             }
             $h .= '</nav>';
         }
-        $h .= '<p class="hint">Chip xanh: cơ hội từ Search Console. Chip đỏ / cam / xám: lỗi kỹ thuật mức Cao / Trung bình / Thấp; viền nét đứt là thực hành ngành (Google không xác nhận ảnh hưởng thứ hạng). ↺: đã đánh dấu xử lý nhưng lần quét sau vẫn còn. Bấm chip để xem cách xử lý.</p>';
+        $h .= '<p class="hint">Chip xanh: cơ hội từ Search Console. Chip đỏ / cam / xám: lỗi kỹ thuật mức Cao / Trung bình / Thấp; viền nét đứt là thực hành ngành (Google không xác nhận ảnh hưởng thứ hạng). ↺: đã đánh dấu xử lý nhưng lần quét sau vẫn còn. “mới”: lỗi mới phát sinh so với lần quét trước. Bấm chip để xem cách xử lý.</p>';
     }
     site_frame($site, '/todo', $h);
 }
@@ -667,6 +667,7 @@ function page_urls(int $id): void
         'pos'    => ['COALESCE(g.position, 999)', 'asc'],
         'kw'     => ['topkw', 'asc'],
         'links'  => ['u.inlinks', 'desc'],
+        'score'  => ['COALESCE(u.link_score, -1)', 'desc'],
         'err'    => ['(SELECT COUNT(*) FROM issues i WHERE i.url_id = u.id)', 'desc'],
         'words'  => ['u.words', 'desc'],
     ];
@@ -699,7 +700,7 @@ function page_urls(int $id): void
     $base = array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null], fn($v) => $v !== null && $v !== '');
     $sh   = fn(string $key, string $label, string $cls = 'num') => gx_sort_th('/sites/' . $id . '/urls', $base, $key, $label, $sort, $dir, $sorts[$key][1], $cls);
     $h .= '<p class="hint gx-sorthint">Bấm tiêu đề cột để sắp xếp toàn bộ ' . gx_n($total) . ' trang (bấm lại để đảo chiều).</p>';
-    $h .= '<section class="panel flush"><table class="gi-table"><thead><tr>' . $sh('url', 'Trang', '') . $sh('idx', 'Index', '') . ($hasGsc ? $sh('clicks', 'Nhấp 28 ngày') . $sh('change', 'Thay đổi') . $sh('impr', 'Hiển thị') . $sh('ctr', 'CTR') . $sh('pos', 'Vị trí') . $sh('kw', 'Từ khóa chính', '') : '') . $sh('links', 'Link tới') . $sh('err', 'Lỗi') . '</tr></thead><tbody>';
+    $h .= '<section class="panel flush"><table class="gi-table"><thead><tr>' . $sh('url', 'Trang', '') . $sh('idx', 'Index', '') . ($hasGsc ? $sh('clicks', 'Nhấp 28 ngày') . $sh('change', 'Thay đổi') . $sh('impr', 'Hiển thị') . $sh('ctr', 'CTR') . $sh('pos', 'Vị trí') . $sh('kw', 'Từ khóa chính', '') : '') . $sh('links', 'Link tới') . $sh('score', 'Sức mạnh link') . $sh('err', 'Lỗi') . '</tr></thead><tbody>';
     foreach ($list as $u) {
         $idx = $u['crawled_at'] ? ($u['indexable'] ? ($u['gsc_checked_at'] ? ($u['gsc_verdict'] === 'PASS' ? '<span class="st ok">Đã index</span>' : '<span class="st bad" title="' . e((string) $u['gsc_coverage']) . '">Google chưa index</span>') : '<span class="st ok">Index được</span>') : '<span class="st bad">' . e(reason_label($u['index_reason'])) . '</span>') : '<span class="muted">Chờ quét</span>';
         $is  = $issues[$u['id']] ?? null;
@@ -709,7 +710,7 @@ function page_urls(int $id): void
             $h .= '<td class="num"><b>' . ($hg ? gx_n((int) $u['clicks']) : '<span class="muted">0</span>') . '</b></td><td class="num">' . ($hg ? gx_delta((int) $u['clicks'], (int) $u['clicks_prev']) : '') . '</td><td class="num">' . ($hg ? gx_n((int) $u['impressions']) : '<span class="muted">0</span>') . '</td>'
                 . '<td class="num">' . ($hg && $u['impressions'] ? gx_pct((float) $u['ctr']) : '–') . '</td><td class="num">' . ($hg ? gx_pos($u['position'] === null ? null : (float) $u['position']) : '–') . '</td><td class="hint">' . e(short($top[$u['url_hash']] ?? '', 40)) . '</td>';
         }
-        $h .= '<td class="num">' . (int) $u['inlinks'] . '</td><td class="num">' . ($is ? '<span class="gflag ' . ((int) $is['s'] === 3 ? 'bad' : 'warn') . '">' . (int) $is['c'] . '</span>' : '<span class="muted">0</span>') . '</td></tr>';
+        $h .= '<td class="num">' . (int) $u['inlinks'] . '</td><td class="num" title="Sức mạnh link nội bộ 0–100 (kiểu PageRank)">' . ($u['link_score'] === null ? '<span class="muted">–</span>' : (int) $u['link_score']) . '</td><td class="num">' . ($is ? '<span class="gflag ' . ((int) $is['s'] === 3 ? 'bad' : 'warn') . '">' . (int) $is['c'] . '</span>' : '<span class="muted">0</span>') . '</td></tr>';
     }
     if (!$list) {
         $h .= '<tr><td colspan="10" class="muted">Không có URL nào khớp bộ lọc.</td></tr>';
@@ -734,7 +735,9 @@ function page_url(int $id, int $urlId): void
     // Đầu trang: địa chỉ, tình trạng
     $chips = ($u['crawled_at'] ? ($u['indexable'] ? '<span class="st ok">Index được</span>' : '<span class="st bad">' . e(reason_label($u['index_reason'])) . '</span>') : '<span class="muted">Chờ quét</span>')
         . ($u['gsc_checked_at'] ? ' <span class="st ' . ($u['gsc_verdict'] === 'PASS' ? 'ok' : 'bad') . '">Google: ' . e($u['gsc_verdict'] === 'PASS' ? 'đã index' : gsc_explain((string) $u['gsc_coverage'])[0]) . '</span>' : '')
-        . ' <span class="chip">' . ($u['in_sitemap'] ? 'Trong sitemap' : 'Ngoài sitemap') . '</span> <span class="chip">' . (int) $u['inlinks'] . ' link nội bộ trỏ tới</span>';
+        . ' <span class="chip">' . ($u['in_sitemap'] ? 'Trong sitemap' : 'Ngoài sitemap') . '</span> <span class="chip">' . (int) $u['inlinks'] . ' link nội bộ trỏ tới</span>'
+        . ($u['link_score'] !== null ? ' <span class="chip" title="0–100, kiểu PageRank: trang được nhiều trang mạnh trỏ tới thì cao">Sức mạnh link nội bộ ' . (int) $u['link_score'] . '/100</span>' : '')
+        . ($u['click_depth'] !== null ? ' <span class="chip">' . (int) $u['click_depth'] . ' lần bấm từ trang chủ</span>' : '');
     $h = '<p class="crumb"><a href="' . e(url('/sites/' . $id . '/urls')) . '">Trang</a> / chi tiết</p><section class="panel gx-urlhead"><h2 class="urltitle"><a href="' . e($u['url']) . '" target="_blank" rel="noopener noreferrer">' . e($u['url']) . '</a></h2>'
         . ($u['title'] ? '<p class="gx-title">' . e($u['title']) . '</p>' : '') . '<p>' . $chips . ($u['gsc_link'] ? ' <a class="textbtn" href="' . e($u['gsc_link']) . '" target="_blank" rel="noopener noreferrer">Mở trong Search Console ↗</a>' : '') . '</p></section>';
 

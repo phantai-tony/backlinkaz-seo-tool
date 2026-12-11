@@ -455,6 +455,7 @@ function gi_todo(int $siteId): array
             $pages[$hash]['title'] = $title;
         }
     };
+    $prevKeys = Scans::previousKeys($siteId);
     foreach (Marks::issues($siteId) as $i) {
         if (!in_array($i['status'], ['open', 'doing', 'redo'], true)) {
             continue;
@@ -463,7 +464,8 @@ function gi_todo(int $siteId): array
         $add($hash, (string) $i['url'], (int) $i['url_id'], (string) $i['title']);
         $sev                     = (int) $i['severity'];
         $f                       = GP_FACTOR[$sev][$cat[$i['code']][1] ?? 'practice'] ?? 0.1;
-        $pages[$hash]['issues'][] = ['code' => $i['code'], 'sev' => $sev, 'detail' => (string) $i['detail'], 'status' => $i['status'], 'f' => $f];
+        $pages[$hash]['issues'][] = ['code' => $i['code'], 'sev' => $sev, 'detail' => (string) $i['detail'], 'status' => $i['status'], 'f' => $f,
+            'new' => $prevKeys !== null && !isset($prevKeys[$i['url'] . "\t" . $i['code']])];
         $pages[$hash]['top']      = max($pages[$hash]['top'], $f);
     }
     if ($traffic) {

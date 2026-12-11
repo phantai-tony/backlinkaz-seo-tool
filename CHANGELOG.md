@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.19.0 (11/12/2026)
+
+- **So sánh lần quét** (mở rộng trang chi tiết lần quét): chọn lần quét bất kỳ để so (mặc định lần ngay trước); thêm danh sách trang mới xuất hiện / không còn, title và meta description đã đổi (kèm trước / sau). Tab Việc nên làm gắn nhãn **mới** cho lỗi mới phát sinh so với lần quét trước.
+- **Nội dung gần giống** (`near_dup`, Thấp): simhash 64 bit nội dung chính (cột urls.simhash), báo khi hai trang index được lệch ≤ 3 bit (khoảng trên 90% giống), không tính trang đã trùng hoàn toàn. So theo đoạn 16 bit nên nhanh với vài nghìn trang.
+- **hreflang:** thiếu thẻ đáp lại (`hreflang_no_return`) và trỏ tới trang lỗi / chuyển hướng / noindex (`hreflang_bad_target`), lưu hreflang từng trang ở bảng url_hreflang.
+- **Sức mạnh link nội bộ** 0–100 (kiểu PageRank, thang log; cột urls.link_score): cột "Sức mạnh link" sắp xếp được ở tab Trang, hiện ở trang chi tiết URL kèm số lần bấm từ trang chủ.
+- **Kiểm tra schema JSON-LD** theo trường bắt buộc của kết quả nhiều định dạng (app/Schema.php): `schema_json_error` (JSON sai cú pháp), `schema_missing` (Product, Offer, AggregateRating, Review, BreadcrumbList, FAQPage, Event, Recipe, VideoObject, JobPosting, LocalBusiness…), `schema_recommended` (Article / BlogPosting thiếu headline, image, datePublished, author). Đọc cả @graph và giá trị lồng nhau.
+- APP_SCHEMA 19.
+
 ## v0.18.0 (11/12/2026)
 
 - **Kiểm tra link ra ngoài** của website đang audit.
