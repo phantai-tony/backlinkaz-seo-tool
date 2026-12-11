@@ -50,6 +50,25 @@ $hp = dh_run_queue(min(20, max(5, $budget - (time() - $started) - 10)));
 // Check tên miền (app/DomainCheck.php): tối đa 15 giây mỗi phút khi có việc, tra cứu chậm để không bị máy chủ WHOIS / RDAP chặn.
 dc_fix_once(); // một lần sau v0.11.0
 dc_fix_0132(); // một lần sau v0.13.2
+// v0.15.1 đã bỏ công cụ Ước tính traffic: một lần xóa bảng, token Cloudflare đã lưu và thư mục dữ liệu storage/traffic/
+if (setting('tr_removed') !== '1') {
+    foreach (['tr_lookups', 'tr_cf'] as $t) {
+        try {
+            db()->exec('DROP TABLE IF EXISTS ' . $t);
+        } catch (Throwable $e) {
+        }
+    }
+    setting_save('tr_cf_token', '');
+    $dir = APP_ROOT . '/storage/traffic';
+    if (is_dir($dir)) {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $f) {
+            $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
+        }
+        @rmdir($dir);
+    }
+    setting_save('tr_removed', is_dir($dir) ? '0' : '1');
+}
 $dn = dc_run_queue(min(15, max(5, $budget - (time() - $started) - 10)));
 if ($dn) {
     echo 'domains: ' . $dn . "\n";
@@ -93,11 +112,6 @@ q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmd
 // để các phút sau cron vẫn chạy các việc khác; tiến trình này giữ khóa riêng storage/ccgraph/run.lock.
 flock($lock, LOCK_UN);
 fclose($lock);
-// Ước tính traffic (app/Traffic.php): tải tháng CrUX mới / Tranco khi cần (khóa riêng storage/traffic/run.lock)
-$tr = tr_runner();
-if ($tr !== '') {
-    echo $tr . "\n";
-}
 $cc = cc_runner();
 if ($cc !== '') {
     echo $cc . "\n";
