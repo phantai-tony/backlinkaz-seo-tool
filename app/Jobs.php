@@ -70,6 +70,27 @@ final class Jobs
         return (int) db()->lastInsertId();
     }
 
+    /**
+     * Bỏ các URL chỉ khác trang thật ở tham số theo dõi (utm_*, gclid…), do bản quét cũ (trước v0.22.4) lưu lại.
+     * Từ v0.22.4 trình quét đi theo địa chỉ gốc, nên giữ các URL này chỉ sinh lỗi trùng (hreflang, title, nội dung).
+     */
+    private static function dropTrackingUrls(int $siteId): void
+    {
+        $ids = [];
+        foreach (rows('SELECT id, url FROM urls WHERE site_id = ? AND url LIKE ?', [$siteId, '%?%']) as $r) {
+            if (Http::stripTracking((string) $r['url']) !== (string) $r['url']) {
+                $ids[] = (int) $r['id'];
+            }
+        }
+        foreach (array_chunk($ids, 200) as $chunk) {
+            $in = implode(',', $chunk);
+            foreach (['url_hreflang', 'url_changes', 'psi', 'marks'] as $t) {
+                q("DELETE FROM $t WHERE site_id = ? AND url_id IN ($in)", [$siteId]);
+            }
+            q("DELETE FROM urls WHERE site_id = ? AND id IN ($in)", [$siteId]);
+        }
+    }
+
     /** Step 1: read robots.txt and the sitemaps, and start a fresh crawl. */
     private static function jobSitemap(array $site): array
     {
@@ -84,6 +105,7 @@ final class Jobs
         q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
         q('DELETE FROM img_sizes WHERE site_id = ?', [$siteId]); // đo lại dung lượng ảnh mỗi lần quét
         el_reset($siteId); // kiểm tra lại link ra ngoài mỗi lần quét
+        self::dropTrackingUrls($siteId);
         q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
         self::addUrl($siteId, $site['home_url'], false, 0);
         foreach ($found as $u) {
