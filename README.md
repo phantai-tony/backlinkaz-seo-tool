@@ -115,6 +115,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.25.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.24.0 rồi tới v0.25.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 24 ở lần mở tool đầu tiên (3 bảng mới, 5 cột mới). Nếu chưa cài từ điển chính tả của v0.24.0 thì chạy thêm lệnh `apt` ở mục dưới.
+
+Mục ảnh hỏng và tệp CSS / JavaScript hỏng có kết quả từ lần quét toàn bộ kế tiếp. Quét lại theo danh sách URL dùng được ngay với website đã có ít nhất một lần quét toàn bộ.
+
 ## Nâng cấp lên v0.24.0
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.24.0:

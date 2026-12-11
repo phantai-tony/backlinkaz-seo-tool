@@ -9,7 +9,7 @@ declare(strict_types=1);
 function gx_pages_nav(int $id, string $on): string
 {
     $h = '<nav class="seg-control gx-pagesnav" aria-label="Mục trong tab Trang">';
-    foreach (['urls' => 'Danh sách trang', 'speed' => 'Tốc độ (Core Web Vitals)', 'structure' => 'Sơ đồ cấu trúc'] as $k => $label) {
+    foreach (['urls' => 'Danh sách trang', 'speed' => 'Tốc độ (Core Web Vitals)', 'structure' => 'Sơ đồ cấu trúc', 'extract' => 'Tìm & trích dữ liệu'] as $k => $label) {
         $h .= '<a href="' . e(url('/sites/' . $id . '/' . $k)) . '"' . ($k === $on ? ' class="on" aria-current="page"' : '') . '>' . $label . '</a>';
     }
     return $h . '</nav>';

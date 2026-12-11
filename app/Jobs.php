@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 const IMG_HEAVY_BYTES = 200_000;
 const IMG_LEGACY_BYTES = 50_000; // v0.23.0: ảnh từ 50 KB trở lên đáng đổi sang WebP/AVIF
+const RECRAWL_MAX      = 200;    // v0.25.0: số URL tối đa của một lượt quét lại theo danh sách
 
 final class Jobs
 {
@@ -53,7 +54,8 @@ final class Jobs
         return $done;
     }
 
-    private static function addUrl(int $siteId, string $url, bool $inSitemap, int $depth): ?int
+    /** Thêm URL vào danh sách quét (hoặc trả id nếu đã có). $site: áp dụng phạm vi quét của website (v0.25.0). */
+    private static function addUrl(int $siteId, string $url, bool $inSitemap, int $depth, ?array $site = null): ?int
     {
         $url = Http::clean($url);
         if ($url === '' || strlen($url) > 690) {
@@ -66,6 +68,9 @@ final class Jobs
                 q('UPDATE urls SET in_sitemap = 1 WHERE id = ?', [$id]);
             }
             return (int) $id;
+        }
+        if ($site !== null && !Scope::allowed($site, $url)) {
+            return null;
         }
         q('INSERT INTO urls (site_id, url, url_hash, in_sitemap, depth, first_seen) VALUES (?,?,?,?,?,?)', [$siteId, $url, $hash, $inSitemap ? 1 : 0, $depth, now()]);
         return (int) db()->lastInsertId();
@@ -83,13 +88,82 @@ final class Jobs
                 $ids[] = (int) $r['id'];
             }
         }
+        self::dropUrls($siteId, $ids);
+    }
+
+    /** Xóa hẳn các URL khỏi website, cùng dữ liệu gắn với chúng. */
+    private static function dropUrls(int $siteId, array $ids): void
+    {
         foreach (array_chunk($ids, 200) as $chunk) {
-            $in = implode(',', $chunk);
-            foreach (['url_hreflang', 'url_changes', 'psi', 'marks'] as $t) {
+            $in = implode(',', array_map('intval', $chunk));
+            foreach (['url_hreflang', 'url_changes', 'psi', 'marks', 'cx_hits'] as $t) {
                 q("DELETE FROM $t WHERE site_id = ? AND url_id IN ($in)", [$siteId]);
             }
             q("DELETE FROM urls WHERE site_id = ? AND id IN ($in)", [$siteId]);
         }
+    }
+
+    /** v0.25.0: bỏ các URL đã lưu nhưng nay nằm ngoài phạm vi quét (lọc đường dẫn, độ sâu) của website. */
+    private static function dropOutOfScope(array $site): void
+    {
+        if (!Scope::active($site)) {
+            return;
+        }
+        $max = Scope::maxDepth($site);
+        $ids = [];
+        foreach (rows('SELECT id, url, depth FROM urls WHERE site_id = ?', [$site['id']]) as $r) {
+            if (!Scope::allowed($site, (string) $r['url']) || ($max !== null && (int) $r['depth'] > $max)) {
+                $ids[] = (int) $r['id'];
+            }
+        }
+        self::dropUrls((int) $site['id'], $ids);
+    }
+
+    /**
+     * v0.25.0: quét lại một nhóm URL của website (không đọc lại sitemap, không đi theo link mới).
+     * $ids: id các URL đã có; $urls: địa chỉ dán vào (cùng tên miền, trong phạm vi quét; URL mới được thêm nếu còn chỗ).
+     * Trả [số URL sẽ quét, thông báo lỗi hoặc ''].
+     */
+    public static function recrawl(array $site, array $ids, array $urls = []): array
+    {
+        $siteId = (int) $site['id'];
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
+            return [0, 'Website đang được quét. Chờ lượt quét này xong rồi thử lại.'];
+        }
+        if (!Scans::latest($siteId)) {
+            return [0, 'Website chưa có lần quét toàn bộ nào. Hãy bấm Quét lại toàn bộ trước.'];
+        }
+        $pick = [];
+        $ids  = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids) {
+            foreach (rows('SELECT id FROM urls WHERE site_id = ? AND id IN (' . implode(',', array_slice($ids, 0, RECRAWL_MAX)) . ')', [$siteId]) as $r) {
+                $pick[(int) $r['id']] = true;
+            }
+        }
+        $host  = Http::host((string) $site['home_url']);
+        $total = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ?', [$siteId]);
+        $skip  = 0;
+        foreach (array_slice($urls, 0, RECRAWL_MAX) as $raw) {
+            $u = Http::stripTracking(Http::clean(preg_match('#^https?://#i', trim($raw)) ? trim($raw) : Http::absolute(trim($raw), (string) $site['home_url'])));
+            if ($u === '' || Http::host($u) !== $host) {
+                $skip++;
+                continue;
+            }
+            $id = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1($u)]);
+            if (!$id && $total < (int) $site['max_urls']) {
+                $id = self::addUrl($siteId, $u, false, 1, $site);
+                $total += $id ? 1 : 0;
+            }
+            $id ? $pick[(int) $id] = true : $skip++;
+        }
+        $pick = array_slice(array_keys($pick), 0, RECRAWL_MAX);
+        if (!$pick) {
+            return [0, $skip ? 'Không có URL nào hợp lệ: URL phải thuộc tên miền của website và nằm trong phạm vi quét.' : 'Chưa chọn URL nào.'];
+        }
+        Scans::start($siteId, count($pick));
+        q('UPDATE urls SET crawled_at = NULL WHERE site_id = ? AND id IN (' . implode(',', $pick) . ')', [$siteId]);
+        self::enqueue($siteId, 'crawl');
+        return [count($pick), $skip ? 'Bỏ qua ' . $skip . ' dòng không thuộc website hoặc ngoài phạm vi quét.' : ''];
     }
 
     /** Step 1: read robots.txt and the sitemaps, and start a fresh crawl. */
@@ -105,12 +179,14 @@ final class Jobs
         q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
         q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
         q('DELETE FROM img_sizes WHERE site_id = ?', [$siteId]); // đo lại dung lượng ảnh mỗi lần quét
+        q('DELETE FROM res_checks WHERE site_id = ?', [$siteId]); // kiểm tra lại CSS, JavaScript mỗi lần quét
         el_reset($siteId); // kiểm tra lại link ra ngoài mỗi lần quét
         self::dropTrackingUrls($siteId);
+        self::dropOutOfScope($site);
         q('UPDATE urls SET in_sitemap = 0, inlinks = 0, crawled_at = NULL WHERE site_id = ?', [$siteId]);
         self::addUrl($siteId, $site['home_url'], false, 0);
         foreach ($found as $u) {
-            self::addUrl($siteId, $u, true, 1);
+            self::addUrl($siteId, $u, true, 1, $site);
         }
         q('UPDATE sites SET last_sitemap_at = ? WHERE id = ?', [now(), $siteId]);
         self::enqueue($siteId, 'crawl');
@@ -122,7 +198,14 @@ final class Jobs
     {
         $siteId = (int) $site['id'];
         $batch  = rows('SELECT * FROM urls WHERE site_id = ? AND crawled_at IS NULL ORDER BY in_sitemap DESC, depth, id LIMIT ' . (int) cfg('crawl_batch', 12), [$siteId]);
+        // v0.25.0: lượt quét lại một nhóm URL (Jobs::recrawl) không thêm URL mới và tính lại số đếm ở cuối
+        $since   = Scans::partialSince($siteId);
+        $partial = $since !== null;
         if (!$batch) {
+            if ($partial) {
+                q('UPDATE urls SET inlinks = (SELECT COUNT(*) FROM url_links l WHERE l.site_id = urls.site_id AND l.to_id = urls.id) WHERE site_id = ?', [$siteId]);
+                q('UPDATE ext_links SET pages = (SELECT COUNT(*) FROM ext_refs r WHERE r.ext_id = ext_links.id) WHERE site_id = ?', [$siteId]);
+            }
             Checks::siteIssues($siteId);
             q('UPDATE sites SET last_crawl_at = ? WHERE id = ?', [now(), $siteId]);
             // Còn link ra ngoài chưa kiểm tra: kiểm tra xong mới chốt lần quét (để lỗi link ra ngoài có trong báo cáo)
@@ -136,8 +219,10 @@ final class Jobs
         $robots  = Crawler::robots($site['home_url']);
         $total   = (int) val('SELECT COUNT(*) FROM urls WHERE site_id = ?', [$siteId]);
         $catalog = Checks::catalog();
+        $rules   = cx_rules($siteId);
+        $maxDeep = Scope::maxDepth($site);
         foreach ($batch as $u) {
-            $p                    = Crawler::page($u['url'], $robots);
+            $p                    = Crawler::page($u['url'], $robots, $rules);
             [$indexable, $reason] = Checks::indexability($p, $u['url']);
             // Trang đọc được: ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước (để so traffic trước và sau khi sửa)
             $hash = $p['http_status'] === 200 && $p['text'] !== '' ? gd_track_changes($siteId, $u, $p) : ($u['content_hash'] ?? null);
@@ -147,7 +232,13 @@ final class Jobs
             );
             $linkIds = [];
             q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
-            [$p['img_heavy'], $p['img_legacy']] = $indexable && $p['img_urls'] ? self::heavyImages($siteId, $p['img_urls']) : [[], []];
+            [$p['img_heavy'], $p['img_legacy'], $p['img_broken']] = $indexable && $p['img_urls'] ? self::heavyImages($siteId, $p['img_urls'], $since) : [[], [], []];
+            $p['res_broken'] = $indexable && $p['res_urls'] ? self::brokenResources($siteId, $p['res_urls'], $since) : [];
+            if ($p['http_status'] === 200) {
+                cx_save($siteId, (int) $u['id'], $p['cx']);
+            } else {
+                q('DELETE FROM cx_hits WHERE url_id = ?', [$u['id']]);
+            }
             foreach (Checks::pageIssues($p, $u['url'], (bool) $u['in_sitemap'], $indexable, $reason, Checks::same($u['url'], (string) $site['home_url'])) as $code => $found) {
                 [$detail, $sev] = is_array($found) ? $found : [$found, $catalog[$code][0]];
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], $code, $sev, short($detail, 250)]);
@@ -157,12 +248,14 @@ final class Jobs
                     continue;
                 }
                 $id = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($link))]);
-                if (!$id && $total < (int) $site['max_urls']) {
-                    $id = self::addUrl($siteId, $link, false, (int) $u['depth'] + 1);
-                    $total++;
+                if (!$id && !$partial && $total < (int) $site['max_urls'] && ($maxDeep === null || (int) $u['depth'] + 1 <= $maxDeep)) {
+                    $id = self::addUrl($siteId, $link, false, (int) $u['depth'] + 1, $site);
+                    $total += $id ? 1 : 0;
                 }
                 if ($id) {
-                    q('UPDATE urls SET inlinks = inlinks + 1 WHERE id = ?', [$id]);
+                    if (!$partial) {
+                        q('UPDATE urls SET inlinks = inlinks + 1 WHERE id = ?', [$id]);
+                    }
                     $linkIds[] = (int) $id;
                 }
             }
@@ -171,7 +264,7 @@ final class Jobs
             foreach ($p['hreflangs'] as [$lang, $href]) {
                 q('INSERT INTO url_hreflang (site_id, url_id, lang, href_hash) VALUES (?,?,?,?)', [$siteId, $u['id'], $lang, sha1(Http::clean($href))]);
             }
-            if ($p['ext'] && cfg('ext_check', true)) {
+            if (($p['ext'] || $partial) && cfg('ext_check', true)) {
                 el_save($siteId, (int) $u['id'], $p['ext']);
             }
             usleep((int) cfg('crawl_delay_ms', 250) * 1000);
@@ -249,28 +342,41 @@ final class Jobs
      * tối đa img_check_max ảnh / lần quét và 8 ảnh mới / trang để nhẹ cho VPS và website.
      * Hỏi kèm header Accept nhận WebP/AVIF như trình duyệt, nên CDN tự đổi định dạng theo trình duyệt không bị báo nhầm.
      */
-    private static function heavyImages(int $siteId, array $imgs): array
+    private static function heavyImages(int $siteId, array $imgs, ?string $since = null): array
     {
         $heavy  = [];
         $legacy = [];
+        $broken = [];
         $new    = 0;
-        $budget = (int) cfg('img_check_max', 300);
+        $budget = (int) cfg('img_check_max', 600);
+        $perPg  = $since !== null ? 30 : 12; // quét lại theo danh sách: đo lại mọi ảnh của trang
         foreach ($imgs as $img) {
-            $hash = sha1($img);
-            $have = row('SELECT bytes, ctype FROM img_sizes WHERE site_id = ? AND img_hash = ?', [$siteId, $hash]);
-            if (!$have) {
-                if ($new >= 8 || (int) val('SELECT COUNT(*) FROM img_sizes WHERE site_id = ?', [$siteId]) >= $budget) {
-                    continue;
+            $hash  = sha1($img);
+            $have  = row('SELECT bytes, ctype, status, at FROM img_sizes WHERE site_id = ? AND img_hash = ?', [$siteId, $hash]);
+            $stale = $have && $since !== null && (string) ($have['at'] ?? '') < $since;
+            if (!$have || $stale) {
+                if ($new >= $perPg || (!$have && (int) val('SELECT COUNT(*) FROM img_sizes WHERE site_id = ?', [$siteId]) >= $budget)) {
+                    continue; // hết lượt đo: không báo theo số đo cũ
                 }
                 $new++;
-                $res   = Http::get($img, 1, 8, 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8');
-                $len   = (int) ($res['headers']['content-length'][0] ?? 0);
-                $bytes = $res['status'] === 200 && $len > 0 ? $len : null;
-                $ctype = $res['status'] === 200 ? substr($res['content_type'], 0, 40) : '';
-                q('INSERT INTO img_sizes (site_id, img_hash, url, bytes, ctype) VALUES (?,?,?,?,?)', [$siteId, $hash, short($img, 690), $bytes, $ctype]);
-                $have = ['bytes' => $bytes, 'ctype' => $ctype];
+                $res    = Http::get($img, 1, 8, 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8');
+                $len    = (int) ($res['headers']['content-length'][0] ?? 0);
+                $bytes  = $res['status'] === 200 && $len > 0 ? $len : null;
+                $ctype  = $res['status'] === 200 ? substr($res['content_type'], 0, 40) : '';
+                $status = self::probeStatus($res, $img);
+                if ($have) {
+                    q('UPDATE img_sizes SET bytes = ?, ctype = ?, status = ?, at = ? WHERE site_id = ? AND img_hash = ?', [$bytes, $ctype, $status, now(), $siteId, $hash]);
+                } else {
+                    q('INSERT INTO img_sizes (site_id, img_hash, url, bytes, ctype, status, at) VALUES (?,?,?,?,?,?,?)', [$siteId, $hash, short($img, 690), $bytes, $ctype, $status, now()]);
+                }
+                $have = ['bytes' => $bytes, 'ctype' => $ctype, 'status' => $status];
             }
-            $label = basename((string) parse_url($img, PHP_URL_PATH)) . ' (' . lc_n((int) round(((int) $have['bytes']) / 1024)) . ' KB)';
+            $name  = basename((string) parse_url($img, PHP_URL_PATH)) ?: short($img, 60);
+            $label = $name . ' (' . lc_n((int) round(((int) $have['bytes']) / 1024)) . ' KB)';
+            if (self::isBroken($have['status'] === null ? null : (int) $have['status'])) {
+                $broken[] = $name . ' (' . ((int) $have['status'] ?: 'tên máy chủ không còn') . ')';
+                continue;
+            }
             if ($have['bytes'] !== null && (int) $have['bytes'] > IMG_HEAVY_BYTES) {
                 $heavy[] = $label;
             }
@@ -278,7 +384,54 @@ final class Jobs
                 $legacy[] = $label;
             }
         }
-        return [$heavy, $legacy];
+        return [$heavy, $legacy, $broken];
+    }
+
+    /**
+     * v0.25.0: tệp CSS và JavaScript của trang không tải được. Mỗi tệp hỏi một lần mỗi lần quét (các trang dùng chung
+     * tệp của giao diện), tối đa res_check_max tệp; chỉ tải byte đầu rồi ngắt. Trả danh sách "tên tệp (mã)".
+     */
+    private static function brokenResources(int $siteId, array $urls, ?string $since = null): array
+    {
+        $broken = [];
+        $budget = (int) cfg('res_check_max', 300);
+        foreach ($urls as $u) {
+            $hash  = sha1($u);
+            $have  = row('SELECT status, at FROM res_checks WHERE site_id = ? AND res_hash = ?', [$siteId, $hash]);
+            $stale = $have && $since !== null && (string) ($have['at'] ?? '') < $since;
+            if (!$have || $stale) {
+                if (!$have && (int) val('SELECT COUNT(*) FROM res_checks WHERE site_id = ?', [$siteId]) >= $budget) {
+                    continue;
+                }
+                $status = self::probeStatus(Http::get($u, 1, 8, '*/*'), $u);
+                if ($have) {
+                    q('UPDATE res_checks SET status = ?, at = ? WHERE site_id = ? AND res_hash = ?', [$status, now(), $siteId, $hash]);
+                } else {
+                    q('INSERT INTO res_checks (site_id, res_hash, url, status, at) VALUES (?,?,?,?,?)', [$siteId, $hash, short($u, 690), $status, now()]);
+                }
+                $have = ['status' => $status];
+            }
+            if (self::isBroken($have['status'] === null ? null : (int) $have['status'])) {
+                $broken[] = (basename((string) parse_url($u, PHP_URL_PATH)) ?: short($u, 60)) . ' (' . ((int) $have['status'] ?: 'tên máy chủ không còn') . ')';
+            }
+        }
+        return $broken;
+    }
+
+    /** Mã để xét "hỏng": mã HTTP cuối cùng; 0 khi tên máy chủ không còn địa chỉ; null khi không rõ (hết giờ chờ, bị chặn). */
+    private static function probeStatus(array $res, string $url): ?int
+    {
+        if ((int) $res['status'] > 0) {
+            return (int) $res['status'];
+        }
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        return ($res['error'] ?? '') === 'fetch_error' && $host !== '' && !filter_var($host, FILTER_VALIDATE_IP) && !@gethostbynamel($host) ? 0 : null;
+    }
+
+    /** Chỉ coi là hỏng khi chắc chắn: 404, 410, hoặc tên máy chủ không còn. Lỗi 5xx, 403, hết giờ chờ không tính. */
+    private static function isBroken(?int $status): bool
+    {
+        return $status === 0 || $status === 404 || $status === 410;
     }
 
     /** Số liệu Search Analytics cho phần audit (app/GscData.php): mỗi ngày một lần, chia nhiều lượt ngắn. */
@@ -311,7 +464,8 @@ final class Jobs
         $room  = max(0, (int) cfg('gsc_daily_limit', 1800) - $today);
         // A page is asked about again when Google's answer is older than the latest scan (so a rescan verifies
         // the index status too) or a week old; pages someone asked Google to index are re-checked daily.
-        $scan  = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1", [$siteId]);
+        // Lượt quét lại một nhóm URL (counts có "partial") không làm mọi trang phải hỏi lại Google.
+        $scan  = (string) val("SELECT started_at FROM scans WHERE site_id = ? AND status = 'done' AND (counts IS NULL OR counts NOT LIKE ?) ORDER BY id DESC LIMIT 1", [$siteId, '%"partial"%']);
         $stale = max(gmdate('Y-m-d H:i:s', time() - 7 * 86400), $scan);
         $batch = rows(
             "SELECT id, url FROM urls WHERE site_id = ? AND indexable = 1 AND (gsc_checked_at IS NULL OR gsc_checked_at < ? OR (idx_requested_at IS NOT NULL AND gsc_verdict <> 'PASS' AND gsc_checked_at < ?))

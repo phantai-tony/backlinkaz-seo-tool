@@ -14,6 +14,7 @@ require_once __DIR__ . '/views_watch.php';
 require_once __DIR__ . '/views_insights.php';
 require_once __DIR__ . '/views_speed.php';
 require_once __DIR__ . '/views_content.php';
+require_once __DIR__ . '/views_extract.php';
 
 function route(): void
 {
@@ -106,7 +107,8 @@ function route(): void
         (bool) preg_match('#^/sites/(\d+)/structure\.json$#', $path, $m) => do_structure_json((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/outlinks/domains$#', $path, $m) && $post => do_outlinks_domains((int) $m[1]),
         (bool) preg_match('#^/sites/(\d+)/keywords$#', $path, $m) => $post ? do_keywords_import((int) $m[1]) : page_keywords((int) $m[1]),
-        (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/(scan|run|gsc|token|delete|mark|limit|scope|recrawl)$#', $path, $m) && $post => do_site_action((int) $m[1], $m[2]),
+        (bool) preg_match('#^/sites/(\d+)/extract$#', $path, $m) => $post ? do_extract((int) $m[1]) : page_extract((int) $m[1]),
         default => not_found(),
     };
 }
@@ -344,6 +346,10 @@ function do_site_action(int $id, string $action): never
             q('UPDATE sites SET max_urls = ? WHERE id = ?', [$max, $id]);
             flash('Giới hạn mới là ' . $max . ' URL, áp dụng từ lần quét tới.');
         }
+    } elseif ($action === 'scope') {
+        do_site_scope($site);
+    } elseif ($action === 'recrawl') {
+        do_site_recrawl($site);
     } elseif ($action === 'token') {
         q('UPDATE sites SET report_token = ? WHERE id = ?', [bin2hex(random_bytes(16)), $id]);
         flash('Đã tạo link báo cáo mới. Link cũ không còn dùng được.');
@@ -366,7 +372,7 @@ function do_site_action(int $id, string $action): never
             flash('Đã gỡ kết nối Search Console của website này.');
         }
     } elseif ($action === 'delete') {
-        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi', 'ga_pages'] as $t) {
+        foreach (['issues', 'keywords', 'jobs', 'urls', 'marks', 'scans', 'url_links', 'url_changes', 'img_sizes', 'ext_links', 'ext_refs', 'url_hreflang', 'psi', 'ga_pages', 'res_checks', 'cx_rules', 'cx_hits'] as $t) {
             q("DELETE FROM $t WHERE site_id = ?", [$id]);
         }
         gd_clear($id);

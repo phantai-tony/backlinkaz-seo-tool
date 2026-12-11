@@ -137,7 +137,7 @@ function page_issue_code(array $site, string $code): void
         site_frame($site, '/issues', $h);
         return;
     }
-    $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/mark')) . '">' . csrf_field() . '<input type="hidden" name="code" value="' . e($code) . '"><input type="hidden" name="back" value="code"><input type="hidden" name="scope" value="urls"><div class="bulkbar"><span>Với các URL đã tích</span><select name="status" aria-label="Trạng thái"><option value="">Chọn trạng thái</option><option value="doing">Đang xử lý</option><option value="done">Đã xử lý</option><option value="skip">Không xử lý</option><option value="open">Chưa xử lý</option><option value="inherit">Theo trạng thái của nhóm</option></select><input name="note" maxlength="480" placeholder="Ghi chú, bắt buộc khi Không xử lý" aria-label="Ghi chú"><button class="btn quiet">Áp dụng</button></div>';
+    $h .= '<form method="post" action="' . e(url('/sites/' . $id . '/mark')) . '">' . csrf_field() . '<input type="hidden" name="code" value="' . e($code) . '"><input type="hidden" name="back" value="code"><input type="hidden" name="scope" value="urls"><div class="bulkbar"><span>Với các URL đã tích</span><select name="status" aria-label="Trạng thái"><option value="">Chọn trạng thái</option><option value="doing">Đang xử lý</option><option value="done">Đã xử lý</option><option value="skip">Không xử lý</option><option value="open">Chưa xử lý</option><option value="inherit">Theo trạng thái của nhóm</option></select><input name="note" maxlength="480" placeholder="Ghi chú, bắt buộc khi Không xử lý" aria-label="Ghi chú"><button class="btn quiet">Áp dụng</button><button class="btn quiet" formaction="' . e(url('/sites/' . $id . '/recrawl')) . '" title="Đọc lại các trang đã tích để kiểm tra sau khi sửa, không quét cả website">' . icon('refresh') . 'Quét lại URL đã tích</button></div>';
     // Trang nhiều lượt nhấp / hiển thị lên đầu (số liệu Search Console 28 ngày, nếu đã kết nối)
     $traffic = [];
     foreach (gi_pages($id) as $g) {
@@ -170,7 +170,7 @@ function page_scans(int $id): void
         Scans::baseline($id);
     }
     $list = Scans::history($id);
-    $h    = scan_panel($id, $st) . '<div class="toolbar"><p class="hint">Mỗi lần quét toàn bộ website được lưu lại để so sánh và xuất báo cáo. Công cụ tự quét lại mỗi ' . (int) cfg('rescan_days', 7) . ' ngày.</p>' . rescan_form($id, 'scans') . '</div>';
+    $h    = scan_panel($id, $st) . '<div class="toolbar"><p class="hint">Mỗi lần quét toàn bộ website được lưu lại để so sánh và xuất báo cáo. Công cụ tự quét lại mỗi ' . (int) cfg('rescan_days', 7) . ' ngày.</p>' . rescan_form($id, 'scans') . '</div>' . ($list ? recrawl_form($id) : '');
     if (!$list) {
         $h .= '<section class="panel empty"><h2>Chưa có lần quét nào được lưu</h2><p>Lịch sử bắt đầu từ lần quét tiếp theo. Bấm Quét lại toàn bộ để tạo bản ghi đầu tiên.</p></section>';
         site_frame($site, '/scans', $h);
@@ -178,7 +178,8 @@ function page_scans(int $id): void
     }
     $h .= '<section class="panel flush"><table class="scans" data-sort-table><thead><tr><th>Thời gian quét</th><th class="num">URL</th><th class="num">Index được</th><th class="num">Điểm</th><th class="num">Cao</th><th class="num">TB</th><th class="num">Thấp</th><th>So với lần trước</th><th></th></tr></thead><tbody>';
     foreach ($list as $s) {
-        $h .= '<tr><td><a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'])) . '">' . fmt_date($s['finished_at']) . '</a></td><td class="num">' . (int) $s['crawled'] . '</td><td class="num">' . (int) $s['indexable'] . '</td><td class="num"><b>' . ($s['score'] === null ? '–' : (int) $s['score']) . '</b></td><td class="num' . ($s['high'] ? ' hot' : '') . '">' . (int) $s['high'] . '</td><td class="num">' . (int) $s['med'] . '</td><td class="num">' . (int) $s['low'] . '</td><td>' . (scan_delta($s) ?: '<span class="muted">Lần đầu</span>') . '</td><td class="rowlinks">' . ($s['has_snapshot'] ? '<a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'] . '/export')) . '">Xuất Excel</a>' : '<span class="muted">Chỉ còn số tổng</span>') . '</td></tr>';
+        $part = (int) (((array) json_decode((string) $s['counts'], true))['partial'] ?? 0);
+        $h   .= '<tr><td><a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'])) . '">' . fmt_date($s['finished_at']) . '</a>' . ($part ? ' <span class="chip" title="Chỉ đọc lại các URL được chọn; các trang khác giữ kết quả của lần quét trước">Quét lại ' . $part . ' URL</span>' : '') . '</td><td class="num">' . (int) $s['crawled'] . '</td><td class="num">' . (int) $s['indexable'] . '</td><td class="num"><b>' . ($s['score'] === null ? '–' : (int) $s['score']) . '</b></td><td class="num' . ($s['high'] ? ' hot' : '') . '">' . (int) $s['high'] . '</td><td class="num">' . (int) $s['med'] . '</td><td class="num">' . (int) $s['low'] . '</td><td>' . (scan_delta($s) ?: '<span class="muted">Lần đầu</span>') . '</td><td class="rowlinks">' . ($s['has_snapshot'] ? '<a href="' . e(url('/sites/' . $id . '/scans/' . $s['id'] . '/export')) . '">Xuất Excel</a>' : '<span class="muted">Chỉ còn số tổng</span>') . '</td></tr>';
     }
     $h .= '</tbody></table></section><p class="hint">Cột Cao, TB, Thấp là số lỗi theo mức độ, không tính lỗi đã chọn Không xử lý. Chi tiết từng URL được giữ cho 30 lần quét gần nhất.</p>';
     site_frame($site, '/scans', $h);

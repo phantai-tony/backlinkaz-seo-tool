@@ -30,10 +30,20 @@ final class Scans
     }
 
     /** A new scan begins. One left unfinished (a restart in the middle) is closed as stopped. */
-    public static function start(int $siteId): void
+    public static function start(int $siteId, int $partial = 0): void
     {
         q("UPDATE scans SET status = 'stopped', finished_at = ? WHERE site_id = ? AND status = 'running'", [now(), $siteId]);
-        q("INSERT INTO scans (site_id, status, started_at) VALUES (?, 'running', ?)", [$siteId, now()]);
+        q("INSERT INTO scans (site_id, status, started_at, counts) VALUES (?, 'running', ?, ?)", [$siteId, now(), $partial > 0 ? json_encode(['partial' => $partial]) : null]);
+    }
+
+    /**
+     * v0.25.0: lượt đang chạy là quét lại một nhóm URL (Jobs::recrawl)? Trả thời điểm bắt đầu của lượt đó, hoặc null
+     * khi đang quét toàn bộ hoặc không quét.
+     */
+    public static function partialSince(int $siteId): ?string
+    {
+        $r = row("SELECT started_at, counts FROM scans WHERE site_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1", [$siteId]);
+        return $r && (int) (((array) json_decode((string) $r['counts'], true))['partial'] ?? 0) > 0 ? (string) $r['started_at'] : null;
     }
 
     /** The crawl is complete: record the numbers and the snapshot. */
@@ -88,14 +98,14 @@ final class Scans
         $blob = function_exists('gzcompress') ? 'z:' . base64_encode((string) gzcompress($json, 6)) : 'j:' . $json;
         // How this scan differs from the one before is worked out once, here, so lists of scans stay cheap to show.
         $row  = row('SELECT * FROM scans WHERE id = ?', [$scanId]);
-        $diff = array_intersect_key((array) json_decode((string) ($row['counts'] ?? ''), true), ['fixed' => 1, 'new' => 1, 'gained' => 1, 'lost' => 1, 'new_high' => 1, 'new_high_list' => 1]);
+        $diff = array_intersect_key((array) json_decode((string) ($row['counts'] ?? ''), true), ['fixed' => 1, 'new' => 1, 'gained' => 1, 'lost' => 1, 'new_high' => 1, 'new_high_list' => 1, 'partial' => 1]);
         if ($close && $row) {
             $prev  = self::previous($row);
             $pdata = $prev ? self::data($prev) : null;
             $cdata = self::data(['snapshot' => $blob]);
             if ($pdata && $cdata) {
                 $c    = self::compare($pdata, $cdata);
-                $diff = ['fixed' => count($c['fixed']), 'new' => count($c['new']), 'gained' => count($c['gained']), 'lost' => count($c['lost'])];
+                $diff = ['fixed' => count($c['fixed']), 'new' => count($c['new']), 'gained' => count($c['gained']), 'lost' => count($c['lost'])] + array_intersect_key($diff, ['partial' => 1]);
                 // v0.23.0: lỗi mức Cao mới phát sinh (không tính lỗi đã chọn Không xử lý), để báo ở Tổng quan và danh sách website
                 $high = array_values(array_filter($c['new'], fn($i) => (int) $i['severity'] === 3 && $i['status'] !== 'skip'));
                 $diff['new_high']      = count($high);
