@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.16.1 (11/12/2026)
+
+- Website & audit: **mọi cột đều sắp xếp được** (bấm tiêu đề cột, bấm lại để đảo chiều; ô trống luôn ở cuối).
+  - Tab **Trang** và tab **Từ khóa** (đang có trên Google) sắp xếp phía máy chủ nên đúng trên toàn bộ danh sách, không chỉ trang đang xem: Trang, Index, Nhấp, Thay đổi, Hiển thị, CTR, Vị trí, Từ khóa chính, Link tới, Lỗi; tab Từ khóa thêm cột CTR, ô tìm từ khóa / URL và chia trang 100 dòng.
+  - Các bảng còn lại sắp xếp ngay trên trình duyệt, tự nhận cột số / ngày / chữ: mọi bảng ở Cơ hội từ Google (gồm bảng theo lý do chưa index, canonical, ăn thịt từ khóa), quốc gia / thiết bị, từ khóa của trang, danh sách URL của một lỗi kỹ thuật, Lịch sử quét, Nạp index, Kế hoạch từ khóa.
+  - Danh sách website: ô **Xếp theo** (tên miền, lượt nhấp 28 ngày, điểm audit thấp / cao, lỗi mức cao, số URL, quét gần đây) và thêm cột lượt nhấp 28 ngày.
+
 ## v0.16.0 (11/12/2026)
 
 Audit website dùng số liệu thật của Search Console (website đã kết nối Search Console):
