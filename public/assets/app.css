@@ -796,3 +796,10 @@ th.sortable[aria-sort]{color:var(--pri)}
 .gx-sitesort{justify-content:space-between;align-items:center}
 .gx-sorthint{margin:0 0 8px}
 .gx-kwsearch{margin:0 0 12px}
+/* v0.16.2: lô quét website bị chặn -> quét lại bằng Wayback */
+.dc-rewb{margin:0 0 14px;padding:14px 16px;border-left:4px solid var(--warn,#d97706)}
+.dc-rewb p{margin:0 0 10px}
+.dc-rewb-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px}
+.dc-rewb-form label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.dc-rewb-form input{width:150px}
+.dc-rewb-form .hint{flex-basis:100%;margin:0}

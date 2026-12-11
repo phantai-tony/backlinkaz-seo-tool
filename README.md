@@ -115,6 +115,10 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.16.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.2: `bash /root/deploy-tool.sh`. APP_SCHEMA 16: tự thêm cột `dh_jobs.blocked` ở lần mở tool đầu tiên, không cần chạy lệnh nào khác. Lô đã tạo trước đó (vd. lô coingecko.com báo "website có thể đã chết") cũng hiện nút "Quét lại bằng Wayback" vì không đọc được trang nào.
+
 ## Nâng cấp lên v0.16.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.16.1: `bash /root/deploy-tool.sh`. Không đổi cấu trúc bảng. Sắp xếp phía máy chủ: `gx_sort_th()` (`?sort=&dir=`); phía trình duyệt: `table[data-sort-table]` trong `public/assets/domains.js` tự nhận kiểu cột khi tiêu đề không khai báo `data-sort`.

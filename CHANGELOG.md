@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.16.2 (11/12/2026)
+
+- Quét tên miền từ website: nhận biết **website chặn công cụ** thay vì báo nhầm "website có thể đã chết".
+  - Trang chủ bị Cloudflare chặn (`cf-mitigated: challenge`, hoặc 403/429/503 từ máy chủ Cloudflare, vd. coingecko.com): báo "Website chặn công cụ bằng Cloudflare", bỏ các trang website còn trong hàng (sitemap…) để không hỏi tiếp, lô xong ngay. Chế độ "Cả hai" vẫn đọc tiếp bản lưu Wayback.
+  - Trang chủ trả 401/403/429 không qua Cloudflare: báo "Website từ chối công cụ".
+- Nút **Quét lại bằng Wayback** ngay trong lô quét website bị chặn hoặc không đọc được trang nào: chọn số bản lưu tối đa, chuyển lô sang quét bản lưu archive.org, chạy nền; tên miền đã tìm thấy giữ nguyên. Lô bị Cloudflare chặn không hiện ô "Quét tiếp" nữa.
+
 ## v0.16.1 (11/12/2026)
 
 - Website & audit: **mọi cột đều sắp xếp được** (bấm tiêu đề cột, bấm lại để đảo chiều; ô trống luôn ở cuối).
