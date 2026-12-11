@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.12.0 (11/12/2026)
+
+- Công cụ mới **Khôi phục web từ Wayback** (`/wayback-restore`, nhóm Tên miền): nhập tên miền → chọn một bản lưu trang chủ (mỗi tháng một bản, có link xem trên archive.org) → tool tải nền mọi trang HTML (bản lưu mới nhất không sau thời điểm chọn, trong 3 năm trước đó, tối đa 10.000 trang), ảnh, CSS, JS, font; bỏ trang rác / spam; sửa link về đường dẫn cũ.
+- Kết quả: **gói HTML tĩnh (.zip)** giữ giao diện và đường dẫn cũ (kèm `nginx.conf` cho aaPanel và hướng dẫn), **file nhập WordPress (.xml)** gồm bài viết / trang (tiêu đề, nội dung chính, ngày đăng, chuyên mục, slug cũ). Có nút Dừng và đóng gói, Đóng gói lại, Xóa (xóa cả file). Schema 11.
+
 ## v0.11.1 (11/12/2026)
 
 - Trang lô check tên miền (cả lô quét domain từ website): **bấm tiêu đề cột để sắp xếp**: tên miền, kết quả, ngày đăng ký, ngày hết hạn / còn lại, lịch sử Wayback, nhà đăng ký; bấm lại để đảo chiều. Ô "Xếp theo" có thêm các cách này; lọc kết quả, lọc đuôi và số tên mỗi trang giữ nguyên.
