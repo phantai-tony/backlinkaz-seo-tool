@@ -86,6 +86,8 @@ function dh_columns(): array
         'ALTER TABLE dh_jobs ADD COLUMN sitemap_files INT NOT NULL DEFAULT 0',
         'ALTER TABLE dh_jobs ADD COLUMN sitemap_urls INT NOT NULL DEFAULT 0',
         'ALTER TABLE dh_jobs ADD COLUMN domains_full TINYINT NOT NULL DEFAULT 0',
+        // v0.16.2: website chặn công cụ (cf = Cloudflare, http = từ chối 401/403/429)
+        'ALTER TABLE dh_jobs ADD COLUMN blocked VARCHAR(8) NULL',
     ];
 }
 
@@ -192,6 +194,31 @@ function dh_site_get(string $url, int $maxBytes = 2_000_000, int $timeout = 15):
         $res['url'] = 'https://' . $m[1] . ($m[2] ?? '/'); // đổi lại địa chỉ giả lập thành địa chỉ thật
     }
     return $res;
+}
+
+/**
+ * Website chặn công cụ? 'cf' = Cloudflare bắt kiểm tra người thật (cf-mitigated, hoặc 403/429/503 từ máy chủ Cloudflare),
+ * 'http' = website từ chối (401/403/429), null = không phải bị chặn (lỗi mạng, 404, 5xx…: có thể website đã chết).
+ */
+function dh_block_kind(array $res): ?string
+{
+    $st = (int) $res['status'];
+    $h  = $res['headers'] ?? [];
+    if (!empty($h['cf-mitigated']) || (in_array($st, [403, 429, 503], true) && str_contains(strtolower(implode(' ', $h['server'] ?? [])), 'cloudflare'))) {
+        return 'cf';
+    }
+    return in_array($st, [401, 403, 429], true) ? 'http' : null;
+}
+
+/** Câu báo trang chủ không mở được, theo lý do. */
+function dh_home_fail_note(array $res, ?string $kind, string $mode): string
+{
+    $code = $res['status'] ? 'HTTP ' . $res['status'] : $res['error'];
+    return match ($kind) {
+        'cf'    => 'Website chặn công cụ bằng Cloudflare (' . $code . '; website vẫn hoạt động nhưng không cho máy chủ đọc)' . ($mode === 'site' ? '. Bấm “Quét lại bằng Wayback” để lấy link từ bản lưu trên archive.org' : '; chỉ quét bản lưu Wayback'),
+        'http'  => 'Website từ chối công cụ (' . $code . ')' . ($mode === 'site' ? '; nếu cả lô không đọc được trang nào, bấm “Quét lại bằng Wayback”' : ''),
+        default => 'Trang chủ không mở được (' . $code . ')' . ($mode === 'site' ? '; website có thể đã chết, hãy quét lại bằng Wayback' : ''),
+    };
 }
 
 /* ---------- Đọc trang ---------- */
@@ -504,7 +531,14 @@ function dh_run_job(array $job, float $seconds): int
                     if ($res['status'] !== 200 || !str_contains($res['content_type'], 'html')) {
                         $state = 2;
                         if ((int) $page['depth'] === 0 && !$done && (int) $job['pages_done'] === 0) {
-                            q('UPDATE dh_jobs SET note = ? WHERE id = ?', [short(dh_note_add($job['note'], 'Trang chủ không mở được (' . ($res['status'] ?: $res['error']) . ')' . ($job['mode'] === 'site' ? '; website có thể đã chết, hãy quét bằng Wayback' : '')), 480), $job['id']]);
+                            $kind        = dh_block_kind($res);
+                            $job['note'] = short(dh_note_add($job['note'], dh_home_fail_note($res, $kind, (string) $job['mode'])), 480);
+                            q('UPDATE dh_jobs SET note = ?, blocked = ? WHERE id = ?', [$job['note'], $kind, $job['id']]);
+                            if ($kind === 'cf') {
+                                // Cloudflare chặn cả website: bỏ các trang website còn trong hàng (sitemap…), không hỏi tiếp cho đỡ bị chặn lâu.
+                                // Chế độ "Cả hai" vẫn đọc tiếp bản lưu Wayback; chế độ website thì vòng sau hết trang và lô xong.
+                                q("UPDATE dh_pages SET state = 4 WHERE job_id = ? AND state = 0 AND kind IN ('s','m') AND id <> ?", [$job['id'], $page['id']]);
+                            }
                         }
                     } else {
                         $final = dc_norm($res['url']);
@@ -655,7 +689,29 @@ function dh_goal(array $job): int
 /** Việc quét đã xong / đã dừng mà còn đọc thêm được (website, chưa đủ số tên miền)? */
 function dh_can_continue(?array $job): bool
 {
-    return $job && $job['mode'] !== 'wayback' && in_array($job['status'], ['done', 'stopped'], true) && !(int) $job['domains_full'];
+    return $job && $job['mode'] !== 'wayback' && in_array($job['status'], ['done', 'stopped'], true) && !(int) $job['domains_full'] && ($job['blocked'] ?? null) !== 'cf';
+}
+
+/** Lô quét website đã xong mà bị chặn / không đọc được trang nào: cho chuyển sang quét bản lưu Wayback. */
+function dh_can_wayback(?array $job): bool
+{
+    return $job && $job['mode'] === 'site' && in_array($job['status'], ['done', 'stopped'], true) && !(int) $job['domains_full']
+        && (($job['blocked'] ?? null) !== null || ((int) $job['pages_done'] > 0 && (int) $job['pages_done'] === (int) $job['pages_failed']));
+}
+
+/**
+ * Chuyển lô quét website sang quét bản lưu Wayback (archive.org), ngay trong lô này.
+ * Bỏ hàng trang website đã có; tên miền đã tìm thấy giữ nguyên.
+ */
+function dh_to_wayback(array $job, int $maxPages): void
+{
+    $why = ($job['blocked'] ?? null) === 'cf' ? 'website chặn công cụ bằng Cloudflare' : (($job['blocked'] ?? null) === 'http' ? 'website từ chối công cụ' : 'không đọc được trang nào của website');
+    db()->beginTransaction();
+    q('DELETE FROM dh_pages WHERE job_id = ?', [$job['id']]);
+    q("UPDATE dh_jobs SET mode = 'wayback', max_pages = ?, status = 'queued', next_at = ?, finished_at = NULL, robots = NULL, pages_total = 0, pages_done = 0, pages_failed = 0, links_ext = 0, sitemap_files = 0, sitemap_urls = 0, blocked = NULL, lock_token = NULL, locked_at = NULL, note = ? WHERE id = ?",
+        [$maxPages, now(), 'Chuyển sang quét bản lưu Wayback vì ' . $why, $job['id']]);
+    q("UPDATE dc_batches SET source = 'wayback' WHERE id = ?", [$job['batch_id']]);
+    db()->commit();
 }
 
 /**

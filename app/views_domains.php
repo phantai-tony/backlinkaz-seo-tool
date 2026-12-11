@@ -345,6 +345,37 @@ function dh_continue_html(int $id, array $job): string
         . dh_filter_fields($job) . '<p class="lc-actions"><button class="btn">Quét tiếp</button></p></form></details>';
 }
 
+/** Ô "Quét lại bằng Wayback" cho lô quét website bị chặn / không đọc được trang nào. */
+function dh_wayback_html(int $id, array $job): string
+{
+    $why = match ($job['blocked'] ?? null) {
+        'cf'    => '<b>' . e($job['target']) . '</b> chặn công cụ bằng Cloudflare: website vẫn hoạt động nhưng không cho máy chủ đọc trang.',
+        'http'  => '<b>' . e($job['target']) . '</b> từ chối công cụ đọc trang.',
+        default => 'Không đọc được trang nào của <b>' . e($job['target']) . '</b>.',
+    };
+    $max = min(DH_LIMIT_WB, max(20, min((int) $job['max_pages'], DH_DEFAULT_PAGES)));
+    return '<div class="panel dc-rewb"><p>' . $why . ' Có thể lấy link ra ngoài từ <b>bản lưu Wayback</b> (archive.org) thay thế: link cũ, đã bị gỡ khỏi website, thường là nơi có tên miền hết hạn.</p>'
+        . '<form method="post" action="' . e(dc_url($id, '/rewayback')) . '" class="dc-rewb-form">' . csrf_field()
+        . '<label>Số bản lưu tối đa<input type="number" name="max_pages" min="20" max="' . DH_LIMIT_WB . '" step="10" value="' . $max . '"></label>'
+        . '<button class="btn">Quét lại bằng Wayback</button>'
+        . '<span class="hint">Chạy ngay trong lô này, chạy nền. archive.org cho khoảng 14 lượt / phút (' . lc_n($max) . ' bản lưu ≈ ' . lc_n((int) ceil($max * DH_WB_GAP_MS / 60000)) . ' phút).</span></form></div>';
+}
+
+/** Chuyển lô quét website bị chặn sang quét bản lưu Wayback. */
+function do_dc_rewayback(int $id): never
+{
+    dc_batch($id);
+    $job = dh_job_for($id);
+    if (!dh_can_wayback($job)) {
+        flash('Lô này không chuyển sang quét Wayback được (chỉ lô quét website đã xong mà bị chặn hoặc không đọc được trang nào).', 'err');
+        redirect('/domains/' . $id);
+    }
+    $max = max(20, min(DH_LIMIT_WB, (int) ($_POST['max_pages'] ?? DH_DEFAULT_PAGES)));
+    dh_to_wayback($job, $max);
+    flash('Đang quét bản lưu Wayback của ' . $job['target'] . ', tối đa ' . lc_n($max) . ' bản lưu. Tên miền tìm thấy được check ngay trong lúc quét.');
+    redirect('/domains/' . $id);
+}
+
 /** Quét tiếp lô quét website. */
 function do_dc_continue(int $id): never
 {
@@ -527,6 +558,9 @@ function page_dc_batch(int $id): void
         $h .= '<p class="hint dc-jobnote">' . dh_job_summary($job) . '</p>';
         if (dh_can_continue($job)) {
             $h .= dh_continue_html($id, $job);
+        }
+        if (dh_can_wayback($job)) {
+            $h .= dh_wayback_html($id, $job);
         }
     }
     $h .= dc_ahrefs_form($id);
