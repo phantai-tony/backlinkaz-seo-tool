@@ -23,6 +23,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
+| Khôi phục web từ Wayback | Tải lại website cũ của tên miền tại một bản lưu: gói HTML tĩnh (.zip) giữ giao diện và đường dẫn, file nhập WordPress (.xml) | Chạy được (thử với Wayback giả lập) |
 | Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
@@ -112,6 +113,17 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.12.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.12.0: `bash /root/deploy-tool.sh`. Schema 11: thêm bảng `wr_jobs`, `wr_items`. File tải về nằm ở `storage/wayback/<id>/` (xóa việc là xóa thư mục).
+
+## Thay đổi ở v0.12.0 (Khôi phục web từ Wayback)
+
+- `app/WaybackRestore.php`: CDX `matchType=domain&filter=statuscode:200&filter=mimetype:text/html&from=<3 năm trước>&to=<thời điểm>` (đọc tiếp bằng `showResumeKey`), mỗi đường dẫn lấy bản lưu mới nhất; tải `/web/<ts>id_/<url>` qua nhịp chung `dh_wb_get()`; trang xong mới tới CSS (đọc tiếp `url()`, `@import`) rồi ảnh / JS / font. Bỏ tên miền con khác, `/wp-json/`, `/feed/`, `?utm_…`; bỏ trang có từ 2 dấu hiệu spam (`DH_SPAM_WORDS`).
+- Đường dẫn file: `/a/b/` và `/a/b` → `a/b/index.html`; `/x.php` → `x.php.html` (nginx.conf có `location = /x.php`); `?query` → `index-q<mã>.html`. Link nội bộ giữ đường dẫn cũ; tiền tố `web.archive.org/web/…` được gỡ.
+- WordPress: lấy nội dung trong `.entry-content` / `.post-content` / `article` / `main` / `#content`, ngày từ `article:published_time` hoặc ngày bản lưu, chuyên mục từ `rel="category"`; bỏ trang chủ, danh mục, thẻ, tác giả, phân trang.
+- Cron: `wr_run_queue()` tối đa 20 giây mỗi phút.
 
 ## Nâng cấp lên v0.11.1
 

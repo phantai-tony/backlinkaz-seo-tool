@@ -54,6 +54,11 @@ if ($dn) {
     echo 'domains: ' . $dn . "\n";
 }
 $wb = dh_wb_run(min(15, max(0, $budget - (time() - $started) - 10)));
+// Khôi phục website từ Wayback (dùng chung nhịp hỏi archive.org)
+$wr = wr_run_queue(min(20, max(0, $budget - (time() - $started) - 12)));
+if ($wr) {
+    echo 'wayback restore: ' . $wr . "\n";
+}
 // Tìm email website (app/EmailFinder.php)
 $em = em_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
 if ($em) {

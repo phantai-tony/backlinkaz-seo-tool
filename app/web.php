@@ -9,6 +9,7 @@ require_once __DIR__ . '/views_home.php';
 require_once __DIR__ . '/views_domains.php';
 require_once __DIR__ . '/views_emails.php';
 require_once __DIR__ . '/views_refdomains.php';
+require_once __DIR__ . '/views_wayback.php';
 
 function route(): void
 {
@@ -44,6 +45,9 @@ function route(): void
         (bool) preg_match('#^/domains/(\d+)/export$#', $path, $m) => do_dc_export((int) $m[1]),
         (bool) preg_match('#^/domains/(\d+)/(tick|recheck|remove|add|update|delete|stop|wayback|continue|ahrefs)$#', $path, $m) && $post => ('do_dc_' . $m[2])((int) $m[1]),
         $path === '/refdomains' => page_rd(),
+        $path === '/wayback-restore' => $post ? do_wr_create() : page_wr(),
+        (bool) preg_match('#^/wayback-restore/(\d+)$#', $path, $m) => $post ? do_wr_job((int) $m[1]) : page_wr_job((int) $m[1]),
+        (bool) preg_match('#^/wayback-restore/(\d+)/download$#', $path, $m) => do_wr_download((int) $m[1]),
         $path === '/refdomains/lists' => $post ? do_rd_list_create() : page_rd_lists(),
         (bool) preg_match('#^/refdomains/lists/(\d+)$#', $path, $m) => page_rd_list((int) $m[1]),
         $path === '/settings/refdomains' => $post ? do_rd_settings() : page_rd_settings(),
