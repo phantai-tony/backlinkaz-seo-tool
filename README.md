@@ -28,6 +28,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết; lịch sử các lô đã tra | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
+| Quét Google Maps | Gom địa điểm của một từ khóa trong một tỉnh, thành phố hoặc quốc gia: tên, danh mục, điện thoại, website, số sao, số đánh giá, địa chỉ; ranh giới từ OpenStreetMap; lưới ô tự chia nhỏ ở khu đông địa điểm; gửi website sang Tìm email website; xuất Excel / CSV. Miễn phí, không cần API. Dừng hẳn khi Google báo giới hạn | Chạy được với máy giả lập và một câu trả lời thật của Google Maps; chưa quét thật một khu vực từ VPS |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -47,6 +48,7 @@ app/Marks.php      trạng thái xử lý của từng lỗi
 app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
 app/Render.php     dựng trang bằng Chrome không giao diện (render JavaScript), so HTML gốc với trang đã dựng
 bin/render-check.php  kiểm tra máy chủ có dựng trang được không, dựng thử một URL
+bin/maps-check.php    kiểm tra máy chủ có lấy được dữ liệu Google Maps không (4 yêu cầu thử)
 app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
@@ -57,6 +59,8 @@ app/DomainHarvest.php  quét domain từ website / Wayback, nhập file backlink
 app/RefDomains.php     ref domain + điểm CC từ web graph Common Crawl (tải, đếm, tra cứu, danh sách)
 app/EmailFinder.php  tìm email, điện thoại, Facebook / Zalo trên website
 app/views_emails.php  giao diện Tìm email website
+app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, gọi và đọc dữ liệu Google Maps, hàng đợi, giãn cách
+app/views_maps.php   giao diện Quét Google Maps
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -116,6 +120,23 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.27.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.27.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 26 ở lần mở tool đầu tiên (4 bảng mới). Không cần cài thêm gì trên VPS và không cần API key.
+
+**Quét Google Maps** nằm ở menu bên trái, nhóm Khách hàng. Trước lượt quét đầu tiên, nên chạy lệnh kiểm tra (chạy trên VPS 103.195.238.177, gửi 4 yêu cầu tới Google, mất khoảng 20 giây):
+
+```bash
+php /www/wwwroot/tool.backlinkaz.com/bin/maps-check.php
+```
+
+- Dòng cuối phải là "KẾT QUẢ: lấy được dữ liệu Google Maps từ máy chủ này". Dòng "lật trang HOẠT ĐỘNG / KHÔNG hoạt động" cho biết công cụ sẽ lật trang hay chỉ chia ô; cả hai cách đều quét đủ, cách chỉ chia ô tốn nhiều lượt gọi hơn.
+- Nên bắt đầu bằng một khu vực nhỏ (một thành phố) với một từ khóa, xem số lượt gọi và thời gian, rồi mới quét cả tỉnh.
+- Tốc độ: 5 giây một lượt gọi. Khi mở trang lượt quét, trang tự gọi liên tục (khoảng 700 lượt mỗi giờ); khi đóng trang, cron gọi khoảng 5 đến 8 lượt mỗi phút. Trần mặc định 5.000 lượt mỗi ngày.
+- Khi Google giới hạn, trang Quét Google Maps hiện thông báo màu vàng và mọi lượt quét dừng. Nên chờ vài giờ rồi quản trị viên bấm "Chạy tiếp". Nếu bị giới hạn nhiều lần, tăng giãn cách lên 8 đến 10 giây ở "Cài đặt của quản trị viên".
+- Mặc định chỉ quản trị viên dùng được. Bật cho mọi tài khoản ở cùng khung cài đặt đó.
+- Tùy chọn trong `config.php` (không bắt buộc): `maps_gap_ms` (mặc định 5000), `maps_daily_cap` (mặc định 5000). Giá trị lưu ở trang cài đặt được ưu tiên hơn.
 
 ## Nâng cấp lên v0.26.0
 

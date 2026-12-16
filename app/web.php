@@ -15,6 +15,7 @@ require_once __DIR__ . '/views_insights.php';
 require_once __DIR__ . '/views_speed.php';
 require_once __DIR__ . '/views_content.php';
 require_once __DIR__ . '/views_extract.php';
+require_once __DIR__ . '/views_maps.php';
 
 function route(): void
 {
@@ -64,6 +65,12 @@ function route(): void
         (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/(tick|recheck|remove|add|update|delete)$#', $path, $m) && $post => ('do_em_' . $m[2])((int) $m[1]),
+        $path === '/maps' => $post ? do_gm_lookup() : page_gm_list(),
+        $path === '/maps/new' => $post ? do_gm_create() : page_gm_pick(),
+        $path === '/maps/admin' && $post => do_gm_admin(),
+        (bool) preg_match('#^/maps/(\d+)$#', $path, $m) => page_gm_scan((int) $m[1]),
+        (bool) preg_match('#^/maps/(\d+)/export$#', $path, $m) => do_gm_export((int) $m[1]),
+        (bool) preg_match('#^/maps/(\d+)/(tick|pause|resume|retry|update|delete|emails)$#', $path, $m) && $post => ('do_gm_' . $m[2])((int) $m[1]),
         $path === '/login' => $post ? do_login() : page_auth('login'),
         $path === '/register' => $post ? do_register() : page_auth('register'),
         $path === '/logout' && $post => do_logout(),

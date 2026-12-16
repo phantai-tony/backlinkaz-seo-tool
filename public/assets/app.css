@@ -940,3 +940,36 @@ p.pad{padding:0 20px 16px}
 #render .chip,.render-opt .chip{white-space:normal}
 @media (max-width:640px){.cmp-table th:first-child{width:30%}.cmp-table th,.cmp-table td{padding-left:8px;padding-right:8px;font-size:13px}}
 .gx-todopanel{overflow-x:auto}
+
+/* v0.27.0: Quét Google Maps */
+.gm-hold p{margin:0 0 8px}
+.gm-hold form{margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.gm-cands{display:grid;gap:10px;margin:14px 0}
+.gm-cand{display:flex;gap:14px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:400;margin:0}
+.gm-cand:has(input:checked){border-color:var(--pri);background:#f4f7fe}
+.gm-cand.off{opacity:.6;cursor:not-allowed}
+.gm-cand input{flex:none;width:auto;margin:0}
+.gm-shape{flex:none;width:72px;height:72px}
+.gm-cand-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.gm-cand-text b{overflow-wrap:anywhere}
+.gm-cand-text small{color:var(--mut);font-size:13px}
+.gm-admin summary{cursor:pointer}
+.gm-admin form{margin-top:14px}
+.gm-email{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.gm-email p{margin:4px 0 0}
+.gm-email form{margin:0}
+.gm-tabs{margin-bottom:10px}
+.gm-toolbar{align-items:center;gap:12px;flex-wrap:wrap}
+.gm-toolbar .search{display:flex;gap:8px;margin:0}
+.gm-toolbar .search input{width:220px}
+.gm-tablewrap{overflow-x:auto}
+.gm-table td{vertical-align:top}
+.gm-name{min-width:200px;max-width:300px}
+.gm-name .cellnote{max-width:none}
+.gm-web{min-width:150px;max-width:240px;overflow-wrap:anywhere}
+.gm-mails{min-width:180px}
+.gm-rate .cellnote{margin-top:0}
+.gm-star{color:#d97706}
+.gm-addr{min-width:200px;max-width:340px;color:var(--mut);font-size:13px}
+.gm-facts{margin:0;padding-left:18px;line-height:1.8}
+@media (max-width:640px){.gm-cand{align-items:flex-start}.gm-shape{width:52px;height:52px}.gm-toolbar .search,.gm-toolbar .search input{width:100%}.gm-email form,.gm-email .btn{width:100%}}

@@ -113,6 +113,9 @@ function app_topbar(array $user): string
     if (lc_allowed($user)) {
         $new .= '<a href="' . e(url('/index-check')) . '#new">' . svg_icon('indexcheck') . 'Lô check index</a><a href="' . e(url('/link-check')) . '#new">' . svg_icon('linkcheck') . 'Lô check link</a>';
     }
+    if (gm_allowed($user)) {
+        $new .= '<a href="' . e(url('/maps')) . '#new">' . svg_icon('mapscan') . 'Lượt quét Google Maps</a>';
+    }
     return '<header class="topbar"><button type="button" class="menubtn" aria-controls="side" aria-expanded="false" aria-label="Mở menu">' . svg_icon('menu', 20) . '</button>'
         . '<form class="topsearch" role="search" method="get" action="' . e(url('/search')) . '">' . svg_icon('search') . '<label for="topq" class="sr-only">Tìm kiếm</label><input id="topq" type="search" name="q" value="' . e($q) . '" placeholder="Tìm công cụ, website, lô check…" autocomplete="off"><kbd>Ctrl K</kbd></form>'
         . '<div class="topacts"><details class="dropdown"><summary class="btn">' . svg_icon('plus', 16, 2.2) . 'Tạo mới</summary><div class="menu">' . $new . '</div></details>'

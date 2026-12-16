@@ -60,7 +60,7 @@
         if (!j.pending) { window.location.reload(); return; }
         if (j.processed) { idle = 0; continue; }
         // Không nhận được tên nào: lượt chạy nền đang giữ, hoặc các tên còn lại hẹn thử lại sau
-        if (++idle > 40) { stop('Các tên miền còn lại đang được check nền hoặc hẹn thử lại sau. Tải lại trang sau ít phút để xem kết quả.'); return; }
+        if (++idle > 40) { stop(box.getAttribute('data-dc-idle') || 'Các tên miền còn lại đang được check nền hoặc hẹn thử lại sau. Tải lại trang sau ít phút để xem kết quả.'); return; }
         await sleep(3000);
       }
     })();

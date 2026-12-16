@@ -2,6 +2,30 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.0 (16/12/2026)
+
+Công cụ mới **Quét Google Maps** (nhóm Khách hàng, menu bên trái): gom mọi địa điểm của một từ khóa hoặc danh mục trong một khu vực, để tìm khách hàng. Miễn phí: không dùng API trả phí, không cần Chrome, không cần cài thêm gì trên VPS.
+
+- **Dữ liệu của mỗi địa điểm:** tên, danh mục, số điện thoại, website, số sao, số đánh giá, địa chỉ, tọa độ, link mở trên Google Maps. Email lấy qua công cụ Tìm email website (xem dưới). Nội dung từng đánh giá của khách chưa có ở bản này.
+- **Cách dùng:** nhập khu vực (tỉnh, thành phố, phường xã, quốc gia) và tối đa 20 từ khóa → chọn đúng khu vực trong danh sách OpenStreetMap tìm được (có hình ranh giới, diện tích, số ô và thời gian ước tính) → Bắt đầu quét. Kết quả hiện dần trong lúc quét; đóng trang thì cron vẫn chạy tiếp.
+- **Cách quét:**
+  - Ranh giới khu vực lấy từ OpenStreetMap (Nominatim), miễn phí.
+  - Khu vực chia thành lưới ô. Mỗi ô, công cụ hỏi đúng đường dữ liệu mà trang Google Maps tự dùng, 20 địa điểm mỗi lượt. Mẫu yêu cầu đọc từ chính trang Google Maps và làm mới mỗi 30 phút, nên khi Google đổi mẫu thì công cụ đổi theo.
+  - Ô còn đầy kết quả thì lật trang hoặc chia thành 4 ô nhỏ hơn (tới mức zoom 16, khoảng 1,8 × 1,4 km); ô thưa chỉ tốn một lượt gọi. Nếu Google không nhận lật trang, công cụ tự chuyển sang chỉ chia ô và chia sâu thêm 2 mức.
+  - Địa điểm trùng gộp theo mã của Google. Địa điểm nằm ngoài ranh giới được giữ ở tab riêng "Ngoài khu vực" (sai số ranh giới cho phép: 300 m).
+- **Bảng kết quả:** tab Trong khu vực / Có website / Chưa có website / Có điện thoại / Có email / Ngoài khu vực; lọc theo từ khóa; xếp theo số đánh giá, số sao, tên; tìm theo tên, địa chỉ, số điện thoại; xuất Excel và CSV theo đúng bộ lọc đang xem.
+- **Email:** nút "Tìm email cho N website" gửi các website riêng của lượt quét (bỏ Facebook, Zalo, sàn, trang đặt chỗ) sang Tìm email website, tối đa 1.000 website mỗi lần. Email tìm được hiện ngay trong cột Email của bảng và trong file xuất.
+- **Giới hạn để không làm phiền Google và không tốn tài nguyên VPS:**
+  - Mỗi lúc một yêu cầu cho cả hệ thống (kể cả khi nhiều người cùng quét), cách nhau 5 giây (đổi được, không thấp hơn 3 giây). Trần 5.000 lượt gọi mỗi ngày (đổi được). Mỗi tài khoản chạy tối đa 5 lượt quét cùng lúc; một lượt quét dừng ở 30.000 lượt gọi.
+  - Khi Google báo giới hạn (HTTP 429, HTTP 403, trang `/sorry/`, trang xác minh), mọi lượt quét dừng ngay và **không tự chạy lại**. Quản trị viên bấm "Chạy tiếp" (bấm được sau 30 phút). Công cụ không giải CAPTCHA, không đổi IP, không giả dấu vân tay trình duyệt.
+  - Lỗi tạm thời (HTTP 5xx, mất kết nối): thử lại ô đó sau 1 phút và 5 phút, lần thứ ba thì bỏ qua ô (có nút "Quét lại các ô lỗi"). Sáu lỗi liên tiếp thì lượt quét dừng và ghi lý do, ví dụ khi Google đổi cấu trúc dữ liệu.
+  - Mỗi lượt gọi là một yêu cầu HTTP khoảng 200 KB, không mở trình duyệt. Yêu cầu không gửi cookie; User-Agent có ghi tên công cụ.
+- **Quyền dùng:** mặc định chỉ quản trị viên. Trang Quét Google Maps → "Cài đặt của quản trị viên" có ô bật cho mọi tài khoản, giãn cách và trần mỗi ngày. Mỗi tài khoản chỉ thấy lượt quét của mình.
+- Lệnh `php bin/maps-check.php ["từ khóa" vĩ-độ kinh-độ]` gửi 4 yêu cầu thử từ VPS và in kết quả từng bước: đọc mẫu, trang 1, trang 2 (lật trang có hoạt động không), ô nhỏ.
+- **Lưu ý:** điều khoản của Google không cho phép thu thập tự động; rủi ro thực tế là địa chỉ IP của VPS bị Google giới hạn tạm thời. Dữ liệu là thông tin doanh nghiệp tự công bố; dùng để liên hệ, chăm sóc khách hàng, không gửi tin hàng loạt khi chưa được đồng ý.
+- Đã kiểm tra với một câu trả lời thật của Google Maps (20 địa điểm nha khoa ở Vinh, lấy từ VPS ngày 16/12/2026) và với máy giả lập 730 địa điểm. Chưa quét thật một khu vực nào từ VPS: ngưỡng giới hạn của Google và việc lật trang trên dữ liệu thật cần xem ở lần chạy đầu.
+- APP_SCHEMA 26, tự nâng cấp khi mở tool: thêm 4 bảng `gm_scans`, `gm_cells`, `gm_places`, `gm_drafts`.
+
 ## v0.26.0 (12/12/2026)
 
 Bốn phần: nhận biết trang phân trang, kiểm tra tệp robots.txt và sitemap, tệp CSS / JavaScript bị robots.txt chặn, và dựng trang bằng Chrome (render JavaScript). Tổng số mục kiểm tra: 99 (thêm 18).

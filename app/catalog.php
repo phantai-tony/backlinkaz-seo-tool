@@ -57,6 +57,7 @@ final class Catalog
         'domainharvest' => 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M6.5 10.5h8M10.5 6.5c1.3 1.1 2 2.5 2 4s-.7 2.9-2 4M10.5 6.5c-1.3 1.1-2 2.5-2 4s.7 2.9 2 4',
         'backlinkimport'=> 'M12 15V4M8 8l4-4 4 4M5 14v5h14v-5',
         'emailfinder'   => 'M4 6h16v12H4zM4 7l8 6 8-6',
+        'mapscan'       => 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 7.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z',
         'settings'   => 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
         'help'       => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
         'criteria'   => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.2v.1',
@@ -80,7 +81,7 @@ final class Catalog
 
     /**
      * Mọi công cụ, theo thứ tự hiện trong menu. status: live (dùng được), beta, soon (sắp ra mắt).
-     * path: trang mở công cụ ('' khi chưa có). needs: 'lc' = cần quyền Check index / Check link (lc_allowed).
+     * path: trang mở công cụ ('' khi chưa có). needs: 'lc' = cần quyền Check index / Check link (lc_allowed); 'gm' = cần quyền Quét Google Maps (gm_allowed).
      */
     public static function tools(): array
     {
@@ -121,6 +122,8 @@ final class Catalog
                 'desc' => ['vi' => 'Tải file backlink xuất từ Ahrefs, Semrush, Majestic, Search Console: lấy các tên miền trỏ link và check hết hạn.']],
             'emailfinder' => ['group' => 'customer', 'status' => 'live', 'path' => '/email-finder', 'name' => ['vi' => 'Tìm email website', 'en' => 'Website email finder'],
                 'desc' => ['vi' => 'Nhập danh sách website, tìm email, số điện thoại, Facebook / Zalo công khai ở footer và trang liên hệ, giới thiệu.']],
+            'mapscan'     => ['group' => 'customer', 'status' => 'live', 'path' => '/maps', 'needs' => 'gm', 'name' => ['vi' => 'Quét Google Maps', 'en' => 'Google Maps scanner'],
+                'desc' => ['vi' => 'Gom mọi địa điểm của một từ khóa trong một tỉnh, thành phố hoặc quốc gia: tên, danh mục, điện thoại, website, email, số sao. Miễn phí, không cần API.']],
             'reports'    => ['group' => 'report', 'status' => 'live', 'path' => '/reports', 'name' => ['vi' => 'Báo cáo gửi khách', 'en' => 'Client reports'],
                 'desc' => ['vi' => 'Link chỉ xem cho audit và các lô check index, khách tải được Excel hoặc in PDF, không cần đăng nhập.']],
         ];
@@ -129,7 +132,11 @@ final class Catalog
     /** Công cụ người này dùng được hoặc sắp có (bỏ công cụ cần quyền họ chưa có). */
     public static function visible(?array $user): array
     {
-        return array_filter(self::tools(), fn($t) => ($t['needs'] ?? '') !== 'lc' || lc_allowed($user));
+        return array_filter(self::tools(), fn($t) => match ($t['needs'] ?? '') {
+            'lc'    => lc_allowed($user),
+            'gm'    => gm_allowed($user),
+            default => true,
+        });
     }
 
     public static function label(string $status): array
