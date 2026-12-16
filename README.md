@@ -121,6 +121,18 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.27.2
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.27.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu. Sau đó chạy lệnh kiểm tra, cũng trên VPS 103.195.238.177 (4 đến 7 yêu cầu tới Google, khoảng 35 giây):
+
+```bash
+php /www/wwwroot/tool.backlinkaz.com/bin/maps-check.php
+```
+
+- Dòng cuối "Quét được từ máy chủ này, bằng cách dựng từ mẫu": tạo lượt quét được ngay; lệnh đã giữ sẵn mẫu cho lượt quét dùng.
+- Dòng cuối "CHƯA quét được lúc này": cả hai trang vừa mở đều đưa link có chữ ký. Chạy lại lệnh sau vài phút.
+- Trong lúc quét, trang nào đưa link có chữ ký thì công cụ bỏ qua. Nếu 10 trang liên tiếp như vậy, mọi lượt quét nghỉ 3 giờ rồi tự thử lại; trang Quét Google Maps hiện thông báo kèm giờ thử lại.
+
 ## Nâng cấp lên v0.27.1
 
 Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.27.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 27 (2 cột mới). Sau đó chạy lại lệnh kiểm tra, cũng trên VPS 103.195.238.177 (5 đến 7 yêu cầu tới Google, khoảng 35 giây):

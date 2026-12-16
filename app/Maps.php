@@ -9,6 +9,9 @@
  *      + Link có chữ ký (tham số sig) hoặc Google từ chối yêu cầu dựng từ mẫu: với mỗi ô, mở trang Google Maps đúng khung
  *        nhìn của ô rồi gọi link trang đó đưa ra, đúng nguyên văn (2 lượt gọi mỗi ô, không lật trang). Công cụ không bao
  *        giờ tự tạo, sửa hay bỏ chữ ký.
+ *      + v0.27.2: câu trả lời của link có chữ ký không ở dạng dữ liệu đọc được (đo trên VPS ngày 16/12/2026). Công cụ không
+ *        tìm cách giải mã: trang nào đưa link có chữ ký thì bỏ qua, ô chờ lượt sau; GM_SIGNED_LIMIT trang liên tiếp như
+ *        vậy thì mọi lượt quét nghỉ GM_SIGNED_HOLD giây.
  *  - Ô còn đầy kết quả thì lật trang hoặc chia 4 ô nhỏ hơn. Địa điểm trùng gộp theo mã của Google, rồi lọc theo ranh giới.
  *  - Hỏi chậm, mỗi lúc một yêu cầu cho cả hệ thống, có trần số lượt mỗi ngày. Khi Google báo giới hạn (HTTP 429, trang
  *    /sorry/) thì mọi lượt quét dừng lại và chờ quản trị viên bấm chạy tiếp. Công cụ không tìm cách vượt qua giới hạn đó.
@@ -26,6 +29,9 @@ const GM_STOP_BELOW    = 6;      // trang có ít hơn 6/20 địa điểm nằm
 const GM_SPLIT_FROM    = 16;     // trang có từ 16/20 địa điểm nằm trong ô: chia 4 ngay, không cần lật trang
 const GM_MAX_PAGES     = 8;      // số trang tối đa của một ô đã nhỏ hết mức
 const GM_CELL_FILL     = 0.8;    // ô lưới chiếm 80% khung nhìn, để các ô chờm lên nhau
+const GM_TPL_TTL       = 21600;  // giữ mẫu yêu cầu tối đa 6 giờ (bị Google từ chối thì bỏ ngay)
+const GM_SIGNED_LIMIT  = 10;     // chừng này trang liên tiếp chỉ đưa link có chữ ký thì các lượt quét tạm nghỉ
+const GM_SIGNED_HOLD   = 10800;  // nghỉ 3 giờ rồi tự thử lại
 const GM_VIEW_W        = 1024;
 const GM_VIEW_H        = 768;
 const GM_FOV           = 13.1;
@@ -613,7 +619,7 @@ function gm_http(string $url, string $lang = 'vi', int $maxBytes = 4_000_000): a
     $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $err    = curl_errno($ch) && curl_errno($ch) !== CURLE_WRITE_ERROR ? curl_error($ch) : '';
     curl_close($ch);
-    return ['status' => $err !== '' && $body === '' ? 0 : $status, 'body' => $body, 'location' => (string) ($headers['location'] ?? ''), 'error' => $err, 'ms' => (int) round((microtime(true) - $start) * 1000)];
+    return ['status' => $err !== '' && $body === '' ? 0 : $status, 'body' => $body, 'location' => (string) ($headers['location'] ?? ''), 'headers' => $headers, 'error' => $err, 'ms' => (int) round((microtime(true) - $start) * 1000)];
 }
 
 /** Google có đang giới hạn không. Trả về lý do, hoặc chuỗi rỗng. */
@@ -717,13 +723,13 @@ function gm_tpl_on(): bool
     return gm_tpl_mode()['off_until'] < time();
 }
 
-/** Mẫu yêu cầu đang giữ (tối đa 30 phút), hoặc null khi chưa có hay khi cách "sửa mẫu" đang tắt. */
+/** Mẫu yêu cầu đang giữ (tối đa GM_TPL_TTL giây), hoặc null khi chưa có hay khi cách "sửa mẫu" đang tắt. */
 function gm_tpl(string $lang): ?array
 {
     if (!gm_tpl_on()) {
         return null;
     }
-    $tpl = cache_get('gm:tpl:' . $lang, 1800);
+    $tpl = cache_get('gm:tpl:' . $lang, GM_TPL_TTL);
     // Mẫu chỉ được chứa tham số của link không chữ ký (mẫu do bản v0.27.0 giữ lại có thể kèm sig: bỏ)
     return is_array($tpl) && isset($tpl['pb'], $tpl['params']) && is_array($tpl['params']) && !array_diff(array_keys($tpl['params']), GM_PLAIN_PARAMS) ? $tpl : null;
 }
@@ -743,6 +749,41 @@ function gm_tpl_result(bool $ok, string $lang): void
     }
     cache_set('gm:tpl:' . $lang, null);
     gm_meta_set('gm:tplmode', json_encode($m['strikes'] + 1 >= 2 ? ['off_until' => time() + 6 * 3600, 'strikes' => 0] : ['off_until' => 0, 'strikes' => $m['strikes'] + 1]));
+}
+
+/**
+ * Những gì đã biết về link có chữ ký: 'bad_until' (tới lúc đó coi như công cụ không đọc được câu trả lời của loại link này),
+ * 'run' (số trang liên tiếp chỉ đưa link có chữ ký), 'hold_until' (các lượt quét nghỉ tới lúc đó).
+ */
+function gm_signed(): array
+{
+    $j = json_decode((string) gm_meta('gm:signed'), true);
+    return ['bad_until' => (int) ($j['bad_until'] ?? 0), 'run' => (int) ($j['run'] ?? 0), 'hold_until' => (int) ($j['hold_until'] ?? 0)];
+}
+
+function gm_signed_set(array $patch): void
+{
+    gm_meta_set('gm:signed', json_encode(array_merge(gm_signed(), $patch)));
+}
+
+/** Ghi nhận một lần mở trang Google Maps: đếm theo mức zoom, và đếm chuỗi trang liên tiếp có chữ ký. */
+function gm_page_seen(int $zoom, bool $signed): void
+{
+    $c = json_decode((string) gm_meta('gm:pages'), true);
+    $c = is_array($c) ? $c : [];
+    $c[$zoom]               = [(int) ($c[$zoom][0] ?? 0), (int) ($c[$zoom][1] ?? 0)];
+    $c[$zoom][$signed ? 1 : 0]++;
+    ksort($c);
+    gm_meta_set('gm:pages', json_encode($c));
+    $run = $signed ? gm_signed()['run'] + 1 : 0;
+    gm_signed_set($signed && $run >= GM_SIGNED_LIMIT && gm_signed()['bad_until'] > time() ? ['run' => 0, 'hold_until' => time() + GM_SIGNED_HOLD] : ['run' => $run]);
+}
+
+/** Số trang Google Maps đã mở theo mức zoom: [zoom => [không chữ ký, có chữ ký]]. */
+function gm_pages(): array
+{
+    $c = json_decode((string) gm_meta('gm:pages'), true);
+    return is_array($c) ? $c : [];
 }
 
 /** Số lượt gọi cho trang đầu của mỗi ô theo cách đang dùng: 1 khi sửa được mẫu, 2 khi phải đi theo link của trang. */
@@ -977,11 +1018,14 @@ function gm_unlock(string $mine): void
     q("UPDATE meta SET v = '0000000000:' WHERE k = 'gm:lock' AND v = ?", [$mine]);
 }
 
-/** Lý do chung khiến chưa thể gọi tiếp: 'blocked', 'cap', hoặc chuỗi rỗng. */
+/** Lý do chung khiến chưa thể gọi tiếp: 'blocked', 'signed' (Google chỉ đưa link có chữ ký), 'cap', hoặc chuỗi rỗng. */
 function gm_hold(): string
 {
     if (!empty(gm_state()['blocked_at'])) {
         return 'blocked';
+    }
+    if (gm_signed()['hold_until'] > time()) {
+        return 'signed';
     }
     return gm_calls_today() >= gm_daily_cap() ? 'cap' : '';
 }
@@ -1061,6 +1105,13 @@ function gm_step(?int $scanId = null, float $maxWait = 0.0): string
                 gm_fail($scan, $cell, 'Trang Google Maps không mở đúng vị trí của ô (Google bỏ qua tọa độ trong địa chỉ)');
                 return 'did';
             }
+            $signed = !gm_link_info($found)['plain'];
+            gm_page_seen($zoom, $signed);
+            if ($signed && gm_signed()['bad_until'] > time()) {
+                // Link có chữ ký, mà câu trả lời của loại link này công cụ không đọc được: không gọi, ô chờ lượt sau
+                q('UPDATE gm_cells SET note = ? WHERE id = ?', ['Trang Google Maps đưa link có chữ ký, ô chờ lượt sau', $cell['id']]);
+                return gm_signed()['hold_until'] > time() ? 'signed' : 'did';
+            }
             q('UPDATE gm_cells SET link = ?, link_at = ? WHERE id = ?', [$found, now(), $cell['id']]);
             if (gm_tpl_on() && ($t = gm_template_from_link($found))) {
                 cache_set('gm:tpl:' . $lang, $t);
@@ -1096,12 +1147,21 @@ function gm_step(?int $scanId = null, float $maxWait = 0.0): string
         if ($places === null) {
             if ($mode === 'link') {
                 q('UPDATE gm_cells SET link = NULL, link_at = NULL WHERE id = ?', [$cell['id']]);
+                if ($res['status'] === 200 && !gm_link_info($link)['plain']) {
+                    // Link có chữ ký trả về nội dung không phải dữ liệu đọc được. Ghi nhớ 6 giờ để không gọi loại link này
+                    // nữa; không tính là lỗi của ô. Công cụ không tìm cách giải mã nội dung đó.
+                    gm_signed_set(['bad_until' => time() + 6 * 3600]);
+                    q('UPDATE gm_cells SET note = ? WHERE id = ?', ['Link có chữ ký trả nội dung không đọc được, ô chờ lượt sau', $cell['id']]);
+                    return 'did';
+                }
             }
             gm_fail($scan, $cell, $res['status'] === 200 ? 'Google trả dữ liệu không đọc được (cấu trúc có thể đã đổi)' : ($res['status'] ? 'Google trả HTTP ' . $res['status'] : 'Lỗi kết nối: ' . $res['error']));
             return 'did';
         }
         if ($mode === 'tpl') {
             gm_tpl_result(true, $lang);
+        } elseif (!gm_link_info($link)['plain'] && gm_signed()['bad_until'] > 0) {
+            gm_signed_set(['bad_until' => 0]); // link có chữ ký lần này đọc được
         }
         [$fresh, $in] = gm_save_places($scan, $cell, $places);
         $fids         = array_column($places, 'fid');

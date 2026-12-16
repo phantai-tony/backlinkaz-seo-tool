@@ -36,6 +36,9 @@ function gm_hold_html(array $user): string
         }
         return $h . '</div>';
     }
+    if (gm_signed()['hold_until'] > time()) {
+        return '<div class="flash warn" role="status"><b>Google đang chỉ đưa link có chữ ký</b> (' . GM_SIGNED_LIMIT . ' trang liên tiếp). Câu trả lời của loại link này không ở dạng công cụ đọc được, và công cụ không tìm cách giải mã. Các lượt quét đang nghỉ, tự thử lại lúc ' . e(gmdate('H:i d/m', gm_signed()['hold_until'] + 7 * 3600)) . '.</div>';
+    }
     if (gm_calls_today() >= gm_daily_cap()) {
         return '<div class="flash warn" role="status"><b>Hôm nay đã dùng đủ ' . lc_n(gm_daily_cap()) . ' lượt gọi Google</b> (trần mỗi ngày của công cụ). Các lượt quét tự chạy tiếp vào ngày mai.</div>';
     }
@@ -49,6 +52,9 @@ function gm_state_badge(array $scan, array $s): string
         $hold = gm_hold();
         if ($hold === 'blocked') {
             return lc_badge('Chờ: Google đang giới hạn', 'serious');
+        }
+        if ($hold === 'signed') {
+            return lc_badge('Chờ: Google chỉ đưa link có chữ ký', 'neutral');
         }
         if ($hold === 'cap') {
             return lc_badge('Chờ tới ngày mai', 'neutral');
@@ -100,6 +106,20 @@ function gm_shape_svg(?array $polys, array $bbox): string
     return '<svg class="gm-shape" viewBox="0 0 ' . $W . ' ' . $H . '" width="' . $W . '" height="' . $H . '" aria-hidden="true"><path d="' . $d . '" fill="#e6edfd" stroke="#1e40af" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"/></svg>';
 }
 
+/** Dòng thống kê cho quản trị viên: số trang Google Maps đã mở theo mức zoom, bao nhiêu trang đưa link có chữ ký. */
+function gm_pages_html(): string
+{
+    $parts = [];
+    foreach (gm_pages() as $zoom => [$plain, $signed]) {
+        $parts[] = 'zoom ' . (int) $zoom . ': ' . lc_n((int) $plain) . ' không chữ ký, ' . lc_n((int) $signed) . ' có chữ ký';
+    }
+    if (!$parts) {
+        return '';
+    }
+    return '<p class="hint">Trang Google Maps đã mở, theo link dữ liệu mà trang đưa ra: ' . e(implode(' · ', $parts)) . '.'
+        . (gm_signed()['bad_until'] > time() ? ' Trang đưa link có chữ ký bị bỏ qua, vì câu trả lời của loại link này không ở dạng công cụ đọc được.' : '') . '</p>';
+}
+
 /* ---------- Danh sách lượt quét, tạo lượt quét ---------- */
 
 function page_gm_list(): void
@@ -136,7 +156,8 @@ function page_gm_list(): void
         $h .= '<details class="panel gm-admin" id="admin"><summary><b>Cài đặt của quản trị viên</b> <span class="muted">· hôm nay đã gọi ' . lc_n(gm_calls_today()) . '/' . lc_n(gm_daily_cap()) . ' lượt</span></summary><form method="post" action="' . e(url('/maps/admin')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
             . '<div class="lc-grid"><label>Giãn cách giữa hai lượt gọi (giây)<input type="number" name="gap" min="3" max="120" step="0.5" value="' . e(gm_num(gm_gap(), 1)) . '"><span class="hint">Ít nhất 3 giây. Giãn càng dài càng ít khi bị Google giới hạn.</span></label>'
             . '<label>Trần số lượt gọi mỗi ngày<input type="number" name="cap" min="100" max="50000" step="100" value="' . gm_daily_cap() . '"><span class="hint">Tính chung mọi lượt quét của mọi tài khoản.</span></label></div>'
-            . '<p class="hint">Cách gọi Google đang dùng: ' . (gm_tpl_on() ? '<b>sửa mẫu khi link của Google Maps không có chữ ký</b> (1 lượt gọi mỗi trang kết quả); link có chữ ký thì gọi đúng nguyên văn.' : '<b>chỉ gọi đúng nguyên văn link của từng trang Google Maps</b> (2 lượt gọi mỗi ô, không lật trang) tới ' . e(gmdate('H:i d/m', gm_tpl_mode()['off_until'] + 7 * 3600)) . ', vì Google vừa từ chối yêu cầu dựng từ mẫu.') . '</p>'
+            . '<p class="hint">Cách gọi Google đang dùng: ' . (gm_tpl_on() ? '<b>dựng yêu cầu từ mẫu không có chữ ký</b> (1 lượt gọi mỗi trang kết quả, mẫu giữ tối đa 6 giờ).' : '<b>chỉ gọi đúng nguyên văn link của từng trang Google Maps</b> (2 lượt gọi mỗi ô, không lật trang) tới ' . e(gmdate('H:i d/m', gm_tpl_mode()['off_until'] + 7 * 3600)) . ', vì Google vừa từ chối yêu cầu dựng từ mẫu.') . '</p>'
+            . gm_pages_html()
             . '<label class="chk"><input type="checkbox" name="all_users" value="1"' . (setting('gm_all_users') === '1' ? ' checked' : '') . '> Cho mọi tài khoản dùng Quét Google Maps (mặc định chỉ quản trị viên)</label>'
             . '<p class="lc-actions"><button class="btn quiet">Lưu cài đặt</button></p></form></details>';
     }
@@ -417,7 +438,7 @@ function do_gm_tick(int $id): never
     $scan = row('SELECT * FROM gm_scans WHERE id = ?', [$id]);
     $s    = gm_stats($scan);
     $out  = ['processed' => $r === 'did' ? 1 : 0, 'newrows' => []];
-    $out['pending'] = $scan['status'] === 'running' && !in_array($r, ['blocked', 'cap'], true) ? max(1, $s['pending']) : 0;
+    $out['pending'] = $scan['status'] === 'running' && !in_array($r, ['blocked', 'cap', 'signed'], true) ? max(1, $s['pending']) : 0;
     $out['label']   = gm_label($scan, $s) . '…';
     $out['pct']     = $s['cells'] ? round(100 * $s['cells_done'] / $s['cells'], 1) : 0;
     $out['kpis']    = gm_head_html($scan, $s, gm_view(explode("\n", (string) $scan['keywords'])));
