@@ -2,6 +2,23 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.1 (16/12/2026)
+
+Sửa Quét Google Maps sau lần chạy thật đầu tiên trên VPS: bản v0.27.0 nhận HTTP 400 ở mọi yêu cầu dữ liệu.
+
+- **Nguyên nhân:** trang Google Maps có lúc đưa link dữ liệu kèm chữ ký (tham số `sig`), có lúc không. Bản v0.27.0 coi mọi link là mẫu rồi sửa tâm ô, mức zoom và vị trí trang; với link có chữ ký, Google từ chối yêu cầu đã sửa. Lệnh `maps-check` lúc 21:52 nhận link có chữ ký; hai file mẫu lấy bằng curl lúc 20:53 và 21:56 thì không.
+- **Cách gọi mới, hai chế độ, công cụ tự chọn cho từng ô:**
+  - **Link của trang, nguyên văn.** Với mỗi ô, công cụ mở trang Google Maps đúng khung nhìn của ô (từ khóa, tâm, mức zoom) rồi gọi đúng link dữ liệu trang đó đưa ra, không đổi ký tự nào. Dùng được với cả link có chữ ký lẫn không. Tốn 2 lượt gọi mỗi ô và không lật trang được, nên ô đông địa điểm được chia sâu tới mức zoom 18.
+  - **Dựng từ mẫu.** Chỉ khi trang đưa link không có chữ ký: link đó làm mẫu trong 30 phút, công cụ đổi từ khóa, tâm ô, mức zoom, vị trí trang (1 lượt gọi mỗi trang kết quả, lật trang được).
+  - Công cụ không bao giờ tự tạo, sửa hay bỏ chữ ký. Nếu Google từ chối yêu cầu dựng từ mẫu hai lần liên tiếp, cách này tự tắt 6 giờ và mọi ô đi theo link của trang.
+- **Kiểm tra khung nhìn:** trang Google Maps không mở đúng vị trí của ô thì ô đó tính là lỗi (lượt quét dừng sau 6 lỗi liên tiếp, kèm lý do); trang không nhận mức zoom sâu hơn thì công cụ thôi chia nhỏ ô đó.
+- `php bin/maps-check.php` viết lại, gửi 5 đến 7 yêu cầu: mở trang ở zoom 14 và gọi link nguyên văn; nếu link không có chữ ký thì thử thêm dựng từ mẫu (cùng khung nhìn, trang 2, zoom 16); mở trang ở zoom 16 và gọi link nguyên văn. Dòng KẾT QUẢ ghi rõ cách nào hoạt động và link có chữ ký hay không.
+- Trang chọn khu vực ước tính số lượt gọi theo cách đang dùng (gấp đôi khi phải đi theo link của trang). Khung "Cài đặt của quản trị viên" ghi cách gọi hiện tại.
+- Mẫu `pb` của Google đã thêm một trường mới so với 20:53 (`!105m1!1b1`); công cụ đọc mẫu từ trang nên không cần sửa gì cho thay đổi này. Bộ đọc dữ liệu đọc đúng 20/20 địa điểm của file mẫu mới.
+- Mốc dừng 30.000 lượt gọi của một lượt quét nay tính theo từng lượt gọi (trước đây có thể bị bỏ qua ở ô tốn 2 lượt gọi).
+- Chưa kiểm chứng trên Google thật: link có chữ ký gọi nguyên văn có trả dữ liệu không (ba lần gọi nguyên văn thành công đều là link không chữ ký), và yêu cầu dựng từ mẫu không chữ ký có được nhận không. `maps-check` trả lời cả hai câu.
+- APP_SCHEMA 27, tự nâng cấp khi mở tool: thêm cột `gm_cells.link`, `gm_cells.link_at`.
+
 ## v0.27.0 (16/12/2026)
 
 Công cụ mới **Quét Google Maps** (nhóm Khách hàng, menu bên trái): gom mọi địa điểm của một từ khóa hoặc danh mục trong một khu vực, để tìm khách hàng. Miễn phí: không dùng API trả phí, không cần Chrome, không cần cài thêm gì trên VPS.

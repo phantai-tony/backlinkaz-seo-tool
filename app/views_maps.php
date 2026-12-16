@@ -136,6 +136,7 @@ function page_gm_list(): void
         $h .= '<details class="panel gm-admin" id="admin"><summary><b>Cài đặt của quản trị viên</b> <span class="muted">· hôm nay đã gọi ' . lc_n(gm_calls_today()) . '/' . lc_n(gm_daily_cap()) . ' lượt</span></summary><form method="post" action="' . e(url('/maps/admin')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
             . '<div class="lc-grid"><label>Giãn cách giữa hai lượt gọi (giây)<input type="number" name="gap" min="3" max="120" step="0.5" value="' . e(gm_num(gm_gap(), 1)) . '"><span class="hint">Ít nhất 3 giây. Giãn càng dài càng ít khi bị Google giới hạn.</span></label>'
             . '<label>Trần số lượt gọi mỗi ngày<input type="number" name="cap" min="100" max="50000" step="100" value="' . gm_daily_cap() . '"><span class="hint">Tính chung mọi lượt quét của mọi tài khoản.</span></label></div>'
+            . '<p class="hint">Cách gọi Google đang dùng: ' . (gm_tpl_on() ? '<b>sửa mẫu khi link của Google Maps không có chữ ký</b> (1 lượt gọi mỗi trang kết quả); link có chữ ký thì gọi đúng nguyên văn.' : '<b>chỉ gọi đúng nguyên văn link của từng trang Google Maps</b> (2 lượt gọi mỗi ô, không lật trang) tới ' . e(gmdate('H:i d/m', gm_tpl_mode()['off_until'] + 7 * 3600)) . ', vì Google vừa từ chối yêu cầu dựng từ mẫu.') . '</p>'
             . '<label class="chk"><input type="checkbox" name="all_users" value="1"' . (setting('gm_all_users') === '1' ? ' checked' : '') . '> Cho mọi tài khoản dùng Quét Google Maps (mặc định chỉ quản trị viên)</label>'
             . '<p class="lc-actions"><button class="btn quiet">Lưu cài đặt</button></p></form></details>';
     }
@@ -187,12 +188,13 @@ function page_gm_pick(): void
         . '<form method="post" action="' . e(url('/maps/new')) . '">' . csrf_field() . '<input type="hidden" name="t" value="' . e($token) . '"><div class="gm-cands">';
     $first = true;
     foreach ($d['cands'] as $i => $c) {
-        $calls = count($c['cells']) * $nk;
-        $over  = $calls > GM_MAX_CELLS;
+        $cells = count($c['cells']) * $nk;
+        $calls = $cells * gm_calls_per_cell();
+        $over  = $cells > GM_MAX_CELLS;
         $h    .= '<label class="gm-cand' . ($over ? ' off' : '') . '"><input type="radio" name="pick" value="' . $i . '"' . ($over ? ' disabled' : ($first ? ' checked' : '')) . ' required>' . gm_shape_svg($c['polys'], $c['bbox'])
             . '<span class="gm-cand-text"><b>' . e($c['name']) . '</b><small>' . e($c['kind']) . ' · khoảng ' . lc_n((int) round($c['km2'])) . ' km²' . ($c['polys'] ? '' : ' · không có ranh giới, dùng khung chữ nhật') . '</small>'
-            . '<small>' . ($over ? 'Quá rộng với ' . $nk . ' từ khóa (' . lc_n($calls) . ' ô). Hãy bớt từ khóa hoặc chia theo vùng.'
-                : 'Lưới ban đầu ' . lc_n(count($c['cells'])) . ' ô' . ($nk > 1 ? ' × ' . $nk . ' từ khóa' : '') . ' = ít nhất ' . lc_n($calls) . ' lượt gọi, khoảng ' . e(gm_eta($calls)) . '. Khu đông địa điểm được chia nhỏ thêm nên thường cần gấp 2 đến 5 lần.') . '</small></span></label>';
+            . '<small>' . ($over ? 'Quá rộng với ' . $nk . ' từ khóa (' . lc_n($cells) . ' ô). Hãy bớt từ khóa hoặc chia theo vùng.'
+                : 'Lưới ban đầu ' . lc_n(count($c['cells'])) . ' ô' . ($nk > 1 ? ' × ' . $nk . ' từ khóa' : '') . (gm_calls_per_cell() > 1 ? ', mỗi ô 2 lượt gọi' : '') . ' = ít nhất ' . lc_n($calls) . ' lượt gọi, khoảng ' . e(gm_eta($calls)) . '. Khu đông địa điểm được chia nhỏ thêm nên thường cần gấp 2 đến 5 lần.') . '</small></span></label>';
         $first = $first && $over;
     }
     $h .= '</div><p class="lc-actions"><button class="btn"' . ($first ? ' disabled' : '') . '>Bắt đầu quét</button> <a class="btn quiet" href="' . e(url('/maps', array_filter(['area' => $d['area'], 'kw' => implode("\n", $d['keywords']), 'lang' => $d['lang'] === 'en' ? 'en' : null]))) . '#new">Nhập lại khu vực</a></p>'
@@ -395,7 +397,7 @@ function page_gm_scan(int $id): void
 
     $h .= '<div class="cols lc-manage"><section class="panel"><h2>Thông tin lượt quét</h2><form method="post" action="' . e(gm_url($id, '/update')) . '">' . csrf_field() . '<label>Tên lượt quét<input name="name" value="' . e($scan['name']) . '" maxlength="150" required></label><label>Ghi chú<input name="note" value="' . e((string) $scan['note']) . '" maxlength="300"></label><p class="lc-actions"><button class="btn quiet">Lưu</button></p></form></section>'
         . '<section class="panel"><h2>Cách quét</h2><ul class="gm-facts"><li>Khu vực: <b>' . e((string) $scan['area']) . '</b> (' . e((string) $scan['area_kind']) . ')</li><li>Từ khóa: ' . e(implode(', ', $kws)) . '</li>'
-        . '<li>Lưới bắt đầu ở mức zoom ' . (int) $scan['zoom'] . ', ô nhỏ nhất ở mức ' . (GM_MAX_ZOOM + ((int) $scan['paging'] ? 0 : 2)) . '</li><li>' . ((int) $scan['paging'] ? 'Ô còn nhiều kết quả: lật trang, rồi chia 4' : 'Google không nhận lật trang ở lượt này, công cụ chỉ chia ô') . '</li>'
+        . '<li>Lưới bắt đầu ở mức zoom ' . (int) $scan['zoom'] . ', ô nhỏ nhất ở mức ' . (GM_MAX_ZOOM + ((int) $scan['paging'] ? 0 : 2)) . '</li><li>' . ((int) $scan['paging'] && gm_tpl_on() ? 'Ô còn nhiều kết quả: lật trang khi có mẫu không chữ ký, nếu không thì chia 4' : 'Không lật trang được ở lượt này, công cụ chỉ chia ô') . '</li>'
         . ($s['cells_err'] ? '<li>' . lc_n($s['cells_err']) . ' ô không lấy được dữ liệu</li>' : '') . '</ul></section></div>';
     $h .= '<section class="panel foot"><span class="hint">Dữ liệu là thông tin doanh nghiệp tự công bố trên Google Maps tại thời điểm quét. Ranh giới khu vực © những người đóng góp cho OpenStreetMap. Địa điểm sát ranh giới có thể bị xếp nhầm vào mục Ngoài khu vực.</span><form method="post" action="' . e(gm_url($id, '/delete')) . '" data-confirm="Xóa lượt quét “' . e($scan['name']) . '” cùng toàn bộ địa điểm?">' . csrf_field() . '<button class="textbtn danger">Xóa lượt quét</button></form></section>';
 
