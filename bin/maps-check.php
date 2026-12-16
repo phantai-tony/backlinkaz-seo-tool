@@ -3,8 +3,8 @@
  * Kiểm tra máy chủ có lấy được dữ liệu Google Maps không, và bằng cách nào, trước khi quét cả một khu vực.
  * Gửi 5 đến 7 yêu cầu tới Google, cách nhau đúng khoảng giãn cách của công cụ, rồi in kết quả từng bước:
  *   1-2  mở trang Google Maps ở zoom 14, rồi gọi link dữ liệu của trang đó đúng nguyên văn
- *   3    chỉ khi link không có chữ ký: dựng yêu cầu từ mẫu (cùng khung nhìn, trang 2, zoom 16)
- *   4-5  mở trang Google Maps ở zoom 16, rồi gọi link của trang đó đúng nguyên văn
+ *   3-4  mở trang Google Maps ở zoom 16, rồi gọi link của trang đó đúng nguyên văn
+ *   5    khi có một trang đưa link không có chữ ký: dựng yêu cầu từ mẫu đó (zoom 14, trang 2, zoom 16)
  * Chạy trên VPS của công cụ:
  *   php bin/maps-check.php                                  thử "nha khoa" ở trung tâm Vinh
  *   php bin/maps-check.php "quán cà phê" 21.0285 105.8542   từ khóa, vĩ độ, kinh độ
@@ -80,64 +80,88 @@ $ask = function (string $url, int $zoom, string $step) use ($get, $inView): ?arr
     $res    = $get($url, $step);
     $places = $res['status'] === 200 ? gm_parse($res['body']) : null;
     echo $step . ': HTTP ' . $res['status'] . ', ' . lc_n(strlen($res['body'])) . ' byte, ' . $res['ms'] . ' ms, '
-        . ($places === null ? 'KHÔNG đọc được dữ liệu (mở đầu: ' . json_encode(substr($res['body'], 0, 12)) . ')' : count($places) . ' địa điểm, ' . $inView($places, $zoom) . ' trong khung nhìn') . "\n";
+        . ($places === null ? 'KHÔNG đọc được dữ liệu' : count($places) . ' địa điểm, ' . $inView($places, $zoom) . ' trong khung nhìn') . "\n";
+    if ($places === null) {
+        // Vài thông tin để biết câu trả lời ở dạng gì (không in nội dung)
+        $h = $res['headers'] ?? [];
+        echo '  content-type: ' . ($h['content-type'] ?? '-') . '; content-encoding: ' . ($h['content-encoding'] ?? '-') . '; 16 byte đầu (hex): ' . bin2hex(substr($res['body'], 0, 16))
+            . '; là chữ UTF-8: ' . (mb_check_encoding(substr($res['body'], 0, 3000), 'UTF-8') ? 'có' : 'không') . "\n";
+    }
     return $places;
 };
 $same = fn(?array $a, ?array $b): int => count(array_intersect(array_column($a ?? [], 'fid'), array_column($b ?? [], 'fid')));
 
-// Bước 1-2: link của trang, gọi đúng nguyên văn
+// Bước 1-4: mở trang ở hai khung nhìn, gọi link của từng trang đúng nguyên văn
+$show = function (array $p): void {
+    $n = count($p);
+    echo '  có điện thoại ' . count(array_filter($p, fn($x) => $x['phone'] !== '' || $x['phone_intl'] !== '')) . "/$n, có website " . count(array_filter($p, fn($x) => $x['website'] !== '')) . "/$n, website riêng "
+        . count(array_filter($p, fn($x) => $x['own_site'])) . "/$n, có số sao " . count(array_filter($p, fn($x) => $x['rating'] !== null)) . "/$n, có danh mục " . count(array_filter($p, fn($x) => $x['cats'] !== '')) . "/$n\n";
+    $f = $p[0];
+    echo '  ví dụ: ' . $f['name'] . ' | ' . ($f['phone'] ?: $f['phone_intl'] ?: 'không có điện thoại') . ' | ' . ($f['domain'] ?: 'không có website') . ' | ' . ($f['rating'] ?? '-') . ' sao, ' . ($f['reviews'] ?? '-') . ' đánh giá | ' . short($f['address'], 60) . "\n";
+};
 [$link, $signed] = $openPage(14, 'Bước 1');
 if ($link === null) {
     exit("KẾT QUẢ: KHÔNG lấy được link dữ liệu từ trang Google Maps. Hãy gửi toàn bộ các dòng trên cho người phát triển.\n");
 }
+gm_page_seen(14, $signed);
 $p1 = $ask(gm_base() . $link, 14, 'Bước 2, link nguyên văn ở zoom 14');
 if ($p1) {
-    $n = count($p1);
-    echo '  có điện thoại ' . count(array_filter($p1, fn($p) => $p['phone'] !== '' || $p['phone_intl'] !== '')) . "/$n, có website " . count(array_filter($p1, fn($p) => $p['website'] !== '')) . "/$n, website riêng "
-        . count(array_filter($p1, fn($p) => $p['own_site'])) . "/$n, có số sao " . count(array_filter($p1, fn($p) => $p['rating'] !== null)) . "/$n, có danh mục " . count(array_filter($p1, fn($p) => $p['cats'] !== '')) . "/$n\n";
-    $f = $p1[0];
-    echo '  ví dụ: ' . $f['name'] . ' | ' . ($f['phone'] ?: $f['phone_intl'] ?: 'không có điện thoại') . ' | ' . ($f['domain'] ?: 'không có website') . ' | ' . ($f['rating'] ?? '-') . ' sao, ' . ($f['reviews'] ?? '-') . ' đánh giá | ' . short($f['address'], 60) . "\n";
+    $show($p1);
+}
+[$link2, $signed2] = $openPage(16, 'Bước 3');
+$p2 = null;
+if ($link2 !== null) {
+    gm_page_seen(16, $signed2);
+    $p2 = $ask(gm_base() . $link2, 16, 'Bước 4, link nguyên văn ở zoom 16');
+    if ($p2 !== null) {
+        echo '  địa điểm mới so với bước 2: ' . (count($p2) - $same($p2, $p1)) . '/' . count($p2) . "\n";
+        if (!$p1 && $p2) {
+            $show($p2);
+        }
+    }
+}
+// Ghi nhớ điều vừa biết về link có chữ ký, để lượt quét không phải tự dò
+foreach ([[$signed, $p1], [$link2 !== null && $signed2, $p2]] as [$sg, $got]) {
+    if ($sg) {
+        gm_signed_set(['bad_until' => $got === null ? time() + 6 * 3600 : 0]);
+    }
+}
+if (gm_signed()['bad_until'] > time()) {
+    echo "  => link có chữ ký trả nội dung công cụ không đọc được: trong 6 giờ tới, trang nào đưa link có chữ ký sẽ bị bỏ qua.\n";
 }
 
-// Bước 3: dựng từ mẫu, chỉ khi link không có chữ ký
+// Bước 5: dựng từ mẫu, lấy mẫu từ trang nào đưa link không có chữ ký
 $tplOk = null;
 $page  = null;
-$tpl   = $signed ? null : gm_template_from_link($link);
-if ($signed) {
-    echo "Bước 3: bỏ qua. Link có chữ ký nên công cụ không dựng yêu cầu từ mẫu; mỗi ô sẽ đi theo link của trang.\n";
-} elseif (!$tpl) {
-    echo "Bước 3: bỏ qua. Link không đúng dạng để làm mẫu.\n";
+$tpl   = (!$signed ? gm_template_from_link($link) : null) ?? ($link2 !== null && !$signed2 ? gm_template_from_link($link2) : null);
+if (!$tpl) {
+    echo 'Bước 5: bỏ qua. ' . ($signed && ($link2 === null || $signed2) ? 'Cả hai trang đều đưa link có chữ ký nên không có mẫu để dựng; chạy lại lệnh này sau vài phút.' : 'Link không đúng dạng để làm mẫu.') . "\n";
 } else {
-    $a     = $ask(gm_request_url($tpl, $kw, $lat, $lng, 14, 0), 14, 'Bước 3a, dựng từ mẫu, cùng khung nhìn');
+    $a     = $ask(gm_request_url($tpl, $kw, $lat, $lng, 14, 0), 14, 'Bước 5a, dựng từ mẫu, zoom 14');
     $tplOk = $a !== null && count($a) > 0;
-    echo '  trùng với bước 2: ' . $same($a, $p1) . '/' . count($a ?? []) . "\n";
+    if ($p1) {
+        echo '  trùng với bước 2: ' . $same($a, $p1) . '/' . count($a ?? []) . "\n";
+    }
     if ($tplOk) {
         gm_meta_set('gm:tplmode', null);
+        cache_set('gm:tpl:vi', $tpl); // lượt quét dùng luôn mẫu này, khỏi mở trang lần nữa
+        $b    = $ask(gm_request_url($tpl, $kw, $lat, $lng, 14, GM_PAGE), 14, 'Bước 5b, dựng từ mẫu, trang 2');
+        $page = $b !== null && count($b) > 0 && $same($b, $a) <= count($b) / 2;
+        echo '  trùng với trang 1: ' . $same($b, $a) . '/' . count($b ?? []) . ' => lật trang ' . ($b === null ? 'KHÔNG được nhận' : (!$b ? 'không có trang 2' : ($page ? 'HOẠT ĐỘNG' : 'KHÔNG hoạt động'))) . "\n";
+        $c = $ask(gm_request_url($tpl, $kw, $lat, $lng, 16, 0), 16, 'Bước 5c, dựng từ mẫu, zoom 16');
+        echo '  địa điểm mới so với zoom 14: ' . (count($c ?? []) - $same($c, array_merge($a ?? [], $b ?? []))) . '/' . count($c ?? []) . "\n";
     } elseif ($a === null) {
         // Ghi lại ngay để lượt quét không phải tự dò: tắt cách dựng từ mẫu 6 giờ
         gm_meta_set('gm:tplmode', json_encode(['off_until' => time() + 6 * 3600, 'strikes' => 0]));
         echo "  => công cụ tắt cách dựng từ mẫu trong 6 giờ; các lượt quét đi theo link của từng trang.\n";
     }
-    if ($tplOk) {
-        $b    = $ask(gm_request_url($tpl, $kw, $lat, $lng, 14, GM_PAGE), 14, 'Bước 3b, dựng từ mẫu, trang 2');
-        $page = $b !== null && count($b) > 0 && $same($b, $a) <= count($b) / 2;
-        echo '  trùng với trang 1: ' . $same($b, $a) . '/' . count($b ?? []) . ' => lật trang ' . ($b === null ? 'KHÔNG được nhận' : (!$b ? 'không có trang 2' : ($page ? 'HOẠT ĐỘNG' : 'KHÔNG hoạt động'))) . "\n";
-        $c = $ask(gm_request_url($tpl, $kw, $lat, $lng, 16, 0), 16, 'Bước 3c, dựng từ mẫu, zoom 16');
-        echo '  địa điểm mới so với zoom 14: ' . (count($c ?? []) - $same($c, array_merge($a ?? [], $b ?? []))) . '/' . count($c ?? []) . "\n";
-    }
 }
 
-// Bước 4-5: đi theo link của trang ở một khung nhìn khác
-[$link2, $signed2] = $openPage(16, 'Bước 4');
-$p2 = $link2 !== null ? $ask(gm_base() . $link2, 16, 'Bước 5, link nguyên văn ở zoom 16') : null;
-if ($p2 !== null) {
-    echo '  địa điểm mới so với bước 2: ' . (count($p2) - $same($p2, $p1)) . '/' . count($p2) . "\n";
-}
-
-$linkOk = $p1 !== null && count($p1) > 0 && $p2 !== null;
 echo 'Hôm nay đã gọi ' . lc_n(gm_calls_today()) . '/' . lc_n(gm_daily_cap()) . " lượt.\n";
 echo "KẾT QUẢ:\n";
-echo '  - Link nguyên văn của trang: ' . ($linkOk ? 'HOẠT ĐỘNG' : 'KHÔNG hoạt động') . ' (chữ ký ở hai lần mở trang: ' . ($signed ? 'có' : 'không') . ', ' . ($link2 === null ? '?' : ($signed2 ? 'có' : 'không')) . ")\n";
+$r1 = fn(bool $sg, ?array $got): string => ($sg ? 'có chữ ký' : 'không chữ ký') . ', ' . ($got === null ? 'KHÔNG đọc được' : 'đọc được');
+echo '  - Link nguyên văn của trang: lần 1 ' . $r1($signed, $p1) . '; lần 2 ' . ($link2 === null ? 'không có link' : $r1($signed2, $p2)) . "\n";
 echo '  - Dựng từ mẫu: ' . ($tplOk === null ? 'không thử' : ($tplOk ? 'HOẠT ĐỘNG' : 'KHÔNG hoạt động')) . ($page === null ? '' : ', lật trang ' . ($page ? 'HOẠT ĐỘNG' : 'KHÔNG hoạt động')) . "\n";
-echo '  - ' . ($linkOk || $tplOk ? 'Quét được từ máy chủ này' . ($tplOk ? '' : ', theo cách 2 lượt gọi mỗi ô') . '.' : 'CHƯA quét được. Hãy gửi toàn bộ các dòng trên cho người phát triển.') . "\n";
-exit($linkOk || $tplOk ? 0 : 1);
+$can = $tplOk || ($p1 !== null && count($p1) > 0) || ($p2 !== null && count($p2) > 0);
+echo '  - ' . ($can ? 'Quét được từ máy chủ này' . ($tplOk ? ', bằng cách dựng từ mẫu' : ', theo cách 2 lượt gọi mỗi ô') . '.' : 'CHƯA quét được lúc này (cả hai trang đều không cho dữ liệu đọc được). Chạy lại sau vài phút; nếu vẫn vậy, gửi các dòng trên cho người phát triển.') . "\n";
+exit($can ? 0 : 1);

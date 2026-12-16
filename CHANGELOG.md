@@ -2,6 +2,22 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.2 (16/12/2026)
+
+Chỉnh Quét Google Maps theo kết quả `maps-check` đầu tiên của v0.27.1 trên VPS (22:31 ngày 16/12/2026).
+
+- **Điều đã đo được trên Google thật:**
+  - Trang đưa link không có chữ ký: gọi nguyên văn đọc được 20 địa điểm; dựng yêu cầu từ mẫu cũng được nhận (cùng khung nhìn trùng 20/20, trang 2 cho 20 địa điểm khác, zoom 16 cho 20 địa điểm). Lật trang hoạt động.
+  - Trang đưa link có chữ ký (`sig`): gọi nguyên văn trả HTTP 200 nhưng nội dung không ở dạng dữ liệu đọc được.
+  - Cùng một máy chủ, trang có lúc đưa loại này, có lúc loại kia: 3 lần công cụ mở trang thì 2 lần có chữ ký, 1 lần không; 5 lần mở bằng lệnh curl đều không có chữ ký. Số lần còn quá ít để biết tỷ lệ thật.
+- **Trang đưa link có chữ ký thì bỏ qua.** Công cụ thử gọi loại link này một lần; khi nội dung không đọc được thì ghi nhớ 6 giờ và không gọi nữa, ô chờ lượt sau, không tính là lỗi. Công cụ không tìm cách giải mã nội dung đó, và vẫn không tạo, sửa hay bỏ chữ ký.
+- **Khi Google chỉ còn đưa link có chữ ký** (10 trang liên tiếp), mọi lượt quét nghỉ 3 giờ rồi tự thử lại. Trang Quét Google Maps hiện thông báo và giờ thử lại; lượt quét giữ nguyên kết quả đã có.
+- **Mẫu yêu cầu giữ tối đa 6 giờ** (trước là 30 phút), bị Google từ chối thì bỏ ngay. Nhờ vậy công cụ ít phải mở trang Google Maps hơn: một lượt quét thường chỉ mở trang một hai lần.
+- `maps-check`: mở trang ở zoom 14 và zoom 16, gọi link của từng trang, rồi thử dựng từ mẫu bằng trang nào đưa link không có chữ ký (bản trước bỏ qua bước này nếu trang đầu có chữ ký). Khi một câu trả lời không đọc được, lệnh in kiểu nội dung và 16 byte đầu. Kết quả được ghi nhớ để lượt quét dùng luôn (mẫu, và việc bỏ qua link có chữ ký).
+- "Cài đặt của quản trị viên" có thêm dòng thống kê: số trang Google Maps đã mở theo mức zoom, bao nhiêu trang đưa link có chữ ký.
+- **Lưu ý về độ bền:** cách quét miễn phí này dựa vào việc Google còn đưa link không có chữ ký. Nếu Google chuyển hẳn sang link có chữ ký, công cụ sẽ tự nghỉ như trên và đường quét từ máy chủ đóng lại; khi đó cần hướng khác (tiện ích Chrome, hoặc hạn mức miễn phí của Google Places API).
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 27).
+
 ## v0.27.1 (16/12/2026)
 
 Sửa Quét Google Maps sau lần chạy thật đầu tiên trên VPS: bản v0.27.0 nhận HTTP 400 ở mọi yêu cầu dữ liệu.
