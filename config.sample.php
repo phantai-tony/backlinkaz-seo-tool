@@ -34,6 +34,11 @@ return [
     // 'render_wait_ms'     => 12000,    // chờ tối đa cho một trang
     // 'render_min_free_mb' => 500,      // không mở Chrome khi RAM trống dưới mức này
 
+    // Quét Google Maps (v0.27.0). Giãn cách và trần mỗi ngày đổi được ở trang Quét Google Maps → Cài đặt của quản trị viên;
+    // hai dòng dưới chỉ là giá trị mặc định khi chưa lưu cài đặt.
+    // 'maps_gap_ms'    => 5000,  // số mili giây giữa hai lượt gọi Google (không thấp hơn 3000)
+    // 'maps_daily_cap' => 5000,  // số lượt gọi Google tối đa mỗi ngày, tính chung mọi lượt quét
+
     // Only for hosting without command-line cron: https://tool.backlinkaz.com/cron?key=THIS
     'cron_key' => '',
 

@@ -114,6 +114,8 @@ $em = em_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
 if ($em) {
     echo 'email sites: ' . $em . "\n";
 }
+// Quét Google Maps (app/Maps.php): từng lượt gọi cách nhau gm_gap() giây; dừng hẳn khi Google báo giới hạn
+$gm = gm_run_queue(min(25, max(0, $budget - (time() - $started) - 10)));
 // Thời gian còn lại của phút (các hàng khác đã xong việc) dành tiếp cho quét website, chừa 15 giây cho quét site SEO
 if (($rest = $budget - (time() - $started) - 15) >= 5) {
     $hp += dh_run_queue($rest);
@@ -121,6 +123,13 @@ if (($rest = $budget - (time() - $started) - 15) >= 5) {
 // Còn thời gian thì khôi phục Wayback tiếp (archive.org vẫn giãn nhịp chung)
 if (($rest = $budget - (time() - $started) - 15) >= 5) {
     $wr += wr_run_queue($rest);
+}
+// Quét Google Maps dùng tiếp phần còn lại của phút
+if (($rest = $budget - (time() - $started) - 15) >= 8) {
+    $gm += gm_run_queue($rest);
+}
+if ($gm) {
+    echo 'maps calls: ' . $gm . "\n";
 }
 if ($hp || $wb) {
     echo 'harvest pages: ' . $hp . ', wayback: ' . count($wb) . "\n";
