@@ -2,6 +2,36 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.26.0 (12/12/2026)
+
+Bốn phần: nhận biết trang phân trang, kiểm tra tệp robots.txt và sitemap, tệp CSS / JavaScript bị robots.txt chặn, và dựng trang bằng Chrome (render JavaScript). Tổng số mục kiểm tra: 99 (thêm 18).
+
+- **Nhận biết trang phân trang.** Trang 2 trở đi của một chuỗi (`/page/N/`, `/trang/N/`, `/comment-page-N/`, `?page=N`, `?paged=N`, và `/bài-viết/N/` khi thẻ `rel="prev"` trỏ về phần trước của chính bài đó) được đánh dấu riêng.
+  - Ở các trang này công cụ không báo nữa: trùng title, trùng mô tả, trùng H1, không có trong sitemap, title và mô tả dài hoặc ngắn, thiếu mô tả, nội dung mỏng, trang nằm sâu, URL có tham số (khi tham số chỉ là số trang). Lý do: các lỗi này do khuôn của trang đầu sinh ra, sửa ở trang đầu là đủ; tài liệu Google cho phép các trang trong chuỗi dùng chung title và mô tả.
+  - Bài viết thường của WordPress có `rel="prev"` trỏ tới bài liền trước không bị coi là phân trang.
+  - Tab Audit có một dòng "Phân trang: N trang…" kèm link xem danh sách (tab Trang, bộ lọc `?f=paged`). Trang chi tiết URL ghi "Trang N của chuỗi …".
+  - Mục mới **Trang phân trang đặt canonical về trang đầu** (mức Trung bình): Google khuyên mỗi trang trong chuỗi có canonical riêng.
+- **robots.txt và sitemap, xét cả tệp** (nhóm tiêu chí mới, báo ở trang chủ). Công cụ vốn đã đọc hai tệp này ở đầu mỗi lần quét, nên không tốn thêm yêu cầu nào:
+  - robots.txt trả lỗi máy chủ hoặc không tải được (Cao); robots.txt chặn cả website (Cao); robots.txt có dòng Google không dùng (Thấp): quy tắc đứng trước dòng User-agent đầu tiên, chỉ thị Noindex, dòng gõ sai, dòng Sitemap không ghi địa chỉ đầy đủ, tệp quá 500 KiB, tệp trả về HTML.
+  - Không tìm thấy sitemap (Trung bình); sitemap chưa được khai trong robots.txt (Thấp); tệp sitemap không đọc được (Trung bình); tệp vượt 50.000 URL hoặc 50 MB (Trung bình); sitemap có URL thuộc tên miền khác (Thấp); ngày lastmod không đáng tin (Thấp): sai định dạng, ở tương lai, hoặc cả tệp cùng một giờ.
+  - Tổng quan có khung "robots.txt và sitemap": tình trạng robots.txt, từng tệp sitemap (nguồn, số địa chỉ, tình trạng) và các điểm cần xem.
+  - Trình đọc sitemap nhận thêm tệp nén `.xml.gz` và tệp văn bản mỗi dòng một URL.
+- **CSS hoặc JavaScript bị robots.txt chặn** (Trung bình): tệp trong `<link rel="stylesheet">` và `<script src>` trên tên miền của website, kể cả tên miền con (đọc robots.txt của tối đa 5 tên miền con mỗi lần quét). Tệp của bên thứ ba không xét.
+- **Dựng trang bằng Chrome (render JavaScript)**, mặc định tắt. Quản trị viên bật cho từng website ở Tổng quan → Phạm vi quét, bằng cách nhập số trang dựng mỗi lần quét (tối đa 300). Cần cài Chrome trên VPS, xem README.
+  - Sau khi đọc HTML, công cụ mở từng trang bằng Chrome không giao diện rồi so HTML gốc với trang sau khi JavaScript chạy. 7 mục kiểm tra mới (nhóm "JavaScript"): nhiều nội dung chỉ có sau khi chạy JavaScript; link nội bộ chỉ có sau khi chạy JavaScript; JavaScript thêm noindex (Cao nếu URL có trong sitemap); JavaScript đổi hoặc chèn canonical; JavaScript đổi title, mô tả, H1; trang tự chuyển hướng bằng JavaScript; trang có lỗi JavaScript khi tải.
+  - Link chỉ có sau khi dựng được đưa vào sơ đồ link nội bộ và danh sách quét, nên website dựng menu hoặc danh sách bài bằng JavaScript vẫn được quét đủ.
+  - Trang chi tiết URL có bảng "Trang sau khi dựng bằng Chrome": HTML gốc và bản đã dựng đặt cạnh nhau, tô dòng khác nhau, kèm link do JavaScript tạo và lỗi JavaScript.
+  - Quét lại theo danh sách URL cũng dựng lại các trang đó.
+  - Các mục kiểm tra khác (title, mô tả, nội dung mỏng…) vẫn tính theo HTML máy chủ trả về. Độ tương phản màu chưa làm.
+- **Giới hạn tài nguyên của phần dựng trang:**
+  - Chỉ cron (dòng lệnh) mở Chrome; yêu cầu web không bao giờ mở. Mỗi lúc một trình duyệt, một tab; không tải ảnh, video, font, khung nhúng; mỗi trang chờ tối đa 12 giây; mỗi lượt cron dựng tối đa khoảng 25 giây rồi tắt Chrome.
+  - Không mở Chrome khi RAM trống dưới 500 MB hoặc tải CPU cao; chờ quá 10 phút thì bỏ phần dựng trang của lần quét đó (ghi lý do ở khung Phạm vi quét), các phần khác của lần quét vẫn xong bình thường.
+  - Khi cron chạy bằng root, Chrome chạy dưới tài khoản `nobody` (lệnh `setpriv`). Yêu cầu của trang tới mạng nội bộ của máy chủ bị chặn theo cùng quy tắc với trình quét; service worker bị tắt.
+  - Đo trên máy thử (2 nhân, trang mẫu nội bộ): khoảng 0,8 đến 1,5 giây mỗi trang, Chrome dùng khoảng 300 MB RAM. Website thật sẽ chậm hơn, tùy tốc độ trang.
+- Cài đặt có khung "Dựng trang bằng Chrome": máy chủ đã sẵn sàng chưa, phiên bản Chrome, số website đang bật, lệnh cài. Lệnh `php bin/render-check.php [URL]` kiểm tra máy chủ và dựng thử một trang.
+- Sửa: bảng "Việc nên làm trước" ở Tổng quan làm cả trang bị cuộn ngang trên điện thoại.
+- APP_SCHEMA 25, tự nâng cấp khi mở tool: thêm bảng `renders`; thêm cột `urls.paged`, `sites.render_max`, `sites.crawl_files`.
+
 ## v0.25.0 (11/12/2026)
 
 Ba phần bổ sung sau khi so sánh với Screaming Frog và WebSite Auditor. Tổng số mục kiểm tra: 81.

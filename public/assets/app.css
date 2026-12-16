@@ -925,3 +925,18 @@ th.sortable[aria-sort]{color:var(--pri)}
 .cx-help{margin:8px 0}.cx-help summary{cursor:pointer;color:var(--pri,#1d4ed8)}.cx-help li{margin:6px 0}
 table tr.on td{background:var(--pri-bg,#eef4ff)}
 p.pad{padding:0 20px 16px}
+
+/* v0.26.0: dựng trang bằng Chrome, robots.txt và sitemap */
+.chip.warn{color:#7a4a05;background:var(--warn-bg);border-color:#f1d49b}
+.render-opt{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}
+.render-opt h3{font-size:15px;margin:14px 0 6px}
+.render-note{color:#7a4a05}
+.cf-wrap{overflow-x:auto;margin-top:12px}
+.cmp-table{table-layout:fixed;width:100%}
+.cmp-table th:first-child{width:24%;font-weight:600;color:var(--mut);text-align:left;vertical-align:top}
+.cmp-table td{vertical-align:top;overflow-wrap:anywhere}
+.cmp-table tr.diff td{background:var(--warn-bg)}
+.render-box .gi-src code{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#render .chip,.render-opt .chip{white-space:normal}
+@media (max-width:640px){.cmp-table th:first-child{width:30%}.cmp-table th,.cmp-table td{padding-left:8px;padding-right:8px;font-size:13px}}
+.gx-todopanel{overflow-x:auto}

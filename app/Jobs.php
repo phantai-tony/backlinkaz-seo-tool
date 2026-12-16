@@ -12,6 +12,9 @@ const RECRAWL_MAX      = 200;    // v0.25.0: số URL tối đa của một lư�
 
 final class Jobs
 {
+    /** Thời điểm lượt chạy hiện tại phải dừng (để việc dài như dựng trang bằng Chrome tự chia lượt cho vừa). */
+    public static float $deadline = 0.0;
+
     public static function enqueue(int $siteId, string $type, int $delaySeconds = 0): void
     {
         if (val("SELECT id FROM jobs WHERE site_id = ? AND type = ? AND status IN ('queued','running')", [$siteId, $type])) {
@@ -25,14 +28,18 @@ final class Jobs
     {
         $end  = microtime(true) + $seconds;
         $done = 0;
+        self::$deadline = $end;
+        // v0.26.0: dựng trang bằng Chrome là việc của cron dòng lệnh. Yêu cầu web không đụng tới việc này, trừ khi cron dòng lệnh
+        // đã ngừng hơn 10 phút: lúc đó nhận việc chỉ để bỏ phần dựng trang, cho lượt quét kết thúc được.
+        $noRender = PHP_SAPI !== 'cli' && (int) setting('cron_cli_at') > time() - 600 ? " AND type <> 'render'" : '';
         // A job left "running" by a crashed request is picked up again after ten minutes.
         q("UPDATE jobs SET status = 'queued' WHERE status = 'running' AND run_after < ?", [gmdate('Y-m-d H:i:s', time() - 600)]);
         while (microtime(true) < $end) {
             // The scan goes first: it is what someone is watching. Questions to Google wait their turn,
             // otherwise a long round of them (seconds per page) would hold the scan back.
             $job = $onlySite
-                ? row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? AND site_id = ? ORDER BY (type IN ('gsc','gscdata')), id LIMIT 1", [now(), $onlySite])
-                : row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? ORDER BY (type IN ('gsc','gscdata')), run_after, id LIMIT 1", [now()]);
+                ? row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ? AND site_id = ?$noRender ORDER BY (type IN ('gsc','gscdata')), id LIMIT 1", [now(), $onlySite])
+                : row("SELECT * FROM jobs WHERE status = 'queued' AND run_after <= ?$noRender ORDER BY (type IN ('gsc','gscdata')), run_after, id LIMIT 1", [now()]);
             if (!$job) {
                 break;
             }
@@ -96,7 +103,7 @@ final class Jobs
     {
         foreach (array_chunk($ids, 200) as $chunk) {
             $in = implode(',', array_map('intval', $chunk));
-            foreach (['url_hreflang', 'url_changes', 'psi', 'marks', 'cx_hits'] as $t) {
+            foreach (['url_hreflang', 'url_changes', 'psi', 'marks', 'cx_hits', 'renders'] as $t) {
                 q("DELETE FROM $t WHERE site_id = ? AND url_id IN ($in)", [$siteId]);
             }
             q("DELETE FROM urls WHERE site_id = ? AND id IN ($in)", [$siteId]);
@@ -127,7 +134,7 @@ final class Jobs
     public static function recrawl(array $site, array $ids, array $urls = []): array
     {
         $siteId = (int) $site['id'];
-        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','render','extlinks') AND status IN ('queued','running')", [$siteId])) {
             return [0, 'Website đang được quét. Chờ lượt quét này xong rồi thử lại.'];
         }
         if (!Scans::latest($siteId)) {
@@ -172,10 +179,15 @@ final class Jobs
         $siteId = (int) $site['id'];
         $robots = Crawler::robots($site['home_url']);
         $roots  = [];
-        $found  = Crawler::sitemapUrls($site['home_url'], $robots, (int) $site['max_urls'], $roots);
+        $audit  = [];
+        $found  = Crawler::sitemapUrls($site['home_url'], $robots, (int) $site['max_urls'], $roots, $audit);
         Scans::baseline($siteId);
         Scans::start($siteId);
-        q('UPDATE sites SET sitemaps = ? WHERE id = ?', [json_encode(array_slice($roots, 0, 10)), $siteId]);
+        // v0.26.0: giữ lại những gì đọc được ở robots.txt và từng tệp sitemap, để báo lỗi của chính các tệp này ở cuối lần quét
+        $files  = ['at' => now(), 'robots' => ['status' => (int) $robots['status'], 'found' => (bool) $robots['found'], 'bytes' => (int) $robots['bytes'], 'group' => (string) $robots['group'], 'notes' => $robots['notes'],
+            'sitemaps' => array_slice($robots['sitemaps'], 0, 10), 'rules' => count($robots['allow']) + count($robots['disallow']), 'block_all' => $robots['found'] && Crawler::blocked($robots, (string) $site['home_url'])], 'sitemap' => $audit];
+        q('UPDATE sites SET sitemaps = ?, crawl_files = ? WHERE id = ?', [json_encode(array_slice($roots, 0, 10)), json_encode($files, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), $siteId]);
+        q('DELETE FROM meta WHERE k = ?', ['resrobots:' . $siteId]); // robots.txt của tên miền con (kiểm tra tệp bị chặn): đọc lại mỗi lần quét
         q('DELETE FROM issues WHERE site_id = ?', [$siteId]);
         q('DELETE FROM url_links WHERE site_id = ?', [$siteId]);
         q('DELETE FROM img_sizes WHERE site_id = ?', [$siteId]); // đo lại dung lượng ảnh mỗi lần quét
@@ -202,6 +214,13 @@ final class Jobs
         $since   = Scans::partialSince($siteId);
         $partial = $since !== null;
         if (!$batch) {
+            // v0.26.0: còn trang chờ dựng bằng Chrome thì việc render làm trước; xong, nó gọi lại việc crawl để đọc các URL mới
+            // tìm thấy qua link do JavaScript tạo (nếu có) rồi mới chốt lần quét.
+            if (Render::pending($site) > 0) {
+                self::enqueue($siteId, 'render');
+                q("UPDATE jobs SET note = ? WHERE site_id = ? AND type = 'render' AND status = 'queued' AND note = ''", ['chờ dựng trang bằng Chrome', $siteId]);
+                return ['done', 'Thu thập xong, đang dựng trang bằng Chrome'];
+            }
             if ($partial) {
                 q('UPDATE urls SET inlinks = (SELECT COUNT(*) FROM url_links l WHERE l.site_id = urls.site_id AND l.to_id = urls.id) WHERE site_id = ?', [$siteId]);
                 q('UPDATE ext_links SET pages = (SELECT COUNT(*) FROM ext_refs r WHERE r.ext_id = ext_links.id) WHERE site_id = ?', [$siteId]);
@@ -227,13 +246,14 @@ final class Jobs
             // Trang đọc được: ghi lại title / H1 / mô tả / nội dung đổi so với lần quét trước (để so traffic trước và sau khi sửa)
             $hash = $p['http_status'] === 200 && $p['text'] !== '' ? gd_track_changes($siteId, $u, $p) : ($u['content_hash'] ?? null);
             q(
-                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=?, body_hash=?, simhash=? WHERE id=?',
-                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $p['body_hash'], $p['simhash'], $u['id']]
+                'UPDATE urls SET http_status=?, final_url=?, content_type=?, indexable=?, index_reason=?, title=?, description=?, h1=?, h1_count=?, canonical=?, robots_meta=?, lang=?, hreflang_count=?, words=?, images=?, images_no_alt=?, links_internal=?, links_external=?, schema_types=?, bytes=?, ms=?, crawled_at=?, body_fold=?, content_hash=?, body_hash=?, simhash=?, paged=? WHERE id=?',
+                [$p['http_status'], short($p['final_url'], 690), substr($p['content_type'], 0, 80), $indexable ? 1 : 0, $reason, $p['title'], $p['description'], $p['h1'], $p['h1_count'], short($p['canonical'], 690), substr($p['robots_meta'], 0, 190), substr($p['lang'], 0, 20), $p['hreflang_count'], $p['words'], $p['images'], $p['images_no_alt'], $p['links_internal'], $p['links_external'], $p['schema_types'], $p['bytes'], $p['ms'], now(), $p['text'] !== '' ? $p['text'] : null, $hash, $p['body_hash'], $p['simhash'], ($p['paged'] ?? 0) ?: null, $u['id']]
             );
             $linkIds = [];
             q('DELETE FROM issues WHERE url_id = ?', [$u['id']]);
             [$p['img_heavy'], $p['img_legacy'], $p['img_broken']] = $indexable && $p['img_urls'] ? self::heavyImages($siteId, $p['img_urls'], $since) : [[], [], []];
             $p['res_broken'] = $indexable && $p['res_urls'] ? self::brokenResources($siteId, $p['res_urls'], $since) : [];
+            $p['res_blocked'] = $indexable && $p['res_urls'] ? self::blockedResources($site, $robots, $p['res_urls']) : [];
             if ($p['http_status'] === 200) {
                 cx_save($siteId, (int) $u['id'], $p['cx']);
             } else {
@@ -273,6 +293,97 @@ final class Jobs
         return ['again', 'Còn ' . $left . ' URL'];
     }
 
+    /**
+     * v0.26.0: dựng trang bằng Chrome rồi so với HTML gốc (app/Render.php). Mỗi lượt tối đa khoảng 25 giây, một trình duyệt, một tab.
+     * Xong thì gọi lại việc crawl: nó đọc các URL mới tìm thấy qua link JavaScript (nếu có) rồi chốt lần quét.
+     */
+    private static function jobRender(array $site): array
+    {
+        $siteId = (int) $site['id'];
+        if (!Chrome::canSpawn()) {
+            // Chỉ tới đây khi cron dòng lệnh đã ngừng (xem Jobs::run): bỏ phần dựng trang để lượt quét kết thúc được
+            $why = 'Bỏ qua dựng trang: cron dòng lệnh của công cụ không chạy trong 10 phút qua.';
+            Render::skipScan($siteId, $why);
+            self::enqueue($siteId, 'crawl');
+            return ['done', $why];
+        }
+        try {
+            $r = Render::batch($site, max(8.0, min(25.0, self::$deadline - microtime(true))));
+        } catch (Throwable $e) {
+            // Lỗi bất ngờ khi dựng trang không được làm treo lượt quét: bỏ phần dựng trang, ghi lý do
+            $why = 'Bỏ qua dựng trang: ' . short($e->getMessage(), 160);
+            Render::skipScan($siteId, $why);
+            $r = ['left' => 0, 'note' => $why, 'wait' => 0];
+        }
+        if ($r['left'] > 0) {
+            return ['again', $r['note'] !== '' ? $r['note'] : 'Đang dựng trang bằng Chrome, còn ' . $r['left'] . ' trang', (int) $r['wait']];
+        }
+        self::enqueue($siteId, 'crawl');
+        return ['done', $r['note'] !== '' ? $r['note'] : 'Đã dựng trang bằng Chrome'];
+    }
+
+    /**
+     * v0.26.0: link nội bộ chỉ có sau khi dựng trang. Thêm vào sơ đồ link của trang $u; khi quét toàn bộ, URL chưa có được đưa vào
+     * danh sách quét (trong giới hạn URL, độ sâu và phạm vi quét của website).
+     */
+    public static function linksFound(array $site, array $u, array $links, bool $partial, int &$total): void
+    {
+        $siteId  = (int) $site['id'];
+        $have    = array_flip(array_map('intval', array_column(rows('SELECT to_id FROM url_links WHERE site_id = ? AND from_id = ?', [$siteId, $u['id']]), 'to_id')));
+        $maxDeep = Scope::maxDepth($site);
+        foreach ($links as $link) {
+            $id = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($link))]);
+            if (!$id && !$partial && $total < (int) $site['max_urls'] && ($maxDeep === null || (int) $u['depth'] + 1 <= $maxDeep)) {
+                $id     = self::addUrl($siteId, $link, false, (int) $u['depth'] + 1, $site);
+                $total += $id ? 1 : 0;
+            }
+            if ($id && (int) $id !== (int) $u['id'] && !isset($have[(int) $id])) {
+                $have[(int) $id] = true;
+                q('INSERT INTO url_links (site_id, from_id, to_id) VALUES (?,?,?)', [$siteId, $u['id'], $id]);
+                if (!$partial) {
+                    q('UPDATE urls SET inlinks = inlinks + 1 WHERE id = ?', [$id]);
+                }
+            }
+        }
+    }
+
+    /**
+     * v0.26.0: tệp CSS / JavaScript của trang bị robots.txt chặn với Googlebot. Tệp cùng tên miền dùng robots.txt đã đọc;
+     * tệp ở tên miền con (cdn.…, static.…) thì đọc robots.txt của tên miền con đó, tối đa 5 tên miền con mỗi lần quét.
+     */
+    private static function blockedResources(array $site, array $robots, array $urls): array
+    {
+        $siteHost = Http::host((string) $site['home_url']);
+        $key      = 'resrobots:' . (int) $site['id'];
+        $cache    = null;
+        $out      = [];
+        foreach ($urls as $u) {
+            $host = strtolower((string) parse_url($u, PHP_URL_HOST));
+            $bare = (string) preg_replace('/^www\./', '', $host);
+            if ($bare === $siteHost) {
+                $rules = $robots;
+            } elseif ($siteHost !== '' && str_ends_with($bare, '.' . $siteHost)) {
+                $cache ??= (array) json_decode((string) val('SELECT v FROM meta WHERE k = ?', [$key]), true);
+                if (!isset($cache[$host])) {
+                    if (count($cache) >= 5) {
+                        continue;
+                    }
+                    $r            = Crawler::robots((parse_url($u, PHP_URL_SCHEME) ?: 'https') . '://' . $host . (parse_url($u, PHP_URL_PORT) ? ':' . parse_url($u, PHP_URL_PORT) : ''));
+                    $cache[$host] = ['allow' => $r['allow'], 'disallow' => $r['disallow']];
+                    q('DELETE FROM meta WHERE k = ?', [$key]);
+                    q('INSERT INTO meta (k, v) VALUES (?, ?)', [$key, json_encode($cache, JSON_UNESCAPED_SLASHES)]);
+                }
+                $rules = $cache[$host];
+            } else {
+                continue; // tệp của bên thứ ba: không xét
+            }
+            if (Crawler::blocked($rules, $u)) {
+                $out[] = short((string) (parse_url($u, PHP_URL_PATH) ?: $u), 70);
+            }
+        }
+        return array_values(array_unique($out));
+    }
+
     /** Chốt lần quét: lỗi link ra ngoài, số liệu lần quét, rồi hỏi Google (nếu đã kết nối Search Console). */
     private static function finishScan(array $site): void
     {
@@ -303,7 +414,7 @@ final class Jobs
         if (!ps_enabled()) {
             return ['done', 'Chưa có API key PageSpeed'];
         }
-        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','render','extlinks') AND status IN ('queued','running')", [$siteId])) {
             return ['again', 'Chờ quét xong', 60];
         }
         $t = ps_next($site);
@@ -456,7 +567,7 @@ final class Jobs
         }
         // While the site is being scanned, Google's answers would be about pages whose result is about to
         // change, and would be asked again once the scan ends. Wait for the scan instead.
-        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','extlinks') AND status IN ('queued','running')", [$siteId])) {
+        if (val("SELECT id FROM jobs WHERE site_id = ? AND type IN ('sitemap','crawl','render','extlinks') AND status IN ('queued','running')", [$siteId])) {
             return ['again', 'Chờ quét xong', 30];
         }
         // Từ khóa và số liệu hiệu suất: việc gscdata (app/GscData.php), mỗi ngày một lần.

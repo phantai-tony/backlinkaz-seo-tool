@@ -356,13 +356,88 @@ final class Checks
                 'group' => 'meta', 'rule' => 'Từ trong title, meta description, H1 của trang index được không có trong từ điển Hunspell của ngôn ngữ trang (theo thuộc tính lang). Hiện kiểm tra tiếng Anh (en_US, en_GB) và tiếng Tây Ban Nha; trang tiếng Tây Ban Nha chấp nhận cả từ tiếng Anh. Bỏ qua: từ 1–2 chữ, viết tắt toàn chữ hoa, từ có chữ hoa giữa từ (cTrader), từ trong tên miền, từ xuất hiện ở từ 2 trang trở lên (tên sàn, thương hiệu), từ trong danh sách bỏ qua.',
                 'says' => 'Trong bộ câu hỏi tự đánh giá nội dung hữu ích, Google hỏi nội dung có lỗi chính tả hay lỗi trình bày không. Lỗi ở title và mô tả hiện thẳng trên trang kết quả, ảnh hưởng tới lượt nhấp và độ tin cậy.',
                 'url' => $g . 'fundamentals/creating-helpful-content', 'limit' => 'Cần từ điển trên VPS (apt install hunspell-en-us hunspell-en-gb hunspell-es). Không kiểm tra tiếng Việt. Không bắt lỗi dùng sai từ đúng chính tả; từ ghép hiếm có thể bị báo nhầm.'],
+            // v0.26.0 (các nguồn của bản này đọc ngày 12/12/2026): phân trang
+            'paged_canonical' => [self::MED, 'google', 'Trang phân trang đặt canonical về trang đầu', 'Cho mỗi trang trong chuỗi (trang 2, 3…) một canonical trỏ về chính nó; plugin SEO thường có sẵn tùy chọn này.',
+                'group' => 'index', 'rule' => 'URL thuộc chuỗi phân trang (/page/N/, ?page=N… với N từ 2) có canonical trỏ về trang đầu của chuỗi. Ở các trang này, mục này thay cho mục “Canonical trỏ sang trang khác”.',
+                'says' => 'Google khuyên không lấy trang đầu của chuỗi phân trang làm canonical cho cả chuỗi; mỗi trang nên có canonical riêng. Google cũng cho phép các trang trong chuỗi dùng chung title và mô tả, nên công cụ không báo trùng title, mô tả, H1 ở trang 2 trở đi.',
+                'url' => $g . 'specialty/ecommerce/pagination-and-incremental-page-loading', 'limit' => 'Nhận chuỗi phân trang theo mẫu địa chỉ (/page/N/, /trang/N/, /comment-page-N/, ?page=N, ?paged=N, và /bài-viết/N/ khi có thẻ rel="prev" trỏ về phần trước); kiểu khác có thể không được nhận ra.'],
+            // v0.26.0: robots.txt và sitemap, xét cả tệp (báo ở trang chủ)
+            'robots_unreachable' => [self::HIGH, 'google', 'robots.txt trả lỗi máy chủ hoặc không tải được', 'Kiểm tra máy chủ, tường lửa và plugin bảo mật để /robots.txt trả mã 200 (hoặc 404 nếu website không dùng robots.txt).',
+                'group' => 'crawl', 'rule' => 'Yêu cầu /robots.txt nhận mã 5xx, 429, hoặc không nhận được phản hồi. Báo ở trang chủ.',
+                'says' => 'Với lỗi 5xx và 429, Google ngừng thu thập website trong 12 giờ đầu, sau đó dùng bản robots.txt đã lưu tối đa 30 ngày; chưa có bản lưu thì tiếp tục không thu thập. Lỗi DNS và lỗi mạng cũng làm Google ngừng thu thập cho tới khi hết lỗi. Lỗi 4xx (trừ 429) được coi như không có robots.txt.',
+                'url' => $g . 'crawling-indexing/robots/robots_txt', 'limit' => 'Một lần thử từ máy chủ của công cụ; tường lửa có thể chặn công cụ nhưng vẫn cho Googlebot vào.'],
+            'robots_block_all' => [self::HIGH, 'google', 'robots.txt chặn cả website', 'Bỏ dòng Disallow: / trong nhóm áp dụng cho Googlebot (thường còn sót từ lúc dựng web hoặc từ bản thử nghiệm).',
+                'group' => 'crawl', 'rule' => 'Theo robots.txt, trang chủ bị chặn với Googlebot (nhóm “googlebot” nếu có, không thì nhóm “*”). Báo ở trang chủ.',
+                'says' => 'Google hỏi robots.txt trước khi tải mỗi URL và bỏ qua URL bị chặn. Trang bị chặn thì Google không đọc được nội dung, kể cả thẻ noindex trên trang.',
+                'url' => $g . 'crawling-indexing/robots/robots_txt', 'limit' => ''],
+            'robots_syntax' => [self::LOW, 'google', 'robots.txt có dòng Google không dùng', 'Sửa lỗi gõ, đưa quy tắc xuống dưới một dòng User-agent, ghi địa chỉ sitemap đầy đủ. Muốn chặn index thì dùng thẻ noindex trên trang, không dùng Noindex trong robots.txt.',
+                'group' => 'crawl', 'rule' => 'robots.txt có một trong các điểm: quy tắc Allow / Disallow đứng trước dòng User-agent đầu tiên; chỉ thị Noindex; dòng không nhận ra (thường do gõ sai, ví dụ “Disalow”); dòng Sitemap không ghi địa chỉ đầy đủ; tệp lớn hơn 500 KiB; tệp trả về trang HTML. Crawl-delay, Host, Clean-param không bị báo (dành cho công cụ tìm kiếm khác). Báo ở trang chủ.',
+                'says' => 'Google chỉ hỗ trợ bốn trường user-agent, allow, disallow và sitemap; các trường khác (như crawl-delay) không được hỗ trợ. Địa chỉ sitemap phải đầy đủ, có giao thức và tên miền. Nội dung sau 500 KiB bị bỏ qua.',
+                'url' => $g . 'crawling-indexing/robots/robots_txt', 'limit' => 'Công cụ không xét các nhóm dành riêng cho bot khác (Bingbot, GPTBot…).'],
+            'res_blocked' => [self::MED, 'google', 'CSS hoặc JavaScript bị robots.txt chặn', 'Bỏ dòng Disallow đang chặn thư mục chứa CSS / JavaScript (thường là /wp-includes/, /wp-content/plugins/, /assets/), hoặc thêm dòng Allow cho các tệp .css và .js.',
+                'group' => 'crawl', 'rule' => 'Tệp trong thẻ <link rel="stylesheet"> hoặc <script src> của trang index được nằm trên tên miền của website (kể cả tên miền con) và bị robots.txt của tên miền đó chặn với Googlebot. Mỗi lần quét đọc robots.txt của tối đa 5 tên miền con.',
+                'says' => 'Googlebot hỏi robots.txt trước khi tải mỗi tệp. Google không dựng trang bằng JavaScript từ tệp bị chặn, nên có thể thấy trang thiếu nội dung hoặc khác với trang người dùng thấy.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Tệp trên tên miền của bên thứ ba (CDN dùng chung, công cụ đo lường) và tệp do JavaScript nạp sau không được kiểm tra.'],
+            'sitemap_missing' => [self::MED, 'google', 'Không tìm thấy sitemap', 'Bật sitemap XML trong plugin SEO (Rank Math, Yoast) hoặc dùng /wp-sitemap.xml của WordPress, rồi khai trong robots.txt và gửi ở Search Console.',
+                'group' => 'crawl', 'rule' => 'robots.txt không khai sitemap nào, và công cụ không đọc được /sitemap.xml, /sitemap_index.xml, /wp-sitemap.xml. Báo ở trang chủ.',
+                'says' => 'Sitemap là danh sách URL bạn muốn Google index, giúp Google tìm thấy trang. Có thể gửi qua Search Console, API, hoặc dòng Sitemap trong robots.txt; gửi sitemap chỉ là gợi ý, Google không cam kết dùng.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Sitemap đặt ở địa chỉ khác và chỉ gửi trong Search Console thì công cụ không thấy; khi đó chọn Không xử lý.'],
+            'sitemap_not_declared' => [self::LOW, 'google', 'Sitemap chưa được khai trong robots.txt', 'Thêm dòng Sitemap: https://…/sitemap.xml (địa chỉ đầy đủ) vào robots.txt để mọi công cụ tìm kiếm tự tìm thấy.',
+                'group' => 'crawl', 'rule' => 'Công cụ tìm thấy sitemap bằng cách thử các địa chỉ quen thuộc, còn robots.txt không có dòng Sitemap hợp lệ (hoặc website không có robots.txt). Không báo khi sitemap đã được gửi lên Search Console từ công cụ. Báo ở trang chủ.',
+                'says' => 'Dòng Sitemap trong robots.txt là một trong các cách gửi sitemap cho Google, bên cạnh Search Console và API; có thể khai nhiều dòng.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Sitemap đã gửi tay trong Search Console thì Google vẫn đọc; mục này để các công cụ tìm kiếm khác cũng tìm thấy.'],
+            'sitemap_error' => [self::MED, 'google', 'Tệp sitemap không đọc được', 'Sửa hoặc gỡ địa chỉ sitemap lỗi khỏi robots.txt và khỏi sitemap index; đối chiếu với báo cáo Sitemaps trong Search Console.',
+                'group' => 'crawl', 'rule' => 'Một tệp sitemap được khai trong robots.txt hoặc trong sitemap index trả mã lỗi, trả về trang HTML, không đúng định dạng, hoặc không chứa URL nào. Báo ở trang chủ, kèm tên tệp.',
+                'says' => 'Google nhận sitemap XML, RSS / Atom và tệp văn bản mỗi dòng một URL; sitemap HTML không gửi được.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Công cụ đọc tối đa 60 tệp sitemap và 8 MB đầu của mỗi tệp; không đọc URL trong sitemap dạng RSS / Atom.'],
+            'sitemap_too_big' => [self::MED, 'google', 'Tệp sitemap vượt giới hạn', 'Chia thành nhiều tệp nhỏ hơn và gom bằng một sitemap index.',
+                'group' => 'crawl', 'rule' => 'Một tệp sitemap có hơn 50.000 URL, hoặc lớn hơn 50 MB khi chưa nén. Báo ở trang chủ.',
+                'says' => 'Mỗi sitemap giới hạn 50 MB chưa nén hoặc 50.000 URL; vượt thì phải chia thành nhiều sitemap, có thể gom bằng sitemap index.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Tệp lớn hơn 8 MB công cụ chỉ đọc phần đầu, nên dung lượng dựa vào header Content-Length nếu máy chủ gửi.'],
+            'sitemap_foreign' => [self::LOW, 'google', 'Sitemap có URL thuộc tên miền khác', 'Gỡ các URL ngoài tên miền khỏi sitemap, trừ khi các website đó đã xác minh trong cùng tài khoản Search Console.',
+                'group' => 'crawl', 'rule' => 'Sitemap liệt kê URL có tên miền khác tên miền của website (không tính khác biệt www). Báo ở trang chủ, kèm vài ví dụ.',
+                'says' => 'Một sitemap có thể liệt kê URL của nhiều website khi các website đó đã xác minh trong Search Console. URL trong sitemap phải là địa chỉ đầy đủ, vì Google thu thập đúng địa chỉ được ghi.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Công cụ không biết các website đã xác minh chung trong Search Console hay chưa.'],
+            'sitemap_lastmod' => [self::LOW, 'google', 'Ngày lastmod trong sitemap không đáng tin', 'Để lastmod là ngày sửa nội dung thật của từng trang, theo dạng 2026-12-11 hoặc 2026-12-11T08:30:00+07:00; không làm được thì bỏ thẻ lastmod.',
+                'group' => 'crawl', 'rule' => 'Sitemap có lastmod sai định dạng W3C (có giờ mà thiếu múi giờ cũng là sai), lastmod ở tương lai, hoặc từ 20 URL trở lên mang cùng một lastmod có kèm giờ hay cùng là ngày hôm nay / hôm qua (dấu hiệu sitemap ghi giờ tạo tệp). Báo ở trang chủ.',
+                'says' => 'lastmod phải theo định dạng W3C Datetime; có giờ thì phải kèm múi giờ, nếu không ngày bị coi là sai. Google chỉ dùng lastmod khi nó nhất quán và kiểm chứng được là đúng; priority và changefreq bị bỏ qua.',
+                'url' => $g . 'crawling-indexing/sitemaps/build-sitemap', 'limit' => 'Website vừa đăng hàng loạt bài cùng lúc có thể bị báo nhầm ở dấu hiệu “cùng một lastmod”.'],
+            // v0.26.0: so HTML gốc với trang đã dựng bằng Chrome (app/Render.php); chỉ chạy khi website bật “Dựng trang bằng Chrome”
+            'js_content' => [self::LOW, 'google', 'Nhiều nội dung chỉ có sau khi chạy JavaScript', 'Đưa nội dung chính vào HTML máy chủ trả về (render phía máy chủ hoặc dựng sẵn), nhất là với trang cần xếp hạng.',
+                'group' => 'js', 'rule' => 'Dựng trang bằng Chrome rồi đếm lại nội dung chính: bản đã dựng nhiều hơn HTML gốc ít nhất 100 từ và HTML gốc có dưới 75% số từ. Mức Trung bình khi HTML gốc có dưới một nửa.',
+                'says' => 'Google xếp trang vào hàng chờ dựng rồi mới đọc nội dung do JavaScript tạo; trang có thể nằm trong hàng chờ vài giây hoặc lâu hơn. Google vẫn khuyên render phía máy chủ hoặc dựng sẵn vì không phải bot nào cũng chạy được JavaScript.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Chỉ dựng các trang trong giới hạn “số trang dựng mỗi lần quét” của website. Công cụ không cuộn trang và không bấm nút, nên nội dung chỉ hiện khi cuộn hoặc bấm không được tính (Google cũng không bấm). Không tải ảnh, video, font, khung nhúng.'],
+            'js_links' => [self::LOW, 'google', 'Link nội bộ chỉ có sau khi chạy JavaScript', 'Đặt các link quan trọng (menu, bài liên quan, phân trang) dưới dạng thẻ <a href> ngay trong HTML máy chủ trả về.',
+                'group' => 'js', 'rule' => 'Sau khi dựng, trang có từ 3 link nội bộ (hoặc từ 20% số link nội bộ) không có trong HTML gốc. Mức Trung bình khi từ 5 link và hơn một nửa số link nội bộ do JavaScript tạo. Các link này được đưa vào sơ đồ link nội bộ và danh sách quét.',
+                'says' => 'Google chỉ đi theo link là thẻ <a> có href; link do JavaScript chèn vẫn được đi theo sau khi dựng trang nếu đúng dạng đó. Bot không chạy JavaScript sẽ không thấy các link này.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Link chỉ xuất hiện khi người dùng bấm hoặc rê chuột không được tính.'],
+            'js_noindex' => [self::HIGH, 'google', 'JavaScript thêm noindex vào trang', 'Nếu trang cần lên Google: tìm đoạn script hoặc plugin chèn thẻ robots noindex và gỡ đi. Nếu cố ý (trang báo lỗi của ứng dụng một trang), chọn Không xử lý.',
+                'group' => 'js', 'rule' => 'HTML gốc không có noindex, nhưng sau khi dựng thì thẻ meta robots có noindex hoặc none. Mức Cao nếu URL có trong sitemap, Trung bình nếu không.',
+                'says' => 'JavaScript có thể thêm hoặc đổi thẻ meta robots, và Google làm theo thẻ thấy được sau khi dựng trang. Chiều ngược lại không chắc chạy: gặp noindex trong HTML gốc, Google có thể bỏ qua bước dựng, nên JavaScript không gỡ được noindex.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => ''],
+            'js_canonical' => [self::MED, 'google', 'JavaScript đổi hoặc chèn canonical', 'Khai canonical ngay trong HTML máy chủ trả về; nếu buộc phải dùng JavaScript thì giữ đúng địa chỉ đã khai trong HTML.',
+                'group' => 'js', 'rule' => 'Canonical sau khi dựng khác canonical trong HTML gốc (mức Trung bình), hoặc chỉ xuất hiện sau khi dựng (mức Thấp).',
+                'says' => 'Google nói đặt canonical bằng JavaScript là làm được nhưng không khuyến khích; nếu dùng thì đặt cùng giá trị với HTML gốc, không đổi sang địa chỉ khác. Nhiều canonical mâu thuẫn có thể cho kết quả không mong muốn.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => ''],
+            'js_meta' => [self::LOW, 'practice', 'JavaScript đổi title, mô tả hoặc H1', 'Đặt title, meta description và H1 đúng ngay trong HTML máy chủ trả về.',
+                'group' => 'js', 'rule' => 'Title, meta description hoặc H1 đầu tiên sau khi dựng khác với HTML gốc, hoặc chỉ có sau khi dựng.',
+                'says' => 'Google cho phép dùng JavaScript để đặt hoặc đổi title và meta description. Tuy vậy mạng xã hội và nhiều bot khác chỉ đọc HTML gốc, nên khung xem trước khi chia sẻ link lấy bản chưa đổi.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Các mục kiểm tra title, mô tả, H1 khác của công cụ vẫn tính theo HTML gốc.'],
+            'js_redirect' => [self::MED, 'google', 'Trang tự chuyển hướng bằng JavaScript', 'Thay bằng chuyển hướng 301 ở máy chủ; chỉ giữ chuyển hướng JavaScript khi không cấu hình được máy chủ.',
+                'group' => 'js', 'rule' => 'Trang trả mã 200, nhưng khi dựng bằng Chrome thì tự chuyển sang địa chỉ khác (gán location, hoặc thẻ meta refresh).',
+                'says' => 'Google khuyên dùng chuyển hướng phía máy chủ khi có thể, và chỉ dùng chuyển hướng JavaScript khi không làm được cách khác. Chuyển hướng JavaScript chỉ được nhận ra sau khi Google dựng trang, và có thể không bao giờ được thấy nếu việc dựng thất bại. Thẻ meta refresh tức thì được Google coi như chuyển hướng vĩnh viễn.',
+                'url' => $g . 'crawling-indexing/301-redirects', 'limit' => 'Chuyển hướng hẹn giờ lâu hơn thời gian công cụ chờ (vài giây sau khi tải xong) không được phát hiện.'],
+            'js_error' => [self::LOW, 'practice', 'Trang có lỗi JavaScript khi tải', 'Mở trang bằng Chrome, bấm F12 rồi vào Console để xem lỗi; sửa script hoặc gỡ plugin gây lỗi.',
+                'group' => 'js', 'rule' => 'Khi dựng trang bằng Chrome có lỗi JavaScript không được xử lý (uncaught exception). Chi tiết ghi hai lỗi đầu.',
+                'says' => 'Một lỗi JavaScript có thể làm dừng các đoạn script chạy sau nó, khiến nội dung hoặc chức năng không hiện ra với người dùng và với Google khi dựng trang. Không phải yếu tố xếp hạng trực tiếp.',
+                'url' => $g . 'crawling-indexing/javascript/javascript-seo-basics', 'limit' => 'Công cụ không tải ảnh, video, font và khung nhúng khi dựng; script phụ thuộc các thứ đó có thể báo lỗi mà trình duyệt thật không gặp.'],
         ];
     }
 
     /** The groups the criteria page shows, in order. */
     public static function groups(): array
     {
-        return ['index' => 'Khả năng index', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ, ảnh và tệp tĩnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'a11y' => 'Khả năng tiếp cận (WCAG)', 'ext' => 'Link ra ngoài'];
+        return ['index' => 'Khả năng index', 'crawl' => 'robots.txt và sitemap (cả tệp)', 'links' => 'Sitemap và link nội bộ', 'meta' => 'Title và meta description', 'content' => 'Nội dung và cấu trúc trang', 'url' => 'Địa chỉ URL', 'intl' => 'Đa ngôn ngữ (hreflang)', 'speed' => 'Tốc độ, ảnh và tệp tĩnh', 'security' => 'Bảo mật (HTTPS)', 'mobile' => 'Điện thoại và mạng xã hội', 'a11y' => 'Khả năng tiếp cận (WCAG)', 'js' => 'JavaScript (trang sau khi dựng bằng Chrome)', 'ext' => 'Link ra ngoài'];
     }
 
     /**
@@ -421,6 +496,9 @@ final class Checks
     {
         $issues = [];
         $where  = $inSitemap ? 'URL có trong sitemap' : 'Không có trong sitemap, có thể cố ý';
+        // v0.26.0: trang 2 trở đi của một chuỗi phân trang. Các lỗi do chính việc phân trang sinh ra (title / mô tả theo khuôn của trang đầu,
+        // không có trong sitemap, danh sách ngắn) không báo ở đây: sửa ở trang đầu là đủ, và Google cho phép chuỗi dùng chung title, mô tả.
+        $paged  = (int) ($p['paged'] ?? 0);
         if ($reason === 'http_error') {
             $issues['http_error'] = ['HTTP ' . $p['http_status'] . ($inSitemap ? ', URL có trong sitemap' : ', tìm thấy qua link nội bộ'), $inSitemap ? self::HIGH : self::MED];
         } elseif ($reason === 'fetch_error') {
@@ -428,7 +506,12 @@ final class Checks
         } elseif ($reason === 'blocked_robots' || $reason === 'noindex') {
             $issues[$reason] = [$where, $inSitemap ? self::HIGH : self::LOW];
         } elseif ($reason === 'canonical_other') {
-            $issues['canonical_other'] = [short($p['canonical'], 180) . ($inSitemap ? ' (URL có trong sitemap)' : ''), $inSitemap ? self::MED : self::LOW];
+            // v0.26.0: trang 2, 3… của chuỗi phân trang canonical về trang đầu là lỗi riêng, Google nêu rõ không nên làm
+            if ($paged >= 2 && self::same((string) $p['canonical'], Crawler::pagedBase($url))) {
+                $issues['paged_canonical'] = 'Trang ' . $paged . ' của chuỗi, canonical về ' . short((string) (parse_url((string) $p['canonical'], PHP_URL_PATH) ?: '/'), 160);
+            } else {
+                $issues['canonical_other'] = [short($p['canonical'], 180) . ($inSitemap ? ' (URL có trong sitemap)' : ''), $inSitemap ? self::MED : self::LOW];
+            }
         }
         if ($reason === 'redirect' && $inSitemap) {
             $issues['redirect_in_map'] = short($p['final_url'], 200);
@@ -513,6 +596,9 @@ final class Checks
         if (!empty($p['res_broken'])) {
             $issues['res_broken'] = count($p['res_broken']) . ' tệp: ' . $examples($p['res_broken'], 3);
         }
+        if (!empty($p['res_blocked'])) {
+            $issues['res_blocked'] = count($p['res_blocked']) . ' tệp: ' . $examples($p['res_blocked'], 3);
+        }
         if (!empty($p['img_legacy'])) {
             $issues['img_legacy'] = count($p['img_legacy']) . ' ảnh: ' . $examples($p['img_legacy'], 2);
         }
@@ -564,7 +650,7 @@ final class Checks
         if (str_contains($path, '_')) {
             $issues['url_underscore'] = short($path, 120);
         }
-        if ((string) parse_url($url, PHP_URL_QUERY) !== '') {
+        if ((string) parse_url($url, PHP_URL_QUERY) !== '' && !($paged >= 2 && (string) parse_url(Crawler::pagedBase($url), PHP_URL_QUERY) === '')) {
             $issues['url_params'] = short('?' . parse_url($url, PHP_URL_QUERY), 120);
         }
         if (strlen($url) > 115) {
@@ -577,12 +663,16 @@ final class Checks
         $dl = mb_strlen($p['description']);
         if ($tl === 0) {
             $issues['title_missing'] = '';
+        } elseif ($paged >= 2) {
+            // độ dài title / mô tả của trang 2, 3… theo khuôn của trang đầu (thêm đuôi “- Page N”): đã báo ở trang đầu nếu có
         } elseif ($tl > 60) {
             $issues['title_long'] = $tl . ' ký tự';
         } elseif ($tl < 20) {
             $issues['title_short'] = $tl . ' ký tự';
         }
-        if ($dl === 0) {
+        if ($paged >= 2) {
+            // xem ghi chú ở trên
+        } elseif ($dl === 0) {
             $issues['desc_missing'] = '';
         } elseif ($dl > 160) {
             $issues['desc_long'] = $dl . ' ký tự';
@@ -594,7 +684,7 @@ final class Checks
         } elseif ($p['h1_count'] > 1) {
             $issues['h1_multiple'] = $p['h1_count'] . ' thẻ H1';
         }
-        if ($p['words'] < 300) {
+        if ($p['words'] < 300 && $paged < 2) {
             $issues['thin'] = $p['words'] . ' từ';
         }
         if ($p['schema_types'] === '') {
@@ -621,7 +711,7 @@ final class Checks
         if (($p['hreflang_relative'] ?? 0) > 0) {
             $issues['hreflang_relative'] = $p['hreflang_relative'] . ' thẻ';
         }
-        if (!$inSitemap) {
+        if (!$inSitemap && $paged < 2) {
             $issues['not_in_sitemap'] = '';
         }
         if ($p['ms'] > 2000) {
@@ -633,7 +723,7 @@ final class Checks
     /** Checks that need the whole site: duplicate titles and descriptions, pages nobody links to. */
     public static function siteIssues(int $siteId): void
     {
-        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target','host_variants','spelling')", [$siteId]);
+        q("DELETE FROM issues WHERE site_id = ? AND code IN ('title_dup','desc_dup','orphan','h1_dup','dup_content','link_broken','link_redirect','canonical_bad','deep_page','near_dup','hreflang_no_return','hreflang_bad_target','host_variants','spelling','" . implode("','", self::FILE_CODES) . "')", [$siteId]);
         self::linkIssues($siteId);
         // v0.24.0: chính tả title / mô tả / H1 (cần từ điển Hunspell trên máy chủ; không có thì bỏ qua)
         if (Spell::available()) {
@@ -642,17 +732,23 @@ final class Checks
             }
         }
         // v0.23.0: http/https, www/không www của trang chủ (4 lượt tải nhẹ mỗi lần quét)
-        $home0 = (string) val('SELECT home_url FROM sites WHERE id = ?', [$siteId]);
-        if ($home0 !== '' && ($hv = self::hostVariants($home0))) {
-            $hid = val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($home0))]);
-            if ($hid) {
-                self::add($siteId, (int) $hid, 'host_variants', implode('; ', $hv));
+        $site0 = row('SELECT home_url, crawl_files, gsc_sitemap_at FROM sites WHERE id = ?', [$siteId]) ?? [];
+        $home0 = (string) ($site0['home_url'] ?? '');
+        $hid   = $home0 !== '' ? (int) val('SELECT id FROM urls WHERE site_id = ? AND url_hash = ?', [$siteId, sha1(Http::clean($home0))]) : 0;
+        if ($hid && ($hv = self::hostVariants($home0))) {
+            self::add($siteId, $hid, 'host_variants', implode('; ', $hv));
+        }
+        // v0.26.0: robots.txt và các tệp sitemap (đã đọc ở đầu lần quét, không tải lại)
+        if ($hid && ($files = json_decode((string) ($site0['crawl_files'] ?? ''), true))) {
+            foreach (self::fileIssues($files, !empty($site0['gsc_sitemap_at'])) as $code => $detail) {
+                self::add($siteId, $hid, $code, $detail);
             }
         }
         foreach (['title' => 'title_dup', 'description' => 'desc_dup', 'h1' => 'h1_dup'] as $col => $code) {
-            $dups = rows("SELECT $col AS v, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND $col IS NOT NULL AND $col <> '' GROUP BY $col HAVING COUNT(*) > 1", [$siteId]);
+            // Trang 2, 3… của chuỗi phân trang không tính: Google cho phép chuỗi dùng chung title và mô tả (v0.26.0)
+            $dups = rows("SELECT $col AS v, COUNT(*) AS c FROM urls WHERE site_id = ? AND indexable = 1 AND (paged IS NULL OR paged < 2) AND $col IS NOT NULL AND $col <> '' GROUP BY $col HAVING COUNT(*) > 1", [$siteId]);
             foreach ($dups as $d) {
-                foreach (rows("SELECT id FROM urls WHERE site_id = ? AND indexable = 1 AND $col = ?", [$siteId, $d['v']]) as $u) {
+                foreach (rows("SELECT id FROM urls WHERE site_id = ? AND indexable = 1 AND (paged IS NULL OR paged < 2) AND $col = ?", [$siteId, $d['v']]) as $u) {
                     q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], $code, self::catalog()[$code][0], $d['c'] . ' trang dùng chung']);
                 }
             }
@@ -682,6 +778,64 @@ final class Checks
                 q('INSERT INTO issues (site_id, url_id, code, severity, detail) VALUES (?,?,?,?,?)', [$siteId, $u['id'], 'orphan', self::catalog()['orphan'][0], '']);
             }
         }
+    }
+
+    /** v0.26.0: các mã lỗi của robots.txt và tệp sitemap (báo ở trang chủ, tính lại ở cuối mỗi lần quét). */
+    public const FILE_CODES = ['robots_unreachable', 'robots_block_all', 'robots_syntax', 'sitemap_missing', 'sitemap_not_declared', 'sitemap_error', 'sitemap_too_big', 'sitemap_foreign', 'sitemap_lastmod'];
+
+    /**
+     * Lỗi của robots.txt và các tệp sitemap từ kết quả đọc ở đầu lần quét (sites.crawl_files): mã => chi tiết.
+     * $submitted: sitemap đã được gửi lên Search Console từ công cụ.
+     */
+    public static function fileIssues(array $f, bool $submitted = false): array
+    {
+        $out    = [];
+        $r      = (array) ($f['robots'] ?? []);
+        $s      = (array) ($f['sitemap'] ?? []);
+        $status = (int) ($r['status'] ?? 200);
+        $name   = fn(string $u): string => short((string) (parse_url($u, PHP_URL_PATH) ?: $u), 60);
+        if ($status === 0 || $status === 429 || $status >= 500) {
+            $out['robots_unreachable'] = $status ? 'HTTP ' . $status : 'Không nhận được phản hồi';
+        }
+        if (!empty($r['block_all'])) {
+            $out['robots_block_all'] = 'Nhóm user-agent “' . ((string) ($r['group'] ?? '') ?: '*') . '” chặn trang chủ';
+        }
+        if (!empty($r['notes'])) {
+            $out['robots_syntax'] = implode('. ', (array) $r['notes']);
+        }
+        $files = (array) ($s['files'] ?? []);
+        $good  = array_filter($files, fn($x) => (int) $x['n'] > 0 || $x['kind'] === 'feed');
+        $bad   = array_values(array_filter($files, fn($x) => $x['src'] !== 'guess' && $x['err'] !== ''));
+        $big   = array_values(array_filter($files, fn($x) => ($x['big'] ?? '') !== ''));
+        if ($bad) {
+            $out['sitemap_error'] = count($bad) . ' tệp: ' . implode('; ', array_map(fn($x) => $name((string) $x['url']) . ' (' . $x['err'] . ')', array_slice($bad, 0, 3))) . (count($bad) > 3 ? '…' : '');
+        } elseif (!$good) {
+            $out['sitemap_missing'] = empty($r['found']) ? 'Website cũng không có robots.txt' : '';
+        }
+        if ($good && empty($s['declared']) && !$submitted) {
+            $out['sitemap_not_declared'] = 'Tìm thấy ' . $name((string) array_values($good)[0]['url']) . (empty($r['found']) ? '; website không có robots.txt' : '');
+        }
+        if ($big) {
+            $out['sitemap_too_big'] = implode('; ', array_map(fn($x) => $name((string) $x['url']) . ': ' . $x['big'], array_slice($big, 0, 3)));
+        }
+        if ((int) ($s['foreign'] ?? 0) > 0) {
+            $out['sitemap_foreign'] = (int) $s['foreign'] . ' URL, ví dụ ' . implode('; ', (array) ($s['foreign_ex'] ?? []));
+        }
+        $lm    = (array) ($s['lastmod'] ?? []);
+        $parts = [];
+        if ((int) ($lm['bad'] ?? 0) > 0) {
+            $parts[] = (int) $lm['bad'] . ' ngày sai định dạng (ví dụ ' . implode(', ', (array) ($lm['bad_ex'] ?? [])) . ')';
+        }
+        if ((int) ($lm['future'] ?? 0) > 0) {
+            $parts[] = (int) $lm['future'] . ' ngày ở tương lai';
+        }
+        if ((string) ($lm['same'] ?? '') !== '') {
+            $parts[] = (int) ($lm['same_n'] ?? 0) . ' URL trong một tệp cùng lastmod ' . $lm['same'];
+        }
+        if ($parts) {
+            $out['sitemap_lastmod'] = implode('; ', $parts);
+        }
+        return $out;
     }
 
     /** Dấu hiệu trang 404 trả mã 200. Trả về chi tiết để báo, hoặc '' khi không có dấu hiệu. */
@@ -984,7 +1138,7 @@ final class Checks
             }
             $level = $next;
         }
-        foreach (rows('SELECT id, click_depth FROM urls WHERE site_id = ? AND indexable = 1 AND click_depth >= 4', [$siteId]) as $u) {
+        foreach (rows('SELECT id, click_depth FROM urls WHERE site_id = ? AND indexable = 1 AND click_depth >= 4 AND (paged IS NULL OR paged < 2)', [$siteId]) as $u) {
             self::add($siteId, (int) $u['id'], 'deep_page', $u['click_depth'] . ' lần bấm từ trang chủ');
         }
     }

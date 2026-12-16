@@ -357,7 +357,7 @@ function page_site(int $id): void
     $limit = current_user()['is_admin']
         ? '<form method="post" action="' . e(url('/sites/' . $id . '/limit')) . '" class="limitform">' . csrf_field() . '<label for="max-urls">Giới hạn URL mỗi lần quét</label><input id="max-urls" type="number" name="max_urls" min="50" max="' . (int) cfg('max_urls_limit', 5000) . '" step="50" value="' . (int) $site['max_urls'] . '"><button class="btn quiet">Lưu</button></form>'
         : '<span class="hint">Giới hạn ' . (int) $site['max_urls'] . ' URL mỗi lần quét.</span>';
-    $h    .= scope_panel($site) . '<section class="panel foot"><div><span class="hint">Sitemap đọc lúc ' . fmt_date($site['last_sitemap_at']) . '.' . ($full ? ' <b>Website đã chạm giới hạn ' . (int) $site['max_urls'] . ' URL</b>, nên có trang chưa được quét; tăng giới hạn rồi quét lại để quét hết.' : '') . '</span>' . $limit . '</div><form method="post" action="' . e(url('/sites/' . $id . '/delete')) . '" data-confirm="Xoá website này và toàn bộ dữ liệu của nó?">' . csrf_field() . '<button class="textbtn danger">Xoá website</button></form></section>';
+    $h    .= crawl_files_panel($site) . scope_panel($site) . '<section class="panel foot"><div><span class="hint">Sitemap đọc lúc ' . fmt_date($site['last_sitemap_at']) . '.' . ($full ? ' <b>Website đã chạm giới hạn ' . (int) $site['max_urls'] . ' URL</b>, nên có trang chưa được quét; tăng giới hạn rồi quét lại để quét hết.' : '') . '</span>' . $limit . '</div><form method="post" action="' . e(url('/sites/' . $id . '/delete')) . '" data-confirm="Xoá website này và toàn bộ dữ liệu của nó?">' . csrf_field() . '<button class="textbtn danger">Xoá website</button></form></section>';
     site_frame($site, '', $h, rescan_form($id));
 }
 
@@ -695,6 +695,8 @@ function page_urls(int $id): void
         $where .= " AND u.gsc_checked_at IS NOT NULL AND u.gsc_verdict <> 'PASS'";
     } elseif ($f === 'nomap') {
         $where .= ' AND u.indexable = 1 AND u.in_sitemap = 0';
+    } elseif ($f === 'paged') {
+        $where .= ' AND u.paged >= 2'; // v0.26.0: trang 2, 3… của các chuỗi phân trang
     } elseif ($f === 'traffic') {
         $where .= ' AND g.clicks > 0';
     } elseif ($f === 'down') {
@@ -748,6 +750,8 @@ function page_urls(int $id): void
     $h .= '</div><form method="get" class="search"><input type="search" name="s" value="' . e($search) . '" placeholder="Tìm theo URL hoặc title" aria-label="Tìm URL">' . ($f !== '' ? '<input type="hidden" name="f" value="' . e($f) . '">' : '') . ($sort !== '' ? '<input type="hidden" name="sort" value="' . e($sort) . '"><input type="hidden" name="dir" value="' . e($dir) . '">' : '') . '</form></div>';
     if (isset($_GET['reason'])) {
         $h .= '<p class="filternote">Đang lọc: ' . e(reason_label((string) $_GET['reason'])) . '. <a href="' . e(url('/sites/' . $id . '/urls')) . '">Bỏ lọc</a></p>';
+    } elseif ($f === 'paged') {
+        $h .= '<p class="filternote">Đang lọc: trang 2 trở đi của các chuỗi phân trang. ' . PAGED_SKIPS . ' <a href="' . e(url('/sites/' . $id . '/urls')) . '">Bỏ lọc</a></p>';
     }
     $base = array_filter(['f' => $f, 's' => $search, 'reason' => $_GET['reason'] ?? null], fn($v) => $v !== null && $v !== '');
     $sh   = fn(string $key, string $label, string $cls = 'num') => gx_sort_th('/sites/' . $id . '/urls', $base, $key, $label, $sort, $dir, $sorts[$key][1], $cls);
@@ -909,6 +913,7 @@ function page_url(int $id, int $urlId): void
     $h   .= '</section><section class="panel"><h2>Dữ liệu đọc được</h2><dl class="facts">';
     $rows = [
         'HTTP' => $u['http_status'] . ($u['final_url'] && !Checks::same($u['final_url'], $u['url']) ? ' → ' . $u['final_url'] : ''),
+    ] + ((int) ($u['paged'] ?? 0) >= 2 ? ['Phân trang' => 'Trang ' . (int) $u['paged'] . ' của chuỗi ' . (string) (parse_url(Crawler::pagedBase((string) $u['url']), PHP_URL_PATH) ?: '/')] : []) + [
         'Title, ' . mb_strlen((string) $u['title']) . ' ký tự' => $u['title'], 'Meta description, ' . mb_strlen((string) $u['description']) . ' ký tự' => $u['description'],
         'H1, ' . (int) $u['h1_count'] . ' thẻ' => $u['h1'], 'Canonical' => $u['canonical'], 'Robots' => $u['robots_meta'], 'Ngôn ngữ, số hreflang' => trim($u['lang'] . ', ' . (int) $u['hreflang_count'], ', '),
         'Số từ nội dung chính' => $u['words'], 'Ảnh, trong đó thiếu alt' => $u['images'] . ', ' . $u['images_no_alt'], 'Link nội bộ, ra ngoài, trỏ tới' => $u['links_internal'] . ', ' . $u['links_external'] . ', ' . $u['inlinks'],
@@ -920,7 +925,7 @@ function page_url(int $id, int $urlId): void
     foreach ($rows as $k => $v) {
         $h .= '<dt>' . e($k) . '</dt><dd>' . ((string) $v === '' ? '<span class="muted">–</span>' : e($v)) . '</dd>';
     }
-    site_frame($site, '/urls', $h . '</dl></section></div>');
+    site_frame($site, '/urls', $h . '</dl></section></div>' . render_panel($u));
 }
 
 /** Điền các ngày không có số liệu bằng 0 để biểu đồ đúng nhịp thời gian. */
@@ -986,4 +991,49 @@ function gx_page_todo(int $id, array $u, ?array $g): string
         }
     }
     return $h;
+}
+
+
+/* ---------- v0.26.0: trang sau khi dựng bằng Chrome, đặt cạnh HTML gốc ---------- */
+
+/** Câu nói rõ những mục không báo ở trang 2, 3… của chuỗi phân trang (dùng ở tab Audit và bộ lọc tab Trang). */
+const PAGED_SKIPS = 'Ở các trang này công cụ không báo: trùng title / mô tả / H1, không có trong sitemap, độ dài title và mô tả, nội dung mỏng, trang nằm sâu.';
+
+function render_panel(array $u): string
+{
+    $r = row('SELECT * FROM renders WHERE url_id = ?', [$u['id']]);
+    if (!$r) {
+        return '';
+    }
+    $head = '<section class="panel render-box"><div class="panelhead"><h2>Trang sau khi dựng bằng Chrome</h2><span class="hint">Dựng lúc ' . fmt_date((string) $r['at']) . ', mất ' . e(str_replace('.', ',', (string) round((int) $r['ms'] / 1000, 1))) . ' giây</span></div>';
+    if ((string) $r['error'] !== '') {
+        return $head . '<p class="muted">Không dựng được trang này: ' . e((string) $r['error']) . '.</p></section>';
+    }
+    $d   = (array) json_decode((string) $r['data'], true);
+    $raw = $d['raw'] ?? null;
+    if (!Checks::same((string) $r['final_url'], (string) $u['url'])) {
+        return $head . '<p>Khi mở bằng Chrome, trang tự chuyển sang <a href="' . e((string) $r['final_url']) . '" target="_blank" rel="noopener noreferrer">' . e(url_label((string) $r['final_url'], 90)) . '</a>, nên không có phần so sánh với HTML gốc.</p></section>';
+    }
+    $h = $head . '<p class="hint">Cột “HTML gốc” là tài liệu Chrome nhận từ máy chủ trước khi chạy JavaScript; cột “Sau khi dựng” là trang sau khi JavaScript chạy xong. Dòng được tô là chỗ hai bản khác nhau.</p>';
+    if (is_array($raw)) {
+        $h   .= '<table class="gi-table cmp-table"><thead><tr><th></th><th>HTML gốc</th><th>Sau khi dựng</th></tr></thead><tbody>';
+        $norm = fn(string $x): string => trim((string) preg_replace('/\s+/u', ' ', $x));
+        $cell = fn(string $x): string => $x === '' ? '<span class="muted">–</span>' : e(short($x, 300));
+        foreach (['title' => 'Title', 'description' => 'Meta description', 'h1' => 'H1', 'canonical' => 'Canonical', 'robots_meta' => 'Thẻ robots'] as $k => $label) {
+            $a  = $norm((string) ($raw[$k] ?? ''));
+            $b  = $norm((string) $r[$k]);
+            $h .= '<tr' . ($a !== $b ? ' class="diff"' : '') . '><th>' . $label . '</th><td>' . $cell($a) . '</td><td>' . $cell($b) . '</td></tr>';
+        }
+        $h .= '<tr' . ((int) $r['words_raw'] !== (int) $r['words_dom'] ? ' class="diff"' : '') . '><th>Số từ nội dung chính</th><td>' . lc_n((int) $r['words_raw']) . '</td><td>' . lc_n((int) $r['words_dom']) . '</td></tr>';
+        $h .= '<tr' . ((int) $r['links_js'] > 0 ? ' class="diff"' : '') . '><th>Link nội bộ (không tính nofollow, tệp)</th><td>' . lc_n((int) $r['links_raw']) . '</td><td>' . lc_n((int) $r['links_dom']) . ((int) $r['links_js'] > 0 ? ', trong đó ' . lc_n((int) $r['links_js']) . ' link chỉ có sau khi dựng' : '') . '</td></tr></tbody></table>';
+    } else {
+        $h .= '<p class="muted">Không lấy được HTML gốc từ Chrome ở lần dựng này nên không có bảng so sánh.</p>';
+    }
+    if (!empty($d['links'])) {
+        $h .= '<h3 class="gx-sub">Link chỉ có sau khi dựng</h3><ul class="gi-src">' . implode('', array_map(fn($l) => '<li>' . e(url_label((string) $l, 90)) . '</li>', array_slice((array) $d['links'], 0, 30))) . '</ul>' . ((int) $r['links_js'] > 30 ? '<p class="hint">Hiện 30 trên ' . (int) $r['links_js'] . ' link.</p>' : '');
+    }
+    if (!empty($d['errors'])) {
+        $h .= '<h3 class="gx-sub">Lỗi JavaScript</h3><ul class="gi-src">' . implode('', array_map(fn($x) => '<li><code>' . e((string) $x) . '</code></li>', (array) $d['errors'])) . '</ul>';
+    }
+    return $h . '<p class="hint">' . lc_n((int) ($d['requests'] ?? 0)) . ' yêu cầu mạng' . ((int) ($d['blocked'] ?? 0) ? ', trong đó công cụ không cho tải ' . lc_n((int) $d['blocked']) . ' (ảnh, video, font, khung nhúng)' : '') . (!empty($d['timeout']) ? '. Trang chưa tải xong khi hết thời gian chờ, kết quả có thể thiếu' : '') . '. Muốn dựng lại: bấm “Quét lại trang này” ở đầu trang.</p></section>';
 }

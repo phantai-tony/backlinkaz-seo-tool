@@ -126,15 +126,24 @@ function cx_export(array $site, array $rule): never
 
 function scope_panel(array $site): string
 {
-    $id  = (int) $site['id'];
-    $max = Scope::maxDepth($site);
-    return '<section class="panel"><details class="scope-box"' . (Scope::active($site) ? ' open' : '') . '><summary><h2>Phạm vi quét</h2>' . (Scope::active($site) ? '<span class="chip ok">' . icon('check') . 'Đang giới hạn</span>' : '<span class="chip">Quét toàn bộ website</span>') . '</summary>'
+    $id    = (int) $site['id'];
+    $max   = Scope::maxDepth($site);
+    $cap   = Render::cap($site);
+    $state = Render::state();
+    $admin = (bool) (current_user()['is_admin'] ?? false);
+    $chip  = !empty($state['ok']) ? '<span class="chip ok">' . icon('check') . 'Chrome ' . e((string) (int) $state['ver']) . ' sẵn sàng trên máy chủ</span>' : '<span class="chip">Máy chủ chưa dựng trang được' . ($admin ? ': xem <a href="' . e(url('/settings')) . '#render">Cài đặt</a>' : '') . '</span>';
+    $note  = $cap > 0 ? Render::note($id) : '';
+    $limit = (int) cfg('render_max_pages', RENDER_MAX_PAGES);
+    return '<section class="panel"><details class="scope-box"' . (Scope::active($site) || $cap > 0 ? ' open' : '') . '><summary><h2>Phạm vi quét</h2>' . (Scope::active($site) ? '<span class="chip ok">' . icon('check') . 'Đang giới hạn</span>' : '<span class="chip">Quét toàn bộ website</span>') . ($cap > 0 ? '<span class="chip ok">' . icon('check') . 'Dựng ' . $cap . ' trang bằng Chrome</span>' : '') . '</summary>'
         . '<form method="post" action="' . e(url('/sites/' . $id . '/scope')) . '">' . csrf_field()
         . '<p class="hint">Mỗi dòng một mẫu. Mẫu bắt đầu bằng <code>/</code> so từ đầu đường dẫn, <code>*</code> là chuỗi bất kỳ, <code>$</code> là hết địa chỉ (giống robots.txt). Mẫu khác chỉ cần có trong địa chỉ. Trang chủ luôn được quét. Áp dụng từ lần quét toàn bộ kế tiếp; URL ngoài phạm vi bị bỏ khỏi danh sách trang.</p>'
         . '<div class="lc-grid"><label>Chỉ quét các đường dẫn<textarea name="scope_include" rows="4" spellcheck="false" placeholder="/brokers/&#10;/es/brokers/">' . e((string) ($site['scope_include'] ?? '')) . '</textarea><span class="hint">Để trống: quét mọi đường dẫn.</span></label>'
         . '<label>Bỏ qua các đường dẫn<textarea name="scope_exclude" rows="4" spellcheck="false" placeholder="/compare/?ids=&#10;/tag/&#10;/*.pdf$">' . e((string) ($site['scope_exclude'] ?? '')) . '</textarea></label></div>'
         . '<label class="scope-depth">Độ sâu tối đa<input type="number" name="max_depth" min="1" max="50" value="' . ($max ?? '') . '" placeholder="Không giới hạn"><span class="hint">Số bước đi theo link tính từ trang chủ; URL trong sitemap tính là 1 bước.</span></label>'
-        . '<p><button class="btn quiet">Lưu phạm vi quét</button></p></form></details></section>';
+        . '<div class="render-opt"><h3>Dựng trang bằng Chrome (render JavaScript)</h3><p class="hint">Sau khi đọc HTML, công cụ mở từng trang bằng Chrome trên máy chủ rồi so với HTML gốc: nội dung, link, title, canonical, noindex do JavaScript tạo hoặc đổi, lỗi JavaScript. Trang chủ và trang ít lần bấm nhất được dựng trước. Mỗi trang mất khoảng 1–5 giây; trong lúc dựng, Chrome dùng khoảng 300–500 MB RAM và một nhân CPU, xong thì tắt hẳn.</p>'
+        . '<label class="scope-depth">Số trang dựng mỗi lần quét<input type="number" name="render_max" min="0" max="' . $limit . '" step="10" value="' . ($cap ?: '') . '" placeholder="0 = tắt"' . ($admin ? '' : ' disabled') . '><span class="hint">' . ($admin ? 'Để trống hoặc 0 là tắt. Tối đa ' . $limit . ' trang.' : 'Chỉ quản trị viên đổi được mục này.') . '</span></label><p>' . $chip . '</p>'
+        . ($note !== '' ? '<p class="hint render-note">' . e($note) . '</p>' : '') . '</div>'
+        . '<p><button class="btn quiet">Lưu tùy chọn quét</button></p></form></details></section>';
 }
 
 function do_site_scope(array $site): void
@@ -143,7 +152,54 @@ function do_site_scope(array $site): void
     $exc = implode("\n", Scope::lines((string) ($_POST['scope_exclude'] ?? '')));
     $d   = trim((string) ($_POST['max_depth'] ?? ''));
     q('UPDATE sites SET scope_include = ?, scope_exclude = ?, max_depth = ? WHERE id = ?', [$inc, $exc, $d === '' ? null : max(1, min(50, (int) $d)), $site['id']]);
-    flash($inc . $exc . $d === '' ? 'Đã bỏ giới hạn phạm vi quét. Lần quét toàn bộ kế tiếp sẽ quét cả website.' : 'Đã lưu phạm vi quét, áp dụng từ lần quét toàn bộ kế tiếp.');
+    $msg = $inc . $exc . $d === '' ? 'Phạm vi: quét cả website.' : 'Đã lưu phạm vi quét.';
+    // Dựng trang bằng Chrome tốn tài nguyên máy chủ: chỉ quản trị viên bật / tắt
+    if (isset($_POST['render_max']) && (current_user()['is_admin'] ?? false)) {
+        $rm = max(0, min((int) cfg('render_max_pages', RENDER_MAX_PAGES), (int) $_POST['render_max']));
+        q('UPDATE sites SET render_max = ? WHERE id = ?', [$rm, $site['id']]);
+        $msg .= $rm > 0 ? ' Dựng ' . $rm . ' trang bằng Chrome mỗi lần quét' . (Render::ready() ? '.' : '; máy chủ chưa có Chrome nên chưa chạy, xem Cài đặt.') : ((int) ($site['render_max'] ?? 0) > 0 ? ' Đã tắt dựng trang bằng Chrome.' : '');
+    }
+    flash($msg . ' Áp dụng từ lần quét toàn bộ kế tiếp.');
+}
+
+/* ---------- robots.txt và sitemap đọc được ở lần quét gần nhất (Tổng quan, v0.26.0) ---------- */
+
+function crawl_files_panel(array $site): string
+{
+    $f = json_decode((string) ($site['crawl_files'] ?? ''), true);
+    if (!is_array($f)) {
+        return '';
+    }
+    $id     = (int) $site['id'];
+    $r      = (array) ($f['robots'] ?? []);
+    $s      = (array) ($f['sitemap'] ?? []);
+    $issues = Checks::fileIssues($f, !empty($site['gsc_sitemap_at']));
+    $cat    = Checks::catalog();
+    $files  = array_values(array_filter((array) ($s['files'] ?? []), fn($x) => $x['src'] !== 'guess' || $x['err'] === ''));
+    $urls   = array_sum(array_map(fn($x) => $x['kind'] === 'index' ? 0 : (int) $x['n'], $files));
+    $status = (int) ($r['status'] ?? 0);
+    $rchip  = $status === 200 ? '<span class="chip ok">' . icon('check') . 'robots.txt: ' . (int) ($r['rules'] ?? 0) . ' quy tắc cho Googlebot</span>' : '<span class="chip">robots.txt: ' . ($status === 404 ? 'không có' : ($status ? 'HTTP ' . $status : 'không tải được')) . '</span>';
+    $schip  = $urls > 0 ? '<span class="chip ok">' . icon('check') . count(array_filter($files, fn($x) => $x['err'] === '')) . ' tệp sitemap, ' . lc_n($urls) . ' URL</span>' : '<span class="chip">Chưa đọc được sitemap</span>';
+    $h      = '<section class="panel"><details class="scope-box"><summary><h2>robots.txt và sitemap</h2>' . $rchip . $schip . ($issues ? '<span class="chip warn">' . count($issues) . ' điểm cần xem</span>' : '') . '</summary>';
+    if ($issues) {
+        $h .= '<ul class="todo detail">';
+        foreach ($issues as $code => $detail) {
+            $c  = $cat[$code];
+            $h .= '<li class="s' . $c[0] . '"><div><a href="' . e(url('/sites/' . $id . '/issues', ['code' => $code])) . '"><span class="t">' . e($c[2]) . ($detail !== '' ? ' <em>' . e(short($detail, 250)) . '</em>' : '') . '</span></a><span class="d">' . e($c[3]) . '</span></div>' . sev_badge($c[0]) . '</li>';
+        }
+        $h .= '</ul>';
+    }
+    $h .= '<dl class="facts"><dt>robots.txt</dt><dd>' . ($status === 200 ? lc_n((int) ($r['bytes'] ?? 0)) . ' byte; nhóm áp dụng cho Googlebot: ' . e((string) ($r['group'] ?? '') ?: 'không có nhóm nào') . '; ' . count((array) ($r['sitemaps'] ?? [])) . ' dòng Sitemap' : ($status === 404 ? 'Không có (Google coi như không giới hạn)' : ($status ? 'HTTP ' . $status : 'Không tải được'))) . '</dd></dl>';
+    if ($files) {
+        $src = ['robots' => 'Khai trong robots.txt', 'index' => 'Trong sitemap index', 'guess' => 'Công cụ tự tìm'];
+        $h  .= '<div class="cf-wrap"><table class="gi-table cf-table"><thead><tr><th>Tệp sitemap</th><th>Nguồn</th><th class="num">Số địa chỉ</th><th>Tình trạng</th></tr></thead><tbody>';
+        foreach (array_slice($files, 0, 40) as $x) {
+            $state = $x['err'] !== '' ? '<span class="st bad">' . e(ucfirst((string) $x['err'])) . '</span>' : (($x['big'] ?? '') !== '' ? '<span class="st bad">' . e((string) $x['big']) . '</span>' : '<span class="st ok">' . ['index' => 'Sitemap index', 'urlset' => 'Đọc được', 'text' => 'Tệp văn bản', 'feed' => 'RSS / Atom, không đọc URL'][$x['kind']] . '</span>');
+            $h    .= '<tr><td class="urlcell"><a href="' . e((string) $x['url']) . '" target="_blank" rel="noopener noreferrer">' . e(url_label((string) $x['url'], 70)) . '</a></td><td>' . $src[$x['src']] . '</td><td class="num">' . ($x['err'] === '' && $x['kind'] !== 'feed' ? lc_n((int) $x['n']) : '–') . '</td><td>' . $state . '</td></tr>';
+        }
+        $h .= '</tbody></table></div>' . (count($files) > 40 ? '<p class="hint">Hiện 40 trên ' . count($files) . ' tệp.</p>' : '');
+    }
+    return $h . '<p class="hint">Đọc lúc ' . fmt_date((string) ($f['at'] ?? '')) . ', ở đầu lần quét toàn bộ gần nhất. Lỗi của từng URL trong sitemap (noindex, chuyển hướng, trang lỗi) nằm ở tab Audit.</p></details></section>';
 }
 
 /* ---------- Quét lại theo danh sách URL (Lịch sử quét) ---------- */

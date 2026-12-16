@@ -45,6 +45,8 @@ app/Jobs.php       hàng đợi tác vụ nền: sitemap → crawl → gsc
 app/web.php        định tuyến và xử lý yêu cầu
 app/Marks.php      trạng thái xử lý của từng lỗi
 app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
+app/Render.php     dựng trang bằng Chrome không giao diện (render JavaScript), so HTML gốc với trang đã dựng
+bin/render-check.php  kiểm tra máy chủ có dựng trang được không, dựng thử một URL
 app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
@@ -114,6 +116,28 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.26.0
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.26.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 25 ở lần mở tool đầu tiên (1 bảng mới, 3 cột mới). Nhận biết phân trang, các mục robots.txt, sitemap và tệp bị chặn có kết quả từ lần quét toàn bộ kế tiếp của mỗi website; không cần cài thêm gì.
+
+**Dựng trang bằng Chrome (tùy chọn, mặc định tắt).** Chỉ cần làm khi muốn dùng các mục kiểm tra JavaScript. Chạy trên VPS 103.195.238.177, cần quyền root:
+
+```bash
+wget -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+apt install -y /tmp/chrome.deb
+rm /tmp/chrome.deb
+php /www/wwwroot/tool.backlinkaz.com/bin/render-check.php https://brokerdossier.com/
+```
+
+- Ba lệnh đầu cài Google Chrome (khoảng 400 MB ổ đĩa kèm thư viện). Chrome không chạy nền: công cụ chỉ mở nó trong lúc dựng trang rồi tắt.
+- Lệnh cuối kiểm tra và dựng thử một trang. Dòng cuối in ra phải là "KẾT QUẢ: dựng trang được"; lệnh cũng in thời gian và bộ nhớ Chrome dùng trên chính VPS này.
+- Nếu lệnh báo `proc_open: BỊ TẮT`: mở tệp php.ini mà lệnh in ra (tệp của PHP dòng lệnh, trên aaPanel thường là `php-cli.ini`) và bỏ `proc_open` khỏi dòng `disable_functions`. Chỉ cần sửa cho PHP dòng lệnh; không cần bật `proc_open` cho PHP của các website (FPM).
+- Sau đó bật cho từng website: Tổng quan → Phạm vi quét → "Số trang dựng mỗi lần quét" (chỉ quản trị viên). Nên bắt đầu với 50 trang cho một website rồi xem thời gian quét.
+- Tài nguyên: mỗi lúc một Chrome, một tab, khoảng 300–500 MB RAM và một nhân CPU trong lúc dựng; mỗi trang 1–5 giây. Công cụ không mở Chrome khi RAM trống dưới 500 MB. Mọi website đều được quét lại mỗi 7 ngày, nên tổng số trang dựng mỗi tuần bằng tổng "số trang dựng" của các website đang bật.
+- Chrome chạy dưới tài khoản `nobody`, không phải root. Nên để `config.php` ở quyền 640 (`chmod 640 /www/wwwroot/tool.backlinkaz.com/config.php`) để tài khoản đó không đọc được.
+- Gỡ bỏ: nhập 0 ở các website đang bật, rồi `apt remove -y google-chrome-stable` trên VPS.
+- Tùy chọn trong `config.php` (không bắt buộc): `chrome_bin` (đường dẫn Chrome nếu cài chỗ khác), `render_user` (mặc định `nobody`), `render_max_pages` (trần mỗi website, mặc định 300), `render_wait_ms` (mặc định 12000), `render_min_free_mb` (mặc định 500), `render_max_load` (mặc định gấp đôi số nhân CPU).
 
 ## Nâng cấp lên v0.25.0
 
