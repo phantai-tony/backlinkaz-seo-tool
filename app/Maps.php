@@ -4,7 +4,11 @@
  * trong một khu vực (tỉnh, thành phố, quốc gia). Miễn phí: không API trả phí, không cần trình duyệt.
  *  - Ranh giới khu vực lấy từ OpenStreetMap (Nominatim).
  *  - Khu vực chia thành lưới ô. Mỗi ô hỏi đúng đường dữ liệu mà trang Google Maps tự dùng (/search?tbm=map), 20 địa điểm
- *    mỗi lượt. Mẫu yêu cầu (tham số pb) đọc từ chính trang Google Maps, nên Google đổi mẫu thì công cụ đổi theo.
+ *    mỗi lượt. Link của đường dữ liệu đó lấy từ chính trang Google Maps, theo hai cách (v0.27.1):
+ *      + Link không có chữ ký: dùng làm mẫu, công cụ chỉ đổi từ khóa, tâm ô, mức zoom và vị trí trang (1 lượt gọi mỗi trang).
+ *      + Link có chữ ký (tham số sig) hoặc Google từ chối yêu cầu dựng từ mẫu: với mỗi ô, mở trang Google Maps đúng khung
+ *        nhìn của ô rồi gọi link trang đó đưa ra, đúng nguyên văn (2 lượt gọi mỗi ô, không lật trang). Công cụ không bao
+ *        giờ tự tạo, sửa hay bỏ chữ ký.
  *  - Ô còn đầy kết quả thì lật trang hoặc chia 4 ô nhỏ hơn. Địa điểm trùng gộp theo mã của Google, rồi lọc theo ranh giới.
  *  - Hỏi chậm, mỗi lúc một yêu cầu cho cả hệ thống, có trần số lượt mỗi ngày. Khi Google báo giới hạn (HTTP 429, trang
  *    /sorry/) thì mọi lượt quét dừng lại và chờ quản trị viên bấm chạy tiếp. Công cụ không tìm cách vượt qua giới hạn đó.
@@ -56,7 +60,7 @@ function gm_schema(string $pk, string $tail, bool $mysql): array
             id $pk, scan_id BIGINT NOT NULL, kw INT NOT NULL DEFAULT 0,
             south DOUBLE NOT NULL, west DOUBLE NOT NULL, north DOUBLE NOT NULL, east DOUBLE NOT NULL, zoom INT NOT NULL,
             page INT NOT NULL DEFAULT 0, status VARCHAR(10) NOT NULL DEFAULT 'pending', found INT NOT NULL DEFAULT 0, fresh INT NOT NULL DEFAULT 0,
-            sig CHAR(40) NULL, tries INT NOT NULL DEFAULT 0, next_at DATETIME NULL, note VARCHAR(200) NULL)$tail",
+            sig CHAR(40) NULL, tries INT NOT NULL DEFAULT 0, next_at DATETIME NULL, note VARCHAR(200) NULL, link TEXT NULL, link_at DATETIME NULL)$tail",
         "CREATE TABLE IF NOT EXISTS gm_drafts (id $pk, token CHAR(24) NOT NULL, user_id BIGINT NOT NULL, data $big NOT NULL, created_at DATETIME NOT NULL)$tail",
         "CREATE TABLE IF NOT EXISTS gm_places (
             id $pk, scan_id BIGINT NOT NULL, fid VARCHAR(48) NOT NULL, place_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -65,6 +69,12 @@ function gm_schema(string $pk, string $tail, bool $mysql): array
             address VARCHAR(500) NOT NULL DEFAULT '', lat DOUBLE NULL, lng DOUBLE NULL, rating DECIMAL(3,1) NULL, reviews INT NULL,
             kw INT NOT NULL DEFAULT 0, inside TINYINT NOT NULL DEFAULT 1, found_at DATETIME NOT NULL)$tail",
     ];
+}
+
+/** Cột thêm sau (lỗi = đã có, bỏ qua). v0.27.1: link dữ liệu của trang Google Maps cho từng ô và lúc lấy. */
+function gm_columns(): array
+{
+    return ['ALTER TABLE gm_cells ADD COLUMN link TEXT NULL', 'ALTER TABLE gm_cells ADD COLUMN link_at DATETIME NULL'];
 }
 
 function gm_indexes(): array
@@ -153,6 +163,10 @@ function gm_count_call(?int $scanId): void
     gm_meta_set('gm:next', sprintf('%.3F', microtime(true) + gm_gap()));
     if ($scanId) {
         q('UPDATE gm_scans SET calls = calls + 1, last_at = ? WHERE id = ?', [now(), $scanId]);
+        // Dừng ở mỗi mốc GM_MAX_CALLS lượt gọi; bấm Quét tiếp thì chạy tới mốc kế
+        if ((int) val('SELECT calls FROM gm_scans WHERE id = ?', [$scanId]) % GM_MAX_CALLS === 0) {
+            q("UPDATE gm_scans SET status = 'paused', reason = ? WHERE id = ? AND status = 'running'", ['Lượt quét đã dùng thêm ' . lc_n(GM_MAX_CALLS) . ' lượt gọi. Hãy xem kết quả; nếu cần quét tiếp, bấm Quét tiếp.', $scanId]);
+        }
     }
 }
 
@@ -626,39 +640,115 @@ function gm_pb_text(string $s): string
     return str_replace(['*', '!'], ['*2A', '*21'], $s);
 }
 
-/** Đọc mẫu yêu cầu từ mã nguồn trang Google Maps: ['params' => tham số khác, 'pb' => chuỗi pb], hoặc null. */
-function gm_template_from(string $html): ?array
+/** Tham số của một link không có chữ ký. Link có tham số nào khác (ví dụ sig) chỉ được gọi đúng nguyên văn. */
+const GM_PLAIN_PARAMS = ['tbm', 'authuser', 'hl', 'gl', 'q', 'pb'];
+
+/** Link dữ liệu mà trang Google Maps tự nạp (bắt đầu bằng /search?tbm=map), đúng nguyên văn; null khi trang không có. */
+function gm_link_from(string $html): ?string
 {
     if (!preg_match('#/search\?tbm=map[^"<>\s\\\\]+#', $html, $m)) {
         return null;
     }
-    $link = str_replace(['&amp;', '&', '\x26'], '&', $m[0]);
+    $link = html_entity_decode($m[0], ENT_QUOTES | ENT_HTML5, 'UTF-8'); // giá trị của thuộc tính href trong HTML
+    return strlen($link) <= 8000 ? $link : null;
+}
+
+/**
+ * Đọc một link: tên các tham số, 'plain' (không có chữ ký hay tham số lạ), chuỗi pb, khung nhìn [độ cao máy ảnh, kinh độ,
+ * vĩ độ] hoặc null.
+ */
+function gm_link_info(string $link): array
+{
     parse_str((string) parse_url($link, PHP_URL_QUERY), $p);
-    $pb = (string) ($p['pb'] ?? '');
-    if (!str_starts_with($pb, '!1s') || !preg_match('/!1m3!1d[-\d.]+!2d[-\d.]+!3d[-\d.]+/', $pb) || !preg_match('/!7i\d+/', $pb)) {
+    $pb   = is_string($p['pb'] ?? null) ? $p['pb'] : '';
+    $view = preg_match('/!1m3!1d([-\d.]+)!2d([-\d.]+)!3d([-\d.]+)/', $pb, $m) ? [(float) $m[1], (float) $m[2], (float) $m[3]] : null;
+    return ['names' => array_keys($p), 'plain' => !array_diff(array_keys($p), GM_PLAIN_PARAMS), 'pb' => $pb, 'view' => $view, 'params' => $p];
+}
+
+/** Mẫu yêu cầu từ một link KHÔNG có chữ ký: ['params' => tham số khác, 'pb' => chuỗi pb]; null với link có chữ ký. */
+function gm_template_from_link(string $link): ?array
+{
+    $i  = gm_link_info($link);
+    $pb = $i['pb'];
+    if (!$i['plain'] || !str_starts_with($pb, '!1s') || !$i['view'] || !preg_match('/!7i\d+/', $pb)) {
         return null;
     }
+    $p = $i['params'];
     unset($p['pb'], $p['q'], $p['tbm']);
     return ['params' => array_map('strval', array_filter($p, 'is_scalar')), 'pb' => $pb];
 }
 
-/**
- * Mẫu yêu cầu đang dùng (giữ 30 phút). Chưa có thì mở trang Google Maps một lần để đọc.
- * Trả về ['tpl' => mẫu|null, 'res' => kết quả HTTP khi vừa gọi, hoặc null khi lấy từ bộ nhớ tạm].
- */
-function gm_template(string $lang, string $query, float $lat, float $lng): array
+function gm_template_from(string $html): ?array
 {
+    $link = gm_link_from($html);
+    return $link !== null ? gm_template_from_link($link) : null;
+}
+
+/** Địa chỉ trang Google Maps mở đúng một khung nhìn: từ khóa, tâm, mức zoom. */
+function gm_page_url(string $lang, string $query, float $lat, float $lng, int $zoom): string
+{
+    return gm_base() . '/maps/search/' . str_replace('%20', '+', rawurlencode($query)) . '/@' . gm_num($lat) . ',' . gm_num($lng) . ',' . $zoom . 'z?hl=' . rawurlencode($lang);
+}
+
+/** Link có mở đúng khung nhìn đã yêu cầu không: 'ok', 'zoom' (sai mức zoom), 'center' (sai tâm), 'none' (không đọc được). */
+function gm_view_check(string $link, float $lat, float $lng, int $zoom): string
+{
+    $v = gm_link_info($link)['view'];
+    if (!$v) {
+        return 'none';
+    }
+    [$h, $w] = gm_cell_size($lat, $zoom);
+    if (abs($v[2] - $lat) > $h / 2 || abs($v[1] - $lng) > $w / 2) {
+        return 'center';
+    }
+    $want = gm_dist($lat, $zoom);
+    return $v[0] > $want * 1.5 || $v[0] < $want / 1.5 ? 'zoom' : 'ok';
+}
+
+/** Tình trạng của cách "sửa mẫu": ['off_until' => giờ Unix, 'strikes' => số lần bị từ chối liên tiếp]. */
+function gm_tpl_mode(): array
+{
+    $j = json_decode((string) gm_meta('gm:tplmode'), true);
+    return ['off_until' => (int) ($j['off_until'] ?? 0), 'strikes' => (int) ($j['strikes'] ?? 0)];
+}
+
+function gm_tpl_on(): bool
+{
+    return gm_tpl_mode()['off_until'] < time();
+}
+
+/** Mẫu yêu cầu đang giữ (tối đa 30 phút), hoặc null khi chưa có hay khi cách "sửa mẫu" đang tắt. */
+function gm_tpl(string $lang): ?array
+{
+    if (!gm_tpl_on()) {
+        return null;
+    }
     $tpl = cache_get('gm:tpl:' . $lang, 1800);
-    if (is_array($tpl) && isset($tpl['pb'])) {
-        return ['tpl' => $tpl, 'res' => null];
+    // Mẫu chỉ được chứa tham số của link không chữ ký (mẫu do bản v0.27.0 giữ lại có thể kèm sig: bỏ)
+    return is_array($tpl) && isset($tpl['pb'], $tpl['params']) && is_array($tpl['params']) && !array_diff(array_keys($tpl['params']), GM_PLAIN_PARAMS) ? $tpl : null;
+}
+
+/**
+ * Ghi kết quả của một yêu cầu dựng từ mẫu. Bị Google từ chối: bỏ mẫu đang giữ; hai lần liên tiếp thì tắt cách "sửa mẫu"
+ * 6 giờ, trong lúc đó mọi ô đi theo link nguyên văn của trang.
+ */
+function gm_tpl_result(bool $ok, string $lang): void
+{
+    $m = gm_tpl_mode();
+    if ($ok) {
+        if ($m['strikes'] > 0) {
+            gm_meta_set('gm:tplmode', null);
+        }
+        return;
     }
-    $url = gm_base() . '/maps/search/' . str_replace('%20', '+', rawurlencode($query)) . '/@' . gm_num($lat, 4) . ',' . gm_num($lng, 4) . ',14z?hl=' . rawurlencode($lang);
-    $res = gm_http($url, $lang);
-    $tpl = $res['status'] === 200 ? gm_template_from($res['body']) : null;
-    if ($tpl) {
-        cache_set('gm:tpl:' . $lang, $tpl);
-    }
-    return ['tpl' => $tpl, 'res' => $res];
+    cache_set('gm:tpl:' . $lang, null);
+    gm_meta_set('gm:tplmode', json_encode($m['strikes'] + 1 >= 2 ? ['off_until' => time() + 6 * 3600, 'strikes' => 0] : ['off_until' => 0, 'strikes' => $m['strikes'] + 1]));
+}
+
+/** Số lượt gọi cho trang đầu của mỗi ô theo cách đang dùng: 1 khi sửa được mẫu, 2 khi phải đi theo link của trang. */
+function gm_calls_per_cell(): int
+{
+    return gm_tpl_on() ? 1 : 2;
 }
 
 /** Địa chỉ của một lượt hỏi: từ khóa, tâm ô, mức zoom, vị trí bắt đầu (0, 20, 40…). */
@@ -946,64 +1036,100 @@ function gm_step(?int $scanId = null, float $maxWait = 0.0): string
         $lat  = ($cell['south'] + $cell['north']) / 2;
         $lng  = ($cell['west'] + $cell['east']) / 2;
 
-        // 1) Mẫu yêu cầu. Khi phải mở trang Google Maps để đọc mẫu thì lượt này dừng ở đó; ô sẽ được hỏi ở lượt sau.
-        $t = gm_template((string) $scan['lang'], $kw, $lat, $lng);
-        if ($t['res'] !== null) {
+        $lang  = (string) $scan['lang'];
+        $zoom  = (int) $cell['zoom'];
+        $page  = (int) $cell['page'];
+        $tpl   = gm_tpl($lang);
+        $link  = (string) ($cell['link'] ?? '');
+        $have  = $link !== '' && !empty($cell['link_at']) && strtotime($cell['link_at'] . ' UTC') > time() - 600;
+        // Cách gọi cho lượt này: 'link' = đúng nguyên văn link mà trang Google Maps vừa đưa cho ô này; 'tpl' = dựng từ mẫu
+        // không có chữ ký. Chưa có cả hai thì mở trang Google Maps của ô để lấy link, ô được hỏi ở lượt sau.
+        $mode = $have && $page === 0 ? 'link' : ($tpl ? 'tpl' : ($have ? 'link' : ''));
+        if ($mode === '') {
+            $res = gm_http(gm_page_url($lang, $kw, $lat, $lng, $zoom), $lang);
             gm_count_call((int) $scan['id']);
-            if (($why = gm_blocked($t['res'])) !== '') {
+            if (($why = gm_blocked($res)) !== '') {
                 gm_block($why);
                 return 'blocked';
             }
-            if (!$t['tpl']) {
-                gm_fail($scan, null, $t['res']['status'] === 200 ? 'Không đọc được mẫu yêu cầu trong trang Google Maps (trang đã đổi cấu trúc)' : 'Trang Google Maps trả ' . ($t['res']['status'] ? 'HTTP ' . $t['res']['status'] . ($t['res']['location'] !== '' ? ', chuyển tới ' . short($t['res']['location'], 80) : '') : 'lỗi kết nối: ' . $t['res']['error']));
+            $found = $res['status'] === 200 ? gm_link_from($res['body']) : null;
+            if ($found === null) {
+                gm_fail($scan, $cell, $res['status'] === 200 ? 'Không thấy link dữ liệu trong trang Google Maps (trang đã đổi cấu trúc)' : 'Trang Google Maps trả ' . ($res['status'] ? 'HTTP ' . $res['status'] . ($res['location'] !== '' ? ', chuyển tới ' . short($res['location'], 80) : '') : 'lỗi kết nối: ' . $res['error']));
+                return 'did';
+            }
+            if (gm_view_check($found, $lat, $lng, $zoom) === 'center') {
+                gm_fail($scan, $cell, 'Trang Google Maps không mở đúng vị trí của ô (Google bỏ qua tọa độ trong địa chỉ)');
+                return 'did';
+            }
+            q('UPDATE gm_cells SET link = ?, link_at = ? WHERE id = ?', [$found, now(), $cell['id']]);
+            if (gm_tpl_on() && ($t = gm_template_from_link($found))) {
+                cache_set('gm:tpl:' . $lang, $t);
             }
             return 'did';
         }
 
-        // 2) Hỏi ô
-        $res = gm_http(gm_request_url($t['tpl'], $kw, $lat, $lng, (int) $cell['zoom'], (int) $cell['page'] * GM_PAGE), (string) $scan['lang']);
+        // Hỏi ô
+        $url = $mode === 'tpl' ? gm_request_url($tpl, $kw, $lat, $lng, $zoom, $page * GM_PAGE) : gm_base() . $link;
+        $res = gm_http($url, $lang);
         gm_count_call((int) $scan['id']);
         if (($why = gm_blocked($res)) !== '') {
             gm_block($why);
             return 'blocked';
         }
         $places = $res['status'] === 200 ? gm_parse($res['body']) : null;
-        if ($places === null && (int) $cell['page'] > 0 && in_array($res['status'], [200, 400, 404], true)) {
+        $reject = $places === null && in_array($res['status'], [200, 400, 404], true); // Google trả lời nhưng không nhận yêu cầu này
+        if ($mode === 'tpl' && $reject && $page > 0) {
             // Trang đầu của ô đọc được mà trang sau thì không: Google không nhận lật trang. Từ đây chỉ chia ô.
             q('UPDATE gm_scans SET paging = 0, fails = 0 WHERE id = ?', [$scan['id']]);
-            $made = (int) $cell['zoom'] < GM_MAX_ZOOM + 2 ? gm_split($scan, $cell) : 0;
-            q('UPDATE gm_cells SET status = ?, tries = 0, next_at = NULL WHERE id = ?', [$made ? 'split' : 'done', $cell['id']]);
+            $made = $zoom < GM_MAX_ZOOM + 2 ? gm_split($scan, $cell) : 0;
+            q('UPDATE gm_cells SET status = ?, tries = 0, next_at = NULL, link = NULL WHERE id = ?', [$made ? 'split' : 'done', $cell['id']]);
             gm_finish();
             return 'did';
         }
+        if ($mode === 'tpl' && $reject) {
+            // Yêu cầu dựng từ mẫu bị từ chối (mẫu cũ, hoặc Google chỉ còn nhận link có chữ ký): ô này đi lại theo link
+            // nguyên văn của trang ở lượt sau, không tính là lỗi của ô.
+            gm_tpl_result(false, $lang);
+            q('UPDATE gm_cells SET link = NULL, link_at = NULL, note = ? WHERE id = ?', [short('Yêu cầu dựng từ mẫu bị từ chối (HTTP ' . $res['status'] . ')', 190), $cell['id']]);
+            return 'did';
+        }
         if ($places === null) {
-            if (in_array($res['status'], [200, 400, 404], true)) {
-                cache_set('gm:tpl:' . $scan['lang'], null); // mẫu có thể đã cũ: lượt sau đọc lại từ trang Google Maps
+            if ($mode === 'link') {
+                q('UPDATE gm_cells SET link = NULL, link_at = NULL WHERE id = ?', [$cell['id']]);
             }
             gm_fail($scan, $cell, $res['status'] === 200 ? 'Google trả dữ liệu không đọc được (cấu trúc có thể đã đổi)' : ($res['status'] ? 'Google trả HTTP ' . $res['status'] : 'Lỗi kết nối: ' . $res['error']));
             return 'did';
+        }
+        if ($mode === 'tpl') {
+            gm_tpl_result(true, $lang);
         }
         [$fresh, $in] = gm_save_places($scan, $cell, $places);
         $fids         = array_column($places, 'fid');
         sort($fids);
         $sig    = $fids ? sha1(implode(',', $fids)) : null;
         $paging = (int) $scan['paging'] === 1;
-        if ($paging && (int) $cell['page'] > 0 && $sig !== null && $sig === $cell['sig']) {
+        if ($mode === 'tpl' && $paging && $page > 0 && $sig !== null && $sig === $cell['sig']) {
             // Trang sau giống hệt trang trước: Google không nhận lật trang. Từ đây chỉ chia ô.
             $paging = false;
             q('UPDATE gm_scans SET paging = 0 WHERE id = ?', [$scan['id']]);
         }
-        $next = gm_decide(count($places), $in, (int) $cell['page'], (int) $cell['zoom'], $paging);
-        $set  = [(int) $cell['found'] + count($places), (int) $cell['fresh'] + $fresh, $sig];
+        // Lật trang chỉ làm được khi đang có mẫu không chữ ký. Ô vừa hỏi bằng link nguyên văn mà đang ở trang sau (mẫu bị
+        // mất giữa chừng) thì coi như không lật trang được.
+        $canPage = $paging && ($mode === 'tpl' || ($page === 0 && gm_tpl($lang) !== null));
+        $next    = gm_decide(count($places), $in, $page, $zoom, $canPage);
+        $note    = null;
+        if ($next === 'split' && $mode === 'link' && gm_view_check($link, $lat, $lng, $zoom) === 'zoom') {
+            $next = 'done'; // Google không mở đúng mức zoom đã yêu cầu: chia nhỏ thêm cũng chỉ nhận lại cùng kết quả
+            $note = 'Google không nhận mức zoom ' . $zoom . ' cho ô này';
+        }
+        $set = [(int) $cell['found'] + count($places), (int) $cell['fresh'] + $fresh, $sig, $note];
         if ($next === 'page') {
-            q('UPDATE gm_cells SET found = ?, fresh = ?, sig = ?, page = page + 1, tries = 0, next_at = NULL WHERE id = ?', [...$set, $cell['id']]);
+            q('UPDATE gm_cells SET found = ?, fresh = ?, sig = ?, note = ?, page = page + 1, tries = 0, next_at = NULL, link = NULL WHERE id = ?', [...$set, $cell['id']]);
         } else {
             $made = $next === 'split' ? gm_split($scan, $cell) : 0;
-            q('UPDATE gm_cells SET found = ?, fresh = ?, sig = ?, status = ?, tries = 0, next_at = NULL WHERE id = ?', [...$set, $made ? 'split' : 'done', $cell['id']]);
+            q('UPDATE gm_cells SET found = ?, fresh = ?, sig = ?, note = ?, status = ?, tries = 0, next_at = NULL, link = NULL WHERE id = ?', [...$set, $made ? 'split' : 'done', $cell['id']]);
         }
-        if (((int) $scan['calls'] + 1) % GM_MAX_CALLS === 0) { // dừng ở mỗi mốc; bấm Quét tiếp thì chạy tới mốc kế
-            q("UPDATE gm_scans SET status = 'paused', reason = ? WHERE id = ?", ['Lượt quét đã dùng ' . lc_n(GM_MAX_CALLS) . ' lượt gọi. Hãy xem kết quả; nếu cần quét tiếp, bấm Quét tiếp.', $scan['id']]);
-        } elseif ((int) $scan['fails'] > 0) {
+        if ((int) $scan['fails'] > 0) {
             q('UPDATE gm_scans SET fails = 0 WHERE id = ?', [$scan['id']]);
         }
         gm_finish();

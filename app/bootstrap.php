@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.27.0';
-const APP_SCHEMA  = 26;
+const APP_VERSION = '0.27.1';
+const APP_SCHEMA  = 27;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -222,6 +222,8 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE urls ADD COLUMN paged INT NULL',
         'ALTER TABLE sites ADD COLUMN render_max INT NOT NULL DEFAULT 0',
         'ALTER TABLE sites ADD COLUMN crawl_files ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NULL',
+        // v0.27.1: link dữ liệu của trang Google Maps cho từng ô (app/Maps.php)
+        ...gm_columns(),
     ];
     foreach ($columns as $sql) {
         try {

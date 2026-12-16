@@ -28,7 +28,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Check ref domain | Số tên miền trỏ link về và điểm CC của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl tải về server (miễn phí, không qua API bên thứ ba); danh sách ref domain khi giữ file liên kết; lịch sử các lô đã tra | Chạy được (thử với dữ liệu giả lập) |
 | Quét domain từ website / Nhập file backlink | Quét một website (đọc sitemap.xml rồi đi theo link nội bộ, theo robots.txt, lọc đường dẫn, bỏ bản dịch, tối đa 30.000 trang, quét tiếp được) hoặc bản lưu Wayback Machine của nó (website đã chết, tối đa 1.000 trang), gom mọi tên miền nó trỏ link ra; hoặc đọc file backlink CSV/TSV của Ahrefs, Semrush, Majestic, Search Console. Tên tìm thấy vào lô Check tên miền, có số link, trang thấy link. Tên mua được tự lấy lịch sử Wayback: năm có bản lưu, tiêu đề cũ, dấu hiệu spam | Chạy được (thử với website và Wayback giả lập) |
 | Tìm email website | Nhập danh sách website (tối đa 1.000), mở trang chủ (cả footer) và tối đa 4 trang liên hệ / giới thiệu, lấy email, số điện thoại, Facebook / Zalo công khai; nhận email bị Cloudflare che, dạng [at]; theo robots.txt. Chép toàn bộ email, xuất Excel (2 trang: theo website, theo email) | Chạy được (thử với website giả lập) |
-| Quét Google Maps | Gom địa điểm của một từ khóa trong một tỉnh, thành phố hoặc quốc gia: tên, danh mục, điện thoại, website, số sao, số đánh giá, địa chỉ; ranh giới từ OpenStreetMap; lưới ô tự chia nhỏ ở khu đông địa điểm; gửi website sang Tìm email website; xuất Excel / CSV. Miễn phí, không cần API. Dừng hẳn khi Google báo giới hạn | Chạy được với máy giả lập và một câu trả lời thật của Google Maps; chưa quét thật một khu vực từ VPS |
+| Quét Google Maps | Gom địa điểm của một từ khóa trong một tỉnh, thành phố hoặc quốc gia: tên, danh mục, điện thoại, website, số sao, số đánh giá, địa chỉ; ranh giới từ OpenStreetMap; lưới ô tự chia nhỏ ở khu đông địa điểm; gửi website sang Tìm email website; xuất Excel / CSV. Miễn phí, không cần API. Dừng hẳn khi Google báo giới hạn | Chạy được với máy giả lập và hai câu trả lời thật của Google Maps; chưa quét thật một khu vực từ VPS |
 | Report | Link báo cáo chỉ xem cho khách, không cần đăng nhập, in ra PDF được; thu hồi bằng cách tạo link mới | Chạy được |
 
 Chưa có trong bản này: PageSpeed và Core Web Vitals, chấm điểm nội dung theo từ khóa, so sánh giữa các lần quét, gửi báo cáo định kỳ.
@@ -48,7 +48,7 @@ app/Marks.php      trạng thái xử lý của từng lỗi
 app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
 app/Render.php     dựng trang bằng Chrome không giao diện (render JavaScript), so HTML gốc với trang đã dựng
 bin/render-check.php  kiểm tra máy chủ có dựng trang được không, dựng thử một URL
-bin/maps-check.php    kiểm tra máy chủ có lấy được dữ liệu Google Maps không (4 yêu cầu thử)
+bin/maps-check.php    kiểm tra máy chủ có lấy được dữ liệu Google Maps không, và bằng cách nào (5 đến 7 yêu cầu thử)
 app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
@@ -120,6 +120,18 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.27.1
+
+Chạy trên VPS 103.195.238.177, sau khi đã merge pull request của v0.27.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 27 (2 cột mới). Sau đó chạy lại lệnh kiểm tra, cũng trên VPS 103.195.238.177 (5 đến 7 yêu cầu tới Google, khoảng 35 giây):
+
+```bash
+php /www/wwwroot/tool.backlinkaz.com/bin/maps-check.php
+```
+
+- Ba dòng KẾT QUẢ cuối cho biết: link nguyên văn của trang có hoạt động không (và link có chữ ký hay không), dựng từ mẫu có hoạt động không, và máy chủ quét được theo cách nào.
+- "Quét được từ máy chủ này, theo cách 2 lượt gọi mỗi ô": công cụ đi theo link của từng trang, không lật trang. Số lượt gọi nhiều hơn khoảng 3 đến 5 lần so với cách dựng từ mẫu; nên quét khu vực nhỏ hoặc từ khóa hẹp trước.
+- Lượt quét đã tạo ở v0.27.0 và đang ở trạng thái "Dừng vì lỗi": mở lượt quét, bấm "Thử lại".
 
 ## Nâng cấp lên v0.27.0
 
