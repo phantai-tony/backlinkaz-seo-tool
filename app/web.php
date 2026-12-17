@@ -92,6 +92,7 @@ function route(): void
         // Check index và Check link là một mục từ v0.29.0: địa chỉ cũ chuyển về mục chung
         $path === '/index-check' => $post ? do_lc_create() : redirect('/link-check'),
         $path === '/link-check' => $post ? do_lc_create() : page_lc_list(),
+        $path === '/link-check/delete' && $post => do_lc_bulk_delete(),
         $path === '/settings/serper' => $post ? do_lc_settings() : page_lc_settings(),
         (bool) preg_match('#^/lr/([a-f0-9]{48})$#', $path, $m) => page_lc_report($m[1]),
         (bool) preg_match('#^/batches/(\d+)$#', $path, $m) => page_lc_batch((int) $m[1]),

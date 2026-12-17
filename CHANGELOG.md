@@ -2,6 +2,20 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.29.1 (17/12/2026)
+
+Xóa lô trong Check link & index: xóa nhiều lô một lần và nút xóa rõ ràng ở từng lô.
+
+- **Ô tick ở đầu mỗi dòng của danh sách lô**, kèm ô chọn tất cả lô của trang. Dòng đã tick được tô nền.
+- **Nút "Xóa lô đã chọn"** phía trên danh sách: bật khi có ít nhất một lô được tick và ghi luôn số lô ("Xóa 3 lô đã chọn"). Xóa cả link, kết quả và lịch sử check của các lô đó.
+- **Nút "Xóa lô" ở cuối mỗi dòng** để xóa riêng một lô ngay tại danh sách.
+- **Trang lô có nút "Xóa lô" ở đầu trang**, cạnh Xuất Excel và Xuất CSV. Nút ở cuối trang vẫn còn và đổi từ dòng chữ thành nút.
+- Mọi lần xóa đều hỏi lại trước: câu hỏi ghi tên lô hoặc số lô, số link, và nhắc khi lô có link báo cáo đã gửi khách. Bấm Hủy thì không xóa gì.
+- Chỉ xóa được lô của chính tài khoản đang đăng nhập. Lô đã xóa không khôi phục được.
+- Danh sách lô vẫn vừa khung ở màn hình 1280 px sau khi thêm hai cột: tiêu đề cột dài tự xuống hai dòng.
+- Mở trang danh sách vượt quá số trang (ví dụ sau khi xóa hết lô của trang cuối) thì chuyển về trang cuối còn lô.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 30).
+
 ## v0.29.0 (17/12/2026)
 
 **Check index và Check link gộp thành một mục "Check link & index".** Hai mục vốn dùng chung một bộ máy; bản này gộp giao diện, mẫu báo cáo và cách chọn kiểu check.

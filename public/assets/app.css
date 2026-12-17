@@ -500,6 +500,21 @@ a.src{display:inline-block}
 .lc-mode small.hint{display:block;font-weight:400}
 .lc-name a b{font-weight:600}
 .lc-list td{vertical-align:middle}
+.lc-list tr.picked td{background:#f4f7fe}
+.lc-blist th,.lc-blist td{padding-left:9px;padding-right:9px}
+.lc-blist th:first-child,.lc-blist td:first-child{padding-left:14px}
+.lc-blist th:last-child,.lc-blist td:last-child{padding-right:14px}
+.lc-blist th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.lc-blist th.tick,.lc-blist td.tick{width:36px}
+.lc-blist .lc-name{min-width:170px}
+.lc-blist .lc-bar{width:48px}
+.lc-rowdel{padding:5px 10px;font-size:13px}
+.lc-batchbar{margin-bottom:10px}
+.lc-batchbar .lc-idle{flex:1 1 auto}
+.lc-batchbar .btn.lc-danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.lc-batchbar .btn.lc-danger:hover{background:#991b1b;border-color:#991b1b}
+.lc-batchbar .btn.lc-danger[disabled]{background:var(--surface);border-color:#f0beb8;color:var(--bad);opacity:.55;cursor:not-allowed}
+.lc-headform{display:inline-flex;margin:0}
 .lc-bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:var(--soft);vertical-align:middle;overflow:hidden;margin-right:4px}
 .lc-bar i{display:block;height:100%;background:#22a55a}
 .lc-kpis small{display:block;color:var(--mut);font-size:12px;margin-top:1px}

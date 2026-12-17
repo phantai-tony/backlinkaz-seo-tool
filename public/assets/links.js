@@ -77,6 +77,28 @@
     run();
   }
 
+  // Trang danh sách lô: tick nhiều lô rồi xóa một lần
+  var batches = $('form[data-lc-batches]');
+  if (batches) {
+    var bbar = $('.lc-bulkbar', batches), bcnt = $('[data-lc-picked]', batches), bdel = $('[data-lc-batches-del]', batches), ball = $('[data-checkall]', batches);
+    var bsync = function () {
+      var boxes = Array.prototype.slice.call(batches.querySelectorAll('input[name="ids[]"]'));
+      var on = boxes.filter(function (c) { return c.checked; });
+      var n = on.length, links = on.reduce(function (t, c) { return t + (parseInt(c.getAttribute('data-links'), 10) || 0); }, 0);
+      if (bcnt) { bcnt.textContent = fmt(n); }
+      if (bdel) {
+        bdel.disabled = !n;
+        bdel.textContent = n ? 'Xóa ' + fmt(n) + ' lô đã chọn' : 'Xóa lô đã chọn';
+        bdel.setAttribute('data-lc-confirm', 'Xóa ' + fmt(n) + ' lô đã chọn (' + fmt(links) + ' link) cùng toàn bộ kết quả và lịch sử check? Link báo cáo đã gửi khách của các lô này sẽ không mở được nữa. Không hoàn tác được.');
+      }
+      if (bbar) { bbar.classList.toggle('active', n > 0); }
+      if (ball) { ball.checked = n > 0 && n === boxes.length; ball.indeterminate = n > 0 && n < boxes.length; }
+      boxes.forEach(function (c) { var tr = c.closest('tr'); if (tr) { tr.classList.toggle('picked', c.checked); } });
+    };
+    batches.addEventListener('change', bsync);
+    bsync();
+  }
+
   // Tick ô đầu dòng để chọn link: check lại, đánh dấu kết quả, xóa.
   var bulk = $('form[data-lc-bulk]');
   if (bulk) {
