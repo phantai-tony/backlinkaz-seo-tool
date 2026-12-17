@@ -123,6 +123,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.29.1
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.29.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Không đổi cơ sở dữ liệu.
+
+Check link & index: danh sách lô có ô tick, nút "Xóa lô đã chọn" và nút "Xóa lô" ở từng dòng; trang lô có nút "Xóa lô" ở đầu trang. Lô đã xóa không khôi phục được, kể cả link báo cáo đã gửi khách.
+
 ## Nâng cấp lên v0.29.0
 
 **Check index và Check link gộp thành một mục "Check link & index".** Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.29.0:

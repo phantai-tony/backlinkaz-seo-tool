@@ -197,6 +197,12 @@ function lc_mode_field(string $mode, bool $noKey): string
     return $h . '</fieldset>';
 }
 
+/** Câu hỏi xác nhận trước khi xóa một lô: nói rõ mất gì và không hoàn tác được. */
+function lc_delete_ask(string $name, int $links, bool $shared): string
+{
+    return 'Xóa lô “' . $name . '” (' . lc_n($links) . ' link) cùng toàn bộ kết quả và lịch sử check?' . ($shared ? ' Link báo cáo đã gửi khách của lô này sẽ không mở được nữa.' : '') . ' Không hoàn tác được.';
+}
+
 /* ---------- Danh sách lô + tạo lô mới ---------- */
 
 function page_lc_list(): void
@@ -207,6 +213,10 @@ function page_lc_list(): void
     $per    = 30;
     $page   = max(1, (int) ($_GET['p'] ?? 1));
     $total  = (int) val('SELECT COUNT(*) FROM lc_batches WHERE user_id = ?', [$user['id']]);
+    $pages  = max(1, (int) ceil($total / $per));
+    if ($page > $pages) {
+        redirect(lc_home(), $pages > 1 ? ['p' => $pages] : []); // vd. vừa xóa hết các lô của trang cuối
+    }
     $list   = rows('SELECT * FROM lc_batches WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
     $cnt    = $queue = $scCnt = [];
     if ($list) {
@@ -239,15 +249,24 @@ function page_lc_list(): void
     $f .= '<p class="lc-actions"><button class="btn">Tạo lô và bắt đầu check</button></p></form></section>';
     $h .= $f;
 
-    $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã check <span class="muted">(' . lc_n($total) . ')</span></h2></div><table class="lc-list"><thead><tr><th>Ngày tạo</th><th>Lô</th><th class="num">Số link</th>'
+    // Một form bọc cả bảng: tick nhiều lô rồi "Xóa lô đã chọn" (gửi về /link-check/delete), hoặc bấm "Xóa lô" ở từng dòng (formaction riêng của lô đó)
+    $h .= '<form method="post" action="' . e(url('/link-check/delete')) . '" data-lc-batches>' . csrf_field() . '<input type="hidden" name="p" value="' . $page . '">';
+    if ($list) {
+        $h .= '<div class="bulkbar lc-bulkbar lc-batchbar"><span class="lc-idle hint">Tick ô đầu dòng để chọn nhiều lô rồi xóa một lần. Nút “Xóa lô” ở cuối mỗi dòng xóa riêng lô đó.</span>'
+            . '<span class="lc-on">Đã chọn <b data-lc-picked>0</b> lô.</span>'
+            . '<button class="btn lc-danger" type="submit" data-lc-batches-del disabled>Xóa lô đã chọn</button></div>';
+    }
+    $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã check <span class="muted">(' . lc_n($total) . ')</span></h2></div><table class="lc-list lc-blist"><thead><tr>'
+        . '<th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả lô trên trang này"></th><th>Ngày tạo</th><th>Lô</th><th class="num">Số link</th>'
         . '<th class="num" title="Mã 2xx">Hoạt động</th><th class="num" title="Mã 3xx">Chuyển hướng</th><th class="num" title="Mã 4xx, 5xx hoặc không kết nối được">Lỗi</th>'
-        . '<th class="num">Đã index</th><th class="num">Chưa index</th><th>Tỷ lệ index</th><th>Tình trạng</th></tr></thead><tbody>';
+        . '<th class="num">Đã index</th><th class="num">Chưa index</th><th>Tỷ lệ index</th><th>Tình trạng</th><th>Xóa</th></tr></thead><tbody>';
     foreach ($list as $b) {
         $n     = ($cnt[(int) $b['id']] ?? []) + array_fill_keys(array_keys(LC_VERDICTS), 0);
         $tot   = array_sum($n);
         $alive = $n['indexed'] + $n['not_indexed'] + $n['redirect'] + $n['noindex'];
         $qn    = $queue[(int) $b['id']] ?? 0;
-        $h    .= '<tr><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(lc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>'
+        $h    .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $b['id'] . '" data-links="' . (int) $tot . '" aria-label="Chọn lô ' . e($b['name']) . '"></td>'
+            . '<td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(lc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>'
             . ((string) $b['client'] !== '' || (string) $b['target_domain'] !== '' ? '<small class="cellnote">' . e(implode(' · ', array_filter([(string) $b['client'], (string) $b['target_domain']]))) . '</small>' : '') . '</td><td class="num">' . lc_n($tot) . '</td>';
         $scn  = $scCnt[(int) $b['id']] ?? [];
         $errN = ($scn['4xx'] ?? 0) + ($scn['5xx'] ?? 0) + ($scn['err'] ?? 0);
@@ -259,12 +278,14 @@ function page_lc_list(): void
         } else {
             $h .= '<td class="muted">—</td>';
         }
-        $h .= '<td class="nowrap">' . ($qn ? lc_badge('Đang check ' . lc_n($tot - $qn) . '/' . lc_n($tot), 'warning') : ($n['error'] ? lc_badge(lc_n($n['error']) . ' link lỗi', 'serious') : lc_badge('Xong', 'good'))) . '</td></tr>';
+        $h .= '<td class="nowrap">' . ($qn ? lc_badge('Đang check ' . lc_n($tot - $qn) . '/' . lc_n($tot), 'warning') : ($n['error'] ? lc_badge(lc_n($n['error']) . ' link lỗi', 'serious') : lc_badge('Xong', 'good'))) . '</td>'
+            . '<td class="nowrap"><button class="btn quiet lc-danger lc-rowdel" type="submit" formaction="' . e(lc_url((int) $b['id'], '/delete')) . '" data-lc-confirm="' . e(lc_delete_ask((string) $b['name'], $tot, (string) ($b['share_token'] ?? '') !== ''))
+            . '" aria-label="Xóa lô ' . e($b['name']) . '">Xóa lô</button></td></tr>';
     }
     if (!$list) {
-        $h .= '<tr><td colspan="10" class="muted">Chưa có lô nào. Dán danh sách link vào ô phía trên để bắt đầu.</td></tr>';
+        $h .= '<tr><td colspan="12" class="muted">Chưa có lô nào. Dán danh sách link vào ô phía trên để bắt đầu.</td></tr>';
     }
-    $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url(lc_home(), $p > 1 ? ['p' => $p] : []));
+    $h .= '</tbody></table></section></form>' . lc_pager($total, $page, $per, fn(int $p) => url(lc_home(), $p > 1 ? ['p' => $p] : []));
 
     $actions = $user['is_admin'] ? '<a class="btn quiet" href="' . e(url('/settings/serper')) . '">' . icon('settings') . 'Cài đặt Serper</a>' : '';
     render('Check link & index', $h, ['nav' => 'linkcheck', 'tool' => 'linkcheck',
@@ -335,7 +356,9 @@ function page_lc_batch(int $id): void
         e(LC_INDEX_MODES[$mode][0]),
         'Đã dùng ' . lc_n($s['queries']) . ' truy vấn Serper',
     ])) . '</p>';
-    $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>';
+    $ask     = lc_delete_ask((string) $b['name'], (int) $s['total'], (string) ($b['share_token'] ?? '') !== '');
+    $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>'
+        . '<form method="post" action="' . e(lc_url($id, '/delete')) . '" class="lc-headform" data-confirm="' . e($ask) . '">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lô</button></form>';
 
     $h = '';
     if ($c['api_key'] === '' && $mode !== 'none') {
@@ -427,7 +450,7 @@ function page_lc_batch(int $id): void
 
     $h .= '<details class="panel lc-add"><summary><b>Thêm link vào lô này</b></summary><form method="post" action="' . e(lc_url($id, '/add')) . '">' . csrf_field()
         . '<label>Mỗi dòng một link (link đã có trong lô tự bỏ)<textarea name="links" rows="6" required spellcheck="false"></textarea></label><p class="lc-actions"><button class="btn">Thêm và check</button></p></form></details>';
-    $h .= '<section class="panel foot"><span class="hint">Xóa lô thì mất toàn bộ kết quả và link báo cáo đã gửi khách.</span><form method="post" action="' . e(lc_url($id, '/delete')) . '" data-confirm="Xóa lô “' . e($b['name']) . '” cùng toàn bộ kết quả? Link báo cáo đã gửi khách cũng mất.">' . csrf_field() . '<button class="textbtn danger">Xóa lô</button></form></section>';
+    $h .= '<section class="panel foot"><span class="hint">Xóa lô thì mất toàn bộ kết quả và link báo cáo đã gửi khách.</span><form method="post" action="' . e(lc_url($id, '/delete')) . '" data-confirm="' . e($ask) . '">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lô</button></form></section>';
 
     render($b['name'], $h, ['nav' => 'linkcheck', 'tool' => 'linkcheck', 'sub' => $sub, 'actions' => $actions, 'js' => 'links.js',
         'crumbs' => [['Index & backlink', '/tools'], ['Check link & index', lc_home()]]]);
@@ -657,6 +680,32 @@ function do_lc_delete(int $id): never
     db()->commit();
     flash('Đã xóa lô “' . $b['name'] . '”.');
     redirect(lc_home());
+}
+
+/** Xóa các lô đã tick ở trang danh sách. Chỉ xóa lô của chính tài khoản đang đăng nhập; id của tài khoản khác bị bỏ qua. */
+function do_lc_bulk_delete(): never
+{
+    $user = lc_require();
+    $back = max(1, (int) ($_POST['p'] ?? 1)) > 1 ? ['p' => (int) $_POST['p']] : [];
+    $ids  = array_slice(lc_ticked(), 0, 500);
+    if (!$ids) {
+        flash('Chưa tick lô nào để xóa.', 'err');
+        redirect(lc_home(), $back);
+    }
+    $own = array_map('intval', array_column(rows('SELECT id FROM lc_batches WHERE user_id = ? AND id IN (' . implode(',', $ids) . ')', [$user['id']]), 'id'));
+    if (!$own) {
+        flash('Không tìm thấy lô nào đã tick trong tài khoản của bạn. Có thể lô đã bị xóa trước đó.', 'err');
+        redirect(lc_home(), $back);
+    }
+    $in    = implode(',', $own);
+    $links = (int) val("SELECT COUNT(*) FROM lc_links WHERE batch_id IN ($in)");
+    db()->beginTransaction();
+    q("DELETE FROM lc_checks WHERE link_id IN (SELECT id FROM lc_links WHERE batch_id IN ($in))");
+    q("DELETE FROM lc_links WHERE batch_id IN ($in)");
+    q("DELETE FROM lc_batches WHERE id IN ($in) AND user_id = ?", [$user['id']]);
+    db()->commit();
+    flash('Đã xóa ' . lc_n(count($own)) . ' lô (' . lc_n($links) . ' link).');
+    redirect(lc_home(), $back);
 }
 
 function do_lc_export(int $id): never
