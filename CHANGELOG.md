@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.28.2 (17/12/2026)
+
+- **Phân tích tên miền: mỗi tiêu đề cột là một nút sắp xếp nhìn thấy rõ.** Cả 9 cột đều có nút viền riêng kèm biểu tượng hai mũi tên lên xuống, không còn chỉ là dòng chữ. Nút đang dùng có nền xanh, mũi tên đậm chỉ chiều đang xếp (lên là tăng dần, xuống là giảm dần).
+- Rê chuột vào nút hiện chú thích "Bấm để xếp theo …". Cách xếp, tệp xuất và đường dẫn giữ nguyên như v0.28.1.
+- Màn hình hẹp hơn (khoảng 1100 px) thì chữ trong nút tự xuống dòng để bảng vẫn vừa khung; trên điện thoại bảng cuộn ngang như trước.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 29), không gọi thêm API, không tốn credit.
+
 ## v0.28.1 (17/12/2026)
 
 - **Phân tích tên miền: bấm tiêu đề cột để sắp xếp.** Xếp được theo mọi cột: Tên miền, Ref domain, Backlink, Điểm uy tín, Traffic / tháng, Từ khóa, Traffic VN, Nước chính. Bấm lần nữa để đổi chiều tăng hoặc giảm; cột đang xếp có mũi tên ▲ hoặc ▼. Bấm # để về thứ tự nhập.
