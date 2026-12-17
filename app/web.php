@@ -89,8 +89,9 @@ function route(): void
         (bool) preg_match('#^/google/(\d+)/disconnect$#', $path, $m) && $post => do_google_disconnect((int) $m[1]),
         $path === '/sites/add' && $post => do_site_add(),
         $path === '/cron' => do_web_cron(),
-        $path === '/index-check' => $post ? do_lc_create('index') : page_lc_list('index'),
-        $path === '/link-check' => $post ? do_lc_create('link') : page_lc_list('link'),
+        // Check index và Check link là một mục từ v0.29.0: địa chỉ cũ chuyển về mục chung
+        $path === '/index-check' => $post ? do_lc_create() : redirect('/link-check'),
+        $path === '/link-check' => $post ? do_lc_create() : page_lc_list(),
         $path === '/settings/serper' => $post ? do_lc_settings() : page_lc_settings(),
         (bool) preg_match('#^/lr/([a-f0-9]{48})$#', $path, $m) => page_lc_report($m[1]),
         (bool) preg_match('#^/batches/(\d+)$#', $path, $m) => page_lc_batch((int) $m[1]),

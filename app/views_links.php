@@ -1,12 +1,10 @@
 <?php
 /**
- * Check index / Check link: danh sách lô, tạo lô, trang một lô, cài đặt Serper, báo cáo gửi khách.
+ * Check link & index (một mục từ v0.29.0; trước là Check index và Check link): danh sách lô, tạo lô, trang một lô, cài đặt Serper, báo cáo gửi khách.
  * Phần xử lý nằm ở app/LinkCheck.php. Mọi giá trị lấy từ link, trang web hay người dùng đều đi qua e().
  */
 declare(strict_types=1);
 
-const LC_LIVE_LABELS = ['live' => 'Trang hoạt động', 'redirect' => 'Chuyển hướng', 'dead' => 'Trang lỗi / không tồn tại',
-    'blocked' => 'Chưa xác định được', 'skipped' => 'Không kiểm tra'];
 
 function lc_badge(string $label, string $kind): string
 {
@@ -25,10 +23,10 @@ function lc_url(int $id, string $more = '', array $query = []): string
     return url('/batches/' . $id . $more, $query);
 }
 
-/** Trang danh sách của loại lô. */
-function lc_home(string $kind): string
+/** Trang danh sách lô. Từ v0.29.0 Check index và Check link là một mục; tham số chỉ còn để các chỗ gọi cũ không lỗi. */
+function lc_home(string $kind = ''): string
 {
-    return $kind === 'link' ? '/link-check' : '/index-check';
+    return '/link-check';
 }
 
 /** Người dùng được dùng chức năng này, hoặc trang báo không có quyền. */
@@ -37,7 +35,7 @@ function lc_require(): array
     $u = require_login();
     if (!lc_allowed($u)) {
         http_response_code(403);
-        render('Check index', '<section class="panel empty"><h2>Tài khoản chưa được dùng chức năng này</h2><p>Check index và Check link dùng credit Serper của hệ thống. Quản trị viên bật cho mọi tài khoản ở trang Cài đặt Serper.</p></section>', ['nav' => 'indexcheck']);
+        render('Check link & index', '<section class="panel empty"><h2>Tài khoản chưa được dùng chức năng này</h2><p>Check link &amp; index dùng credit Serper của hệ thống. Quản trị viên bật cho mọi tài khoản ở trang Cài đặt Serper.</p></section>', ['nav' => 'linkcheck']);
         exit;
     }
     return $u;
@@ -50,7 +48,7 @@ function lc_link_html(string $url): string
     return '<a class="lc-url" href="' . e($href) . '" target="_blank" rel="noopener noreferrer nofollow" title="' . e($url) . '">' . e(preg_replace('#^https?://#i', '', $url)) . '</a>';
 }
 
-/** Ô "Mã trạng thái" (Check link): mã đầu tiên + ý nghĩa, rồi từng bước chuyển hướng tới đích. */
+/** Ô "Mã trạng thái": mã đầu tiên + ý nghĩa, rồi từng bước chuyển hướng tới đích. */
 function lc_status_cell(array $l): string
 {
     if ($l['first_code'] === null) {
@@ -98,23 +96,21 @@ function lc_verdict_cell(array $l): string
 /** Các ô của một dòng link (trang lô và cập nhật trực tiếp khi đang chạy). */
 function lc_row_html(array $l, array $b, int $no): string
 {
-    $isLink = $b['kind'] === 'link';
-    $meta   = '';
-    if ($l['matched_url']) {
-        $meta .= '<small class="cellnote">Google index: ' . lc_link_html((string) $l['matched_url']) . '</small>';
-    }
-    if ($l['final_url'] && $l['final_url'] !== $l['matched_url']) {
-        $meta .= '<small class="cellnote">Chuyển tới: ' . lc_link_html((string) $l['final_url']) . '</small>';
-    }
-    $g    = lc_google_url((string) $l['url']);
-    $live = LC_LIVE_LABELS[$l['live_status'] ?? ''] ?? '';
+    // Google index một địa chỉ khác link đã nhập (vd. bản có www, có tham số ngôn ngữ) thì ghi địa chỉ đó dưới link.
+    // Trang đích khi chuyển hướng không ghi ở đây nữa: từng bước đã nằm ở cột Mã trạng thái.
+    $shown = lc_norm((string) $l['url']);
+    $match = $l['matched_url'] ? lc_norm((string) $l['matched_url']) : null;
+    $meta  = $l['matched_url'] && (!$shown || !$match || $shown['key'] !== $match['key']) ? '<small class="cellnote">Google index: ' . lc_link_html((string) $l['matched_url']) . '</small>' : '';
+    // Ghi chú của lần check nằm ngay dưới link (trước v0.29.0 là một cột riêng ở cuối bảng, phải cuộn ngang mới thấy)
+    $noteTxt = lc_note_text($l['note']);
+    $meta   .= $noteTxt !== '' ? '<small class="cellnote lc-rownote">' . e($noteTxt) . '</small>' : '';
+    $g       = lc_google_url((string) $l['url']);
     $h    = '<td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $l['id'] . '" aria-label="Chọn link ' . e((string) $l['url']) . '"></td>'
         . '<td class="num muted lc-no">' . $no . '</td>'
-        . '<td class="lc-link">' . lc_link_html((string) $l['url']) . ($isLink ? '' : $meta) . '</td>'
-        . ($isLink ? '<td class="lc-status">' . lc_status_cell($l) . '</td>' : '')
+        . '<td class="lc-link">' . lc_link_html((string) $l['url']) . $meta . '</td>'
+        . '<td class="lc-status">' . lc_status_cell($l) . '</td>'
         . '<td class="lc-vcell">' . lc_verdict_cell($l) . '</td>'
-        . '<td class="nowrap">' . ($g ? '<a href="' . e($g) . '" target="_blank" rel="noopener noreferrer" title="Mở Google với truy vấn site: của link này để tự kiểm tra">site: ↗</a>' : '<span class="muted">—</span>') . '</td>'
-        . ($isLink ? '' : '<td class="nowrap"' . ($live ? ' title="' . e($live) . '"' : '') . '>' . ($l['http_code'] ? (int) $l['http_code'] : '—') . '</td>');
+        . '<td class="nowrap">' . ($g ? '<a href="' . e($g) . '" target="_blank" rel="noopener noreferrer" title="Mở Google với truy vấn site: của link này để tự kiểm tra">site: ↗</a>' : '<span class="muted">—</span>') . '</td>';
     if ((string) $b['target_domain'] !== '') {
         if ($l['link_found'] === null) {
             $h .= '<td class="muted">—</td>';
@@ -124,11 +120,11 @@ function lc_row_html(array $l, array $b, int $no): string
             $h .= '<td class="nowrap muted" title="Không thấy link trong mã HTML tải về. Trang dựng nội dung bằng JavaScript thì cần mở tay để xem.">Không thấy</td>';
         }
     }
-    $when = $l['last_checked_at'] ? e(lc_dt($l['last_checked_at'])) : '<span class="muted">—</span>';
+    $when = $l['last_checked_at'] ? e(lc_dt($l['last_checked_at'], 'd/m/Y')) . '<small class="cellnote">' . e(lc_dt($l['last_checked_at'], 'H:i')) . '</small>' : '<span class="muted">—</span>';
     $next = ($l['next_check_at'] && strtotime($l['next_check_at'] . ' UTC') > time() + 60) ? 'Tự check lại ngày ' . lc_dt($l['next_check_at'], 'd/m/Y') : 'Không hẹn tự check lại';
     $del  = '<td><button class="textbtn danger" type="submit" name="del" value="' . (int) $l['id'] . '" formaction="' . e(lc_url((int) $b['id'], '/remove')) . '"'
         . ' data-lc-confirm="Xóa link này khỏi lô? Kết quả và lịch sử check của link cũng bị xóa, không hoàn tác được." aria-label="Xóa link ' . e((string) $l['url']) . '">Xóa</button></td>';
-    return $h . '<td class="nowrap" title="' . e($next) . '">' . $when . '</td>' . $del . '<td class="lc-note"><small>' . e(lc_note_text($l['note'])) . '</small></td>';
+    return $h . '<td class="nowrap" title="' . e($next) . '">' . $when . '</td>' . $del;
 }
 
 /** Dãy số liệu tổng hợp của một lô. */
@@ -183,13 +179,13 @@ function lc_credit_line(array $c): string
         . (current_user()['is_admin'] ? ' · <a href="' . e(url('/settings/serper')) . '">Quản lý tài khoản Serper</a>' : '') . '</p>';
 }
 
-function lc_no_key_note(bool $isLink = false): string
+function lc_no_key_note(): string
 {
-    return '<div class="flash warn" role="status">' . ($isLink ? 'Chưa nhập API key Serper nên chỉ check được tình trạng link, chưa check index được. ' : 'Chưa nhập API key Serper nên chưa check được. ')
+    return '<div class="flash warn" role="status">Chưa nhập API key Serper nên chỉ check được tình trạng link, chưa check index được. '
         . (current_user()['is_admin'] ? '<a href="' . e(url('/settings/serper')) . '">Mở Cài đặt Serper</a> để nhập key.' : 'Nhờ quản trị viên nhập key ở trang Cài đặt Serper.') . '</div>';
 }
 
-/** Check link: chọn kiểu check (có hỏi Google hay chỉ check tình trạng link). */
+/** Chọn kiểu check của một lô: check index link còn sống, mọi link, hay chỉ check tình trạng link (LC_INDEX_MODES). */
 function lc_mode_field(string $mode, bool $noKey): string
 {
     $h = '<fieldset class="radios lc-mode"><legend>Kiểu check</legend>';
@@ -203,16 +199,15 @@ function lc_mode_field(string $mode, bool $noKey): string
 
 /* ---------- Danh sách lô + tạo lô mới ---------- */
 
-function page_lc_list(string $kind): void
+function page_lc_list(): void
 {
     $user   = lc_require();
     $c      = lc_cfg();
-    $isLink = $kind === 'link';
     $noKey  = $c['api_key'] === '';
     $per    = 30;
     $page   = max(1, (int) ($_GET['p'] ?? 1));
-    $total  = (int) val('SELECT COUNT(*) FROM lc_batches WHERE user_id = ? AND kind = ?', [$user['id'], $kind]);
-    $list   = rows('SELECT * FROM lc_batches WHERE user_id = ? AND kind = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id'], $kind]);
+    $total  = (int) val('SELECT COUNT(*) FROM lc_batches WHERE user_id = ?', [$user['id']]);
+    $list   = rows('SELECT * FROM lc_batches WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
     $cnt    = $queue = $scCnt = [];
     if ($list) {
         $in = implode(',', array_map(fn($b) => (int) $b['id'], $list));
@@ -222,38 +217,31 @@ function page_lc_list(string $kind): void
         foreach (rows("SELECT batch_id, COUNT(*) n FROM lc_links WHERE batch_id IN ($in) AND next_check_at IS NOT NULL AND next_check_at <= ? GROUP BY batch_id", [now()]) as $r) {
             $queue[(int) $r['batch_id']] = (int) $r['n'];
         }
-        if ($isLink) {
-            foreach (rows('SELECT batch_id, ' . LC_SC_SQL . " sc, COUNT(*) n FROM lc_links WHERE batch_id IN ($in) AND first_code IS NOT NULL GROUP BY batch_id, 2") as $r) {
-                $scCnt[(int) $r['batch_id']][$r['sc']] = (int) $r['n'];
-            }
+        foreach (rows('SELECT batch_id, ' . LC_SC_SQL . " sc, COUNT(*) n FROM lc_links WHERE batch_id IN ($in) AND first_code IS NOT NULL GROUP BY batch_id, 2") as $r) {
+            $scCnt[(int) $r['batch_id']][$r['sc']] = (int) $r['n'];
         }
     }
     $days = lc_schedule($c);
 
     $h = cron_note();
-    $h .= $isLink
-        ? '<p class="hint lc-intro">Dán danh sách link. Công cụ mở từng link như trình duyệt để lấy <b>mã trạng thái thật</b> (200, 301, 302, 403, 404, 410, 500, 503…) và <b>chuỗi chuyển hướng</b> (301 → trang mới → 200), và tùy chọn hỏi Google qua Serper xem link đã được index chưa. Chọn “Chỉ check tình trạng link” thì không tốn credit Serper.</p>'
-        : '<p class="hint lc-intro">Dán danh sách link bàn giao (Entity, Textlink báo, Báo PR…). Công cụ hỏi Google từng link qua Serper rồi trả bảng kết quả và link báo cáo gửi khách. Công cụ không truy cập Google trực tiếp nên máy chủ không bị chặn.</p>';
-    $h .= $noKey ? lc_no_key_note($isLink) : lc_credit_line($c);
+    $h .= '<p class="hint lc-intro">Dán danh sách link bàn giao (Entity, Textlink báo, Báo PR…) hoặc bất kỳ danh sách link nào. Công cụ mở từng link như trình duyệt để lấy <b>mã trạng thái thật</b> (200, 301, 404, 503…) và <b>chuỗi chuyển hướng</b>, '
+        . 'rồi hỏi Google qua Serper xem link đã được <b>index</b> chưa. Công cụ không truy cập Google trực tiếp nên máy chủ không bị chặn. Chọn “Chỉ check tình trạng link” thì không tốn credit Serper.</p>';
+    $h .= $noKey ? lc_no_key_note() : lc_credit_line($c);
 
-    $f  = '<section class="panel" id="new"><h2>' . ($isLink ? 'Check link mới' : 'Tạo lô check mới') . '</h2><form method="post" action="' . e(url(lc_home($kind))) . '" class="lc-new">' . csrf_field();
+    $f  = '<section class="panel" id="new"><h2>Tạo lô check mới</h2><form method="post" action="' . e(url(lc_home())) . '" class="lc-new">' . csrf_field();
     $f .= '<label>Danh sách link, mỗi dòng một link (tối đa ' . lc_n(LC_MAX_LINKS) . ')<textarea name="links" rows="9" required spellcheck="false" placeholder="https://www.linkedin.com/in/backlinkaz&#10;https://backlinkaz.weebly.com/&#10;…" data-lc-count="lc_count"></textarea>'
-        . '<span class="hint" id="lc_count">' . ($isLink ? 'Link được check index tốn 1–2 truy vấn Serper, chỉ check tình trạng thì không tốn.' : 'Mỗi link tốn 1 truy vấn Serper, thêm 1 truy vấn xác nhận nếu lần đầu chưa thấy.') . ' Link trùng tự bỏ.</span></label>';
+        . '<span class="hint" id="lc_count">Link được check index tốn 1 truy vấn Serper, thêm 1 truy vấn xác nhận nếu lần đầu chưa thấy; chỉ check tình trạng thì không tốn. Link trùng tự bỏ.</span></label>';
     $f .= '<div class="lc-grid"><label>Tên lô<input name="name" maxlength="150" placeholder="vd. Entity Brand 200 – tháng 12"><span class="hint">Tên này hiện trên báo cáo gửi khách.</span></label>'
         . '<label>Khách hàng<input name="client" maxlength="110" placeholder="Có thể để trống"></label>'
         . '<label>Website của khách<input name="target_domain" maxlength="190" autocomplete="off" placeholder="vd. tenmienkhach.com"><span class="hint">Có nhập thì công cụ kiểm tra thêm mỗi trang còn link trỏ về website này không (dofollow / nofollow).</span></label></div>';
-    if ($isLink) {
-        $f .= lc_mode_field($noKey ? 'none' : 'ok', $noKey);
-    } else {
-        $f .= '<label class="chk"><input type="checkbox" name="check_live" value="1" checked> Mở thử từng link: phát hiện link chết, chuyển hướng, thẻ noindex</label>';
-    }
+    $f .= lc_mode_field($noKey ? 'none' : 'ok', $noKey);
     $f .= '<label class="chk"><input type="checkbox" name="auto_recheck" value="1"> Tự check lại link chưa index sau ' . e($days ? implode(', ', $days) . ' ngày' : '(chưa đặt mốc ngày)') . '</label>';
-    $f .= '<p class="lc-actions"><button class="btn"' . ($noKey && !$isLink ? ' disabled' : '') . '>Tạo lô và bắt đầu check</button></p></form></section>';
+    $f .= '<p class="lc-actions"><button class="btn">Tạo lô và bắt đầu check</button></p></form></section>';
     $h .= $f;
 
     $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã check <span class="muted">(' . lc_n($total) . ')</span></h2></div><table class="lc-list"><thead><tr><th>Ngày tạo</th><th>Lô</th><th class="num">Số link</th>'
-        . ($isLink ? '<th class="num" title="Mã 2xx">Hoạt động</th><th class="num" title="Mã 3xx">Chuyển hướng</th><th class="num" title="Mã 4xx, 5xx hoặc không kết nối được">Lỗi</th>' : '')
-        . '<th class="num">Đã index</th><th class="num">Chưa index</th>' . ($isLink ? '' : '<th class="num">Link chết</th>') . '<th>Tỷ lệ index</th><th>Tình trạng</th></tr></thead><tbody>';
+        . '<th class="num" title="Mã 2xx">Hoạt động</th><th class="num" title="Mã 3xx">Chuyển hướng</th><th class="num" title="Mã 4xx, 5xx hoặc không kết nối được">Lỗi</th>'
+        . '<th class="num">Đã index</th><th class="num">Chưa index</th><th>Tỷ lệ index</th><th>Tình trạng</th></tr></thead><tbody>';
     foreach ($list as $b) {
         $n     = ($cnt[(int) $b['id']] ?? []) + array_fill_keys(array_keys(LC_VERDICTS), 0);
         $tot   = array_sum($n);
@@ -261,12 +249,10 @@ function page_lc_list(string $kind): void
         $qn    = $queue[(int) $b['id']] ?? 0;
         $h    .= '<tr><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(lc_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>'
             . ((string) $b['client'] !== '' || (string) $b['target_domain'] !== '' ? '<small class="cellnote">' . e(implode(' · ', array_filter([(string) $b['client'], (string) $b['target_domain']]))) . '</small>' : '') . '</td><td class="num">' . lc_n($tot) . '</td>';
-        if ($isLink) {
-            $scn  = $scCnt[(int) $b['id']] ?? [];
-            $errN = ($scn['4xx'] ?? 0) + ($scn['5xx'] ?? 0) + ($scn['err'] ?? 0);
-            $h   .= '<td class="num">' . lc_n($scn['2xx'] ?? 0) . '</td><td class="num">' . lc_n($scn['3xx'] ?? 0) . '</td><td class="num' . ($errN ? ' hot' : '') . '">' . lc_n($errN) . '</td>';
-        }
-        $h .= '<td class="num">' . lc_n($n['indexed']) . '</td><td class="num">' . lc_n($n['not_indexed']) . '</td>' . ($isLink ? '' : '<td class="num' . ($n['dead'] ? ' hot' : '') . '">' . lc_n($n['dead']) . '</td>');
+        $scn  = $scCnt[(int) $b['id']] ?? [];
+        $errN = ($scn['4xx'] ?? 0) + ($scn['5xx'] ?? 0) + ($scn['err'] ?? 0);
+        $h   .= '<td class="num">' . lc_n($scn['2xx'] ?? 0) . '</td><td class="num">' . lc_n($scn['3xx'] ?? 0) . '</td><td class="num' . ($errN ? ' hot' : '') . '">' . lc_n($errN) . '</td>';
+        $h   .= '<td class="num">' . lc_n($n['indexed']) . '</td><td class="num">' . lc_n($n['not_indexed']) . '</td>';
         if ($alive) {
             $rate = 100 * $n['indexed'] / $alive;
             $h   .= '<td class="nowrap"><span class="lc-bar" role="img" aria-label="Tỷ lệ index ' . e(number_format($rate, 0)) . '%"><i style="width:' . e(number_format($rate, 1, '.', '')) . '%"></i></span> ' . e(number_format($rate, 0)) . '%</td>';
@@ -276,38 +262,38 @@ function page_lc_list(string $kind): void
         $h .= '<td class="nowrap">' . ($qn ? lc_badge('Đang check ' . lc_n($tot - $qn) . '/' . lc_n($tot), 'warning') : ($n['error'] ? lc_badge(lc_n($n['error']) . ' link lỗi', 'serious') : lc_badge('Xong', 'good'))) . '</td></tr>';
     }
     if (!$list) {
-        $h .= '<tr><td colspan="' . ($isLink ? 10 : 8) . '" class="muted">Chưa có lô nào. Dán danh sách link vào ô phía trên để bắt đầu.</td></tr>';
+        $h .= '<tr><td colspan="10" class="muted">Chưa có lô nào. Dán danh sách link vào ô phía trên để bắt đầu.</td></tr>';
     }
-    $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url(lc_home($kind), $p > 1 ? ['p' => $p] : []));
+    $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url(lc_home(), $p > 1 ? ['p' => $p] : []));
 
     $actions = $user['is_admin'] ? '<a class="btn quiet" href="' . e(url('/settings/serper')) . '">' . icon('settings') . 'Cài đặt Serper</a>' : '';
-    render($isLink ? 'Check link' : 'Check index backlink', $h, ['nav' => $kind === 'link' ? 'linkcheck' : 'indexcheck', 'tool' => $kind === 'link' ? 'linkcheck' : 'indexcheck',
+    render('Check link & index', $h, ['nav' => 'linkcheck', 'tool' => 'linkcheck',
         'crumbs' => [['Index & backlink', '/tools']], 'actions' => $actions, 'js' => 'links.js']);
 }
 
-function do_lc_create(string $kind): never
+function do_lc_create(): never
 {
     $user = lc_require();
-    $mode = $kind === 'link' && isset(LC_INDEX_MODES[(string) ($_POST['index_mode'] ?? '')]) ? (string) $_POST['index_mode'] : 'all';
+    $mode = isset(LC_INDEX_MODES[(string) ($_POST['index_mode'] ?? '')]) ? (string) $_POST['index_mode'] : 'ok';
     if ($mode !== 'none' && lc_cfg()['api_key'] === '') {
-        flash('Chưa nhập API key Serper nên chưa check index được' . ($kind === 'link' ? '. Chọn “Chỉ check tình trạng link” hoặc nhập API key trước.' : '.'), 'err');
-        redirect(lc_home($kind));
+        flash('Chưa nhập API key Serper nên chưa check index được. Chọn “Chỉ check tình trạng link” hoặc nhập API key trước.', 'err');
+        redirect(lc_home());
     }
     [$parsed, $bad] = lc_parse_links((string) ($_POST['links'] ?? ''));
     if (!$parsed) {
         flash('Chưa có link hợp lệ nào. Mỗi dòng cần là một địa chỉ dạng https://tenmien.com/duong-dan.', 'err');
-        redirect(lc_home($kind));
+        redirect(lc_home());
     }
     $over   = max(0, count($parsed) - LC_MAX_LINKS);
     $parsed = array_slice($parsed, 0, LC_MAX_LINKS);
     $name   = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 150);
     if ($name === '') {
-        $name = ($kind === 'link' ? 'Check link ' : 'Lô check index ') . lc_dt(now());
+        $name = 'Lô check ' . lc_dt(now());
     }
     db()->beginTransaction();
     q('INSERT INTO lc_batches (user_id, kind, index_mode, name, client, target_domain, check_live, auto_recheck, created_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-        $user['id'], $kind, $mode, $name, mb_substr(trim((string) ($_POST['client'] ?? '')), 0, 110), lc_domain((string) ($_POST['target_domain'] ?? '')) ?: null,
-        ($kind === 'link' || !empty($_POST['check_live'])) ? 1 : 0, !empty($_POST['auto_recheck']) ? 1 : 0, now(),
+        $user['id'], 'link', $mode, $name, mb_substr(trim((string) ($_POST['client'] ?? '')), 0, 110), lc_domain((string) ($_POST['target_domain'] ?? '')) ?: null,
+        1, !empty($_POST['auto_recheck']) ? 1 : 0, now(), // kind và check_live giữ cột cũ: mọi lô đều là lô chung và luôn mở thử link
     ]);
     $id = (int) db()->lastInsertId();
     $n  = lc_add_links($id, $parsed);
@@ -325,7 +311,6 @@ function page_lc_batch(int $id): void
     $c      = lc_cfg();
     $s      = lc_stats($id);
     $state  = lc_state();
-    $isLink = $b['kind'] === 'link';
     $mode   = lc_index_mode($b);
     $v      = (string) ($_GET['v'] ?? '');
     $v      = isset(LC_VERDICTS[$v]) ? $v : '';
@@ -347,14 +332,14 @@ function page_lc_batch(int $id): void
         $hasT ? 'Website: ' . e($b['target_domain']) : '',
         'Tạo ' . e(lc_dt($b['created_at'])),
         $s['last'] ? 'Check gần nhất ' . e(lc_dt($s['last'])) : '',
-        $isLink ? e(LC_INDEX_MODES[$mode][0]) : '',
+        e(LC_INDEX_MODES[$mode][0]),
         'Đã dùng ' . lc_n($s['queries']) . ' truy vấn Serper',
     ])) . '</p>';
     $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>';
 
     $h = '';
     if ($c['api_key'] === '' && $mode !== 'none') {
-        $h .= lc_no_key_note($isLink);
+        $h .= lc_no_key_note();
     }
     if ($running) {
         $done = $s['total'] - $s['queue'];
@@ -367,16 +352,14 @@ function page_lc_batch(int $id): void
     }
     $h .= '<div data-lc-kpis>' . lc_kpis_html($s) . '</div>';
 
-    if ($isLink) {
-        $h .= '<div class="toolbar"><div class="seg-control" aria-label="Lọc theo mã trạng thái"><a href="' . e(lc_url($id, '', array_filter(['v' => $v ?: null]))) . '"' . ($sc === '' ? ' class="on"' : '') . '>Mọi mã</a>';
-        foreach (LC_STATUS_CLASSES as $k => [$label]) {
-            if (!$s['sc'][$k] && $sc !== $k) {
-                continue;
-            }
-            $h .= '<a href="' . e(lc_url($id, '', array_filter(['sc' => $k, 'v' => $v ?: null]))) . '"' . ($sc === $k ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($s['sc'][$k]) . '</span></a>';
+    $h .= '<div class="toolbar"><div class="seg-control" aria-label="Lọc theo mã trạng thái"><a href="' . e(lc_url($id, '', array_filter(['v' => $v ?: null]))) . '"' . ($sc === '' ? ' class="on"' : '') . '>Mọi mã</a>';
+    foreach (LC_STATUS_CLASSES as $k => [$label]) {
+        if (!$s['sc'][$k] && $sc !== $k) {
+            continue;
         }
-        $h .= '</div></div>';
+        $h .= '<a href="' . e(lc_url($id, '', array_filter(['sc' => $k, 'v' => $v ?: null]))) . '"' . ($sc === $k ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($s['sc'][$k]) . '</span></a>';
     }
+    $h .= '</div></div>';
     $h .= '<div class="toolbar"><nav class="seg-control" aria-label="Lọc theo kết quả" data-lc-tabs>' . lc_tabs_html($vlink, $s, $v) . '</nav></div>';
 
     if (!$running && $s['total'] - $s['pending'] > 0) {
@@ -389,19 +372,17 @@ function page_lc_batch(int $id): void
             $h .= '<label><input type="checkbox" name="verdicts[]" value="' . e($key) . '" data-n="' . (int) $s[$key] . '"' . (in_array($key, ['not_indexed', 'error'], true) ? ' checked' : '') . '> ' . e($label) . ' <b>' . lc_n($s[$key]) . '</b></label>';
         }
         $h .= '</fieldset><div class="lc-groupbar">';
-        if ($isLink) {
-            $h .= '<label class="lc-inline">Kiểu check <select name="index_mode" data-lc-mode>';
-            foreach (LC_INDEX_MODES as $mk => [$ml]) {
-                $h .= '<option value="' . $mk . '"' . ($mk === $mode ? ' selected' : '') . '>' . e($ml) . '</option>';
-            }
-            $h .= '</select></label>';
+        $h .= '<label class="lc-inline">Kiểu check <select name="index_mode" data-lc-mode>';
+        foreach (LC_INDEX_MODES as $mk => [$ml]) {
+            $h .= '<option value="' . $mk . '"' . ($mk === $mode ? ' selected' : '') . '>' . e($ml) . '</option>';
         }
+        $h .= '</select></label>';
         $h .= '<button class="btn" type="submit" data-lc-groups-apply>Check lại nhóm đã tick</button><button class="btn quiet lc-danger" type="submit" formaction="' . e(lc_url($id, '/remove')) . '" data-lc-groups-del>Xóa nhóm đã tick</button></div></form>';
     }
 
     $h .= '<form method="post" action="' . e(lc_url($id, '/recheck')) . '" data-lc-bulk data-verdict-url="' . e(lc_url($id, '/verdict')) . '">' . csrf_field()
         . '<input type="hidden" name="scope" value="picked"><input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="page" value="' . $page . '">'
-        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, đánh dấu kết quả hoặc xóa nhiều link. Cột “Check tay” mở Google với truy vấn <code>site:</code>; thấy khác thì bấm vào nhãn ở cột ' . ($isLink ? 'Index' : 'Kết quả') . ' để sửa.</span>'
+        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, đánh dấu kết quả hoặc xóa nhiều link. Cột “Check tay” mở Google với truy vấn <code>site:</code>; thấy khác thì bấm vào nhãn ở cột Index để sửa.</span>'
         . '<span class="lc-on">Đã chọn <b data-lc-picked>0</b> link.</span>'
         . '<button class="btn" type="submit" data-lc-bulk-apply disabled>Check lại link đã chọn</button>'
         . '<span class="lc-on lc-inline">Hoặc đánh dấu là <select name="set_verdict" data-lc-bulk-verdict><option value="">— Chọn kết quả —</option>';
@@ -411,17 +392,16 @@ function page_lc_batch(int $id): void
     $h .= '<option value="auto">↺ Bỏ sửa tay (theo công cụ)</option></select> <button class="btn quiet" type="submit" formaction="' . e(lc_url($id, '/verdict')) . '" data-lc-bulk-set disabled>Áp dụng</button></span>'
         . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(lc_url($id, '/remove')) . '" data-lc-bulk-del disabled>Xóa link đã chọn</button></div>';
     $h .= '<section class="panel flush"><table class="lc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả link trên trang này"></th><th class="num">#</th><th>Link</th>'
-        . ($isLink ? '<th title="Mã trạng thái khi mở link như trình duyệt; có chuyển hướng thì hiện từng bước tới trang đích">Mã trạng thái</th>' : '')
-        . '<th>' . ($isLink ? 'Index' : 'Kết quả') . '</th><th title="Mở Google với truy vấn site: của link để tự kiểm tra">Check tay</th>'
-        . ($isLink ? '' : '<th title="Mã HTTP khi công cụ mở thử link">HTTP</th>')
+        . '<th title="Mã trạng thái khi mở link như trình duyệt; có chuyển hướng thì hiện từng bước tới trang đích">Mã trạng thái</th>'
+        . '<th title="Google đã index link này chưa">Index</th><th title="Mở Google với truy vấn site: của link để tự kiểm tra">Check tay</th>'
         . ($hasT ? '<th title="Trang còn link trỏ về ' . e($b['target_domain']) . ' không">Link về site</th>' : '')
-        . '<th title="Lần check gần nhất (giờ Việt Nam). Rê chuột vào từng ô để xem ngày tự check lại.">Đã check</th><th>Xóa</th><th>Ghi chú</th></tr></thead><tbody>';
+        . '<th title="Lần check gần nhất (giờ Việt Nam). Rê chuột vào từng ô để xem ngày tự check lại.">Đã check</th><th>Xóa</th></tr></thead><tbody>';
     foreach ($links as $i => $l) {
         $no = ($page - 1) * $per + $i + 1;
         $h .= '<tr data-lc-row="' . (int) $l['id'] . '" data-no="' . $no . '">' . lc_row_html($l, $b, $no) . '</tr>';
     }
     if (!$links) {
-        $h .= '<tr><td colspan="' . (9 + ($hasT ? 1 : 0)) . '" class="muted">Không có link nào ở mục này.</td></tr>';
+        $h .= '<tr><td colspan="' . (8 + ($hasT ? 1 : 0)) . '" class="muted">Không có link nào ở mục này.</td></tr>';
     }
     $h .= '</tbody></table></section></form>';
     $h .= lc_pager($n, $page, $per, fn(int $pg) => lc_url($id, '', array_filter(['v' => $v ?: null, 'sc' => $sc ?: null, 'p' => $pg > 1 ? $pg : null])));
@@ -441,7 +421,7 @@ function page_lc_batch(int $id): void
         . '<label>Tên lô<input name="name" value="' . e($b['name']) . '" maxlength="150" required></label>'
         . '<label>Khách hàng<input name="client" value="' . e($b['client']) . '" maxlength="110"></label>'
         . '<label>Website của khách<input name="target_domain" value="' . e($b['target_domain']) . '" autocomplete="off" placeholder="vd. tenmienkhach.com"></label>'
-        . ($isLink ? lc_mode_field($mode, false) : '<label class="chk"><input type="checkbox" name="check_live" value="1"' . ($b['check_live'] ? ' checked' : '') . '> Mở thử từng link (link chết, chuyển hướng, noindex)</label>')
+        . lc_mode_field($mode, $c['api_key'] === '')
         . '<label class="chk"><input type="checkbox" name="auto_recheck" value="1"' . ($b['auto_recheck'] ? ' checked' : '') . '> Tự check lại sau ' . e(implode(', ', lc_schedule($c)) ?: '…') . ' ngày kể từ ngày tạo lô</label>'
         . '<p class="lc-actions"><button class="btn quiet">Lưu</button></p></form></section></div>';
 
@@ -449,8 +429,8 @@ function page_lc_batch(int $id): void
         . '<label>Mỗi dòng một link (link đã có trong lô tự bỏ)<textarea name="links" rows="6" required spellcheck="false"></textarea></label><p class="lc-actions"><button class="btn">Thêm và check</button></p></form></details>';
     $h .= '<section class="panel foot"><span class="hint">Xóa lô thì mất toàn bộ kết quả và link báo cáo đã gửi khách.</span><form method="post" action="' . e(lc_url($id, '/delete')) . '" data-confirm="Xóa lô “' . e($b['name']) . '” cùng toàn bộ kết quả? Link báo cáo đã gửi khách cũng mất.">' . csrf_field() . '<button class="textbtn danger">Xóa lô</button></form></section>';
 
-    render($b['name'], $h, ['nav' => $isLink ? 'linkcheck' : 'indexcheck', 'tool' => $isLink ? 'linkcheck' : 'indexcheck', 'sub' => $sub, 'actions' => $actions, 'js' => 'links.js',
-        'crumbs' => [['Index & backlink', '/tools'], [$isLink ? 'Check link' : 'Check index', lc_home($b['kind'])]]]);
+    render($b['name'], $h, ['nav' => 'linkcheck', 'tool' => 'linkcheck', 'sub' => $sub, 'actions' => $actions, 'js' => 'links.js',
+        'crumbs' => [['Index & backlink', '/tools'], ['Check link & index', lc_home()]]]);
 }
 
 /** Trang lô gọi liên tục khi đang mở: check một nhóm nhỏ link rồi trả tiến độ + các dòng vừa có kết quả (JSON). */
@@ -543,9 +523,9 @@ function do_lc_recheck(int $id): never
         }
         $w = " AND verdict IN ('" . implode("','", $vs) . "')";
     }
-    // Check link: đổi kiểu check ngay khi check lại (vd. lượt đầu chỉ check tình trạng, giờ check index các link 2xx)
+    // Đổi kiểu check ngay khi check lại (vd. lượt đầu chỉ check tình trạng, giờ check index các link còn sống)
     $newMode = (string) ($_POST['index_mode'] ?? '');
-    if ($b['kind'] === 'link' && isset(LC_INDEX_MODES[$newMode]) && $newMode !== lc_index_mode($b)) {
+    if (isset(LC_INDEX_MODES[$newMode]) && $newMode !== lc_index_mode($b)) {
         if ($newMode !== 'none' && lc_cfg()['api_key'] === '') {
             flash('Chưa nhập API key Serper nên chưa check index được.', 'err');
             redirect('/batches/' . $id, $back);
@@ -632,11 +612,14 @@ function do_lc_update(int $id): never
     lc_require();
     $b    = lc_batch($id);
     $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 150) ?: (string) $b['name'];
-    $mode = $b['kind'] === 'link' && isset(LC_INDEX_MODES[(string) ($_POST['index_mode'] ?? '')]) ? (string) $_POST['index_mode'] : lc_index_mode($b);
+    $mode = isset(LC_INDEX_MODES[(string) ($_POST['index_mode'] ?? '')]) ? (string) $_POST['index_mode'] : lc_index_mode($b);
+    if ($mode !== 'none' && $mode !== lc_index_mode($b) && lc_cfg()['api_key'] === '') {
+        $mode = lc_index_mode($b); // chưa có API key Serper: không chuyển sang kiểu có check index
+    }
     $auto = !empty($_POST['auto_recheck']);
     q('UPDATE lc_batches SET name = ?, client = ?, target_domain = ?, check_live = ?, auto_recheck = ?, index_mode = ?, updated_at = ? WHERE id = ?', [
         $name, mb_substr(trim((string) ($_POST['client'] ?? '')), 0, 110), lc_domain((string) ($_POST['target_domain'] ?? '')) ?: null,
-        ($b['kind'] === 'link' || !empty($_POST['check_live'])) ? 1 : 0, $auto ? 1 : 0, $mode, now(), $id,
+        1, $auto ? 1 : 0, $mode, now(), $id,
     ]);
     if (!$auto) {
         q('UPDATE lc_links SET next_check_at = NULL WHERE batch_id = ? AND next_check_at > ?', [$id, now()]); // bỏ các lần check lại đã hẹn
@@ -673,7 +656,7 @@ function do_lc_delete(int $id): never
     q('DELETE FROM lc_batches WHERE id = ?', [$id]);
     db()->commit();
     flash('Đã xóa lô “' . $b['name'] . '”.');
-    redirect(lc_home($b['kind']));
+    redirect(lc_home());
 }
 
 function do_lc_export(int $id): never
@@ -769,7 +752,7 @@ function page_lc_settings(): void
         . '<div class="lc-grid"><label>Các mốc tự check lại (ngày, cách nhau dấu phẩy)<input name="schedule" value="' . e(implode(',', lc_schedule($c))) . '" placeholder="3,7,14,30" autocomplete="off"></label>'
         . '<label>Số link mỗi lượt chạy nền<input name="cron_chunk" type="number" min="4" max="40" value="' . (int) $c['cron_chunk'] . '"></label></div>'
         . '<p class="hint">Mốc ngày tính từ ngày tạo lô. Link chưa index được check lại ở từng mốc; link đã index chỉ xác nhận lại một lần ở mốc cuối. Để trống ô mốc ngày thì không tự check lại.</p>'
-        . '<label class="chk"><input type="checkbox" name="all_users" value="1"' . (setting('lc_all_users') === '1' ? ' checked' : '') . '> Cho mọi tài khoản dùng Check index / Check link</label>'
+        . '<label class="chk"><input type="checkbox" name="all_users" value="1"' . (setting('lc_all_users') === '1' ? ' checked' : '') . '> Cho mọi tài khoản dùng Check link &amp; index</label>'
         . '<p class="hint">Mọi lô đều tốn credit Serper của các key ở trên. Tắt mục này thì chỉ quản trị viên dùng được.' . (registration_open() ? ' <b>Lưu ý:</b> trang Cài đặt đang cho người lạ tự tạo tài khoản, bật mục này thì họ cũng dùng được credit Serper.' : '') . '</p>'
         . '<p class="lc-actions"><button class="btn">Lưu</button></p></form></section>';
     $h .= '<section class="panel"><h2>3. Tình trạng</h2><dl class="facts">'
@@ -779,7 +762,7 @@ function page_lc_settings(): void
         . '<dt>Lượt chạy nền gần nhất</dt><dd>' . ($state['last_cron_at'] ? e(lc_dt($state['last_cron_at'])) : '<span class="muted">chưa chạy lần nào</span>') . '</dd></dl>'
         . '<p class="hint">Đang mở trang lô thì công cụ check ngay trong trình duyệt; check tiếp sau khi đóng trang và check lại theo lịch thì cần cron <code>bin/cron.php</code> chạy mỗi phút (dùng chung với phần quét website).</p></section></div>';
 
-    render('Cài đặt Serper', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'sub' => '<p class="sub">Check index và Check link hỏi Google qua Serper.dev.</p>']);
+    render('Cài đặt Serper', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'sub' => '<p class="sub">Check link &amp; index hỏi Google qua Serper.dev.</p>']);
 }
 
 function do_lc_settings(): never
@@ -923,7 +906,6 @@ function page_lc_report(string $token): void
     $w      = 'batch_id = :b' . ($v !== '' ? ' AND verdict = :v' : '');
     $links  = rows("SELECT * FROM lc_links WHERE $w ORDER BY sort, id LIMIT $per OFFSET " . (($page - 1) * $per), ['b' => $id] + ($v !== '' ? ['v' => $v] : []));
     $hasT   = (string) $b['target_domain'] !== '';
-    $isLink = $b['kind'] === 'link';
     $self   = fn(array $qy = []) => url('/lr/' . $token, $qy);
 
     $h  = '<div class="reporthead"><div><h1>' . e($b['name']) . '</h1><p class="sub">' . e(implode(' · ', array_filter([
@@ -936,18 +918,19 @@ function page_lc_report(string $token): void
         . '<div><b>' . lc_n($s['dead'] + $s['redirect'] + $s['noindex']) . '</b><span>Link lỗi: ' . lc_n($s['dead']) . ' chết · ' . lc_n($s['redirect']) . ' chuyển hướng · ' . lc_n($s['noindex']) . ' noindex</span></div>'
         . '<div><b>' . ($s['rate'] === null ? '—' : e(str_replace('.', ',', (string) $s['rate'])) . '%') . '</b><span>Tỷ lệ index trên ' . lc_n($s['alive']) . ' link còn sống</span></div></div>';
     $h .= '<div class="toolbar noprint"><nav class="seg-control" aria-label="Lọc theo kết quả">' . lc_tabs_html(fn(?string $vv) => $self(array_filter(['v' => $vv])), $s, $v) . '</nav></div>';
-    $h .= '<section class="panel flush"><table class="lc-table"><thead><tr><th class="num">#</th><th>Link</th>' . ($isLink ? '<th>Mã trạng thái</th>' : '') . '<th>' . ($isLink ? 'Index' : 'Kết quả') . '</th>'
-        . ($hasT ? '<th>Link về ' . e($b['target_domain']) . '</th>' : '') . '<th>Ngày kiểm tra</th><th>Ghi chú</th></tr></thead><tbody>';
+    $h .= '<section class="panel flush"><table class="lc-table"><thead><tr><th class="num">#</th><th>Link</th><th>Mã trạng thái</th><th>Index</th>'
+        . ($hasT ? '<th>Link về ' . e($b['target_domain']) . '</th>' : '') . '<th>Ngày kiểm tra</th></tr></thead><tbody>';
     foreach ($links as $i => $l) {
-        $h .= '<tr><td class="num muted">' . (($page - 1) * $per + $i + 1) . '</td><td class="lc-link">' . lc_link_html((string) $l['url']) . '</td>'
-            . ($isLink ? '<td class="lc-status">' . lc_status_cell($l) . '</td>' : '') . '<td class="nowrap">' . lc_vbadge((string) $l['verdict']) . '</td>'
+        $note = lc_link_note($l, false); // ghi chú nằm dưới link; trang đích khi chuyển hướng đã có ở cột Mã trạng thái
+        $h   .= '<tr><td class="num muted">' . (($page - 1) * $per + $i + 1) . '</td><td class="lc-link">' . lc_link_html((string) $l['url']) . ($note !== '' ? '<small class="cellnote lc-rownote">' . e($note) . '</small>' : '') . '</td>'
+            . '<td class="lc-status">' . lc_status_cell($l) . '</td><td class="nowrap">' . lc_vbadge((string) $l['verdict']) . '</td>'
             . ($hasT ? '<td class="nowrap">' . ($l['link_found'] === null ? '<span class="muted">—</span>' : ((int) $l['link_found'] ? 'Có' . ($l['link_rel'] ? ' <small class="muted">' . e($l['link_rel']) . '</small>' : '') : '<span class="muted">Không thấy</span>')) . '</td>' : '')
-            . '<td class="nowrap">' . ($l['last_checked_at'] ? e(lc_dt($l['last_checked_at'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td><td class="lc-note"><small>' . e(lc_link_note($l)) . '</small></td></tr>';
+            . '<td class="nowrap">' . ($l['last_checked_at'] ? e(lc_dt($l['last_checked_at'], 'd/m/Y')) : '<span class="muted">—</span>') . '</td></tr>';
     }
     if (!$links) {
-        $h .= '<tr><td colspan="' . (5 + ($hasT ? 1 : 0) + ($isLink ? 1 : 0)) . '" class="muted">Không có link nào ở mục này.</td></tr>';
+        $h .= '<tr><td colspan="' . (5 + ($hasT ? 1 : 0)) . '" class="muted">Không có link nào ở mục này.</td></tr>';
     }
     $h .= '</tbody></table></section>' . lc_pager($v !== '' ? $s[$v] : $s['total'], $page, $per, fn(int $pg) => $self(array_filter(['v' => $v ?: null, 'p' => $pg > 1 ? $pg : null])));
-    $h .= '<p class="hint reportfoot"><b>Cách kiểm tra:</b> từng link được tìm đúng địa chỉ trên Google (toán tử <code>site:</code>). “Đã index” là Google đang có trang này trong kết quả tìm kiếm; “Chưa index” là trang còn hoạt động nhưng Google chưa ghi nhận. Google cập nhật chỉ mục liên tục nên kết quả đúng tại thời điểm kiểm tra ghi ở trên.</p>';
+    $h .= '<p class="hint reportfoot"><b>Cách kiểm tra:</b> từng link được tìm đúng địa chỉ trên Google (toán tử <code>site:</code>). “Đã index” là Google đang có trang này trong kết quả tìm kiếm; “Chưa index” là trang còn hoạt động nhưng Google chưa ghi nhận. Cột Mã trạng thái là mã máy chủ trả về khi mở link (200 là hoạt động, 301 và 302 là chuyển hướng, 404 là không còn tồn tại). Google cập nhật chỉ mục liên tục nên kết quả đúng tại thời điểm kiểm tra ghi ở trên.</p>';
     render($b['name'], $h, ['public' => true]);
 }

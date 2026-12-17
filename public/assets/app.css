@@ -508,8 +508,8 @@ a.src{display:inline-block}
 .lc-groups .radios{gap:6px 18px}
 .lc-groups .radios label b{font-weight:600;margin-left:2px}
 .lc-groupbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
-.lc-inline{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:14px}
-.lc-inline select{width:auto;margin:0;padding:6px 8px;font-size:14px}
+.lc-inline{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:14px;max-width:100%;min-width:0}
+.lc-inline select{width:auto;margin:0;padding:6px 8px;font-size:14px;min-width:0;max-width:100%;flex:0 1 auto;text-overflow:ellipsis}
 .btn.lc-danger{color:var(--bad);border-color:#f0beb8}
 .btn.lc-danger:hover{background:var(--bad-bg)}
 .lc-bulkbar{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);padding:10px 14px}
@@ -519,12 +519,16 @@ a.src{display:inline-block}
 .lc-bulkbar span.lc-on{align-items:center;gap:6px}
 .lc-bulkbar code{font-size:12px;background:var(--soft);padding:1px 4px;border-radius:4px}
 .lc-table{font-size:13.5px}
+.lc-table th,.lc-table td{padding-left:10px;padding-right:10px}
+.lc-table th:first-child,.lc-table td:first-child{padding-left:14px}
+.lc-table th:last-child,.lc-table td:last-child{padding-right:14px}
 .lc-table td{vertical-align:top}
 .lc-table tbody tr[data-lc-row]{cursor:default}
 .lc-table tbody tr:has(input[name="ids[]"]:checked) td{background:#f4f7fe}
-.lc-link{min-width:240px;max-width:420px;overflow-wrap:anywhere}
+.lc-link{min-width:220px;max-width:420px;overflow-wrap:anywhere}
+.lc-rownote{max-width:none;font-size:12.5px}
 .lc-url{font-weight:500}
-.lc-status{min-width:200px;max-width:340px}
+.lc-status{min-width:170px;max-width:340px}
 .lc-hop+.lc-hop{margin-top:6px}
 .lc-hop-next{font-size:12.5px;overflow-wrap:anywhere;color:var(--mut)}
 .lc-code{font-variant-numeric:tabular-nums}

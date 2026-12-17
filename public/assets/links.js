@@ -1,4 +1,4 @@
-/* Check index / Check link: chạy hàng đợi của lô đang mở, tick link / nhóm cần check lại, sửa tay kết quả, đếm link trong ô nhập. */
+/* Check link & index: chạy hàng đợi của lô đang mở, tick link / nhóm cần check lại, sửa tay kết quả, đếm link trong ô nhập. */
 (function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -129,7 +129,7 @@
   // Ước lượng số truy vấn Serper theo kiểu check (Check link: ok = chỉ link 2xx, none = không hỏi Google)
   var cost = function (n, mode) {
     return mode === 'none' ? 'Chỉ check tình trạng link, không tốn truy vấn Serper.'
-      : mode === 'ok' ? 'Chỉ link mã 2xx hỏi Google: tốn tối đa ' + fmt(n * 2) + ' truy vấn Serper.'
+      : mode === 'ok' ? 'Link chết và link chuyển hướng không hỏi Google: tốn tối đa ' + fmt(n * 2) + ' truy vấn Serper.'
       : 'Tốn khoảng ' + fmt(n) + '–' + fmt(n * 2) + ' truy vấn Serper.';
   };
 

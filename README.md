@@ -19,8 +19,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 | Từ khóa | Nhập file xuất từ Google Ads Keyword Planner, đối chiếu từng từ khóa với title và H1 để tìm từ khóa chưa có trang | Chạy được |
 | Search Console | Màn hình riêng trong menu, ba bước: bật kết nối cho hệ thống, kết nối tài khoản Google, chọn property cho từng website. Chỉ đọc: trạng thái index thật của từng URL (2.000 URL/ngày/site), số liệu Search Analytics 16 tháng cho phần audit (tab Cơ hội từ Google: 13 nhóm phân tích theo trang và từ khóa) | Màn hình và luồng chuyển sang Google đã chạy thử; **phần nhận dữ liệu từ Google chưa chạy thử** vì chưa có khoá |
 | Cài đặt | Chỉ quản trị viên: nhập Client ID và Client secret của Google ngay trên giao diện (secret được mã hoá, không hiển thị lại), bật tắt việc tự đăng ký | Chạy được |
-| Check index | Dán danh sách backlink (Entity, Textlink báo, Báo PR…), hỏi Google từng link qua Serper.dev bằng `site:`, mở thử link để tách link chết, chuyển hướng, noindex; kiểm tra link về website khách (dofollow / nofollow); tự check lại theo mốc ngày; sửa tay kết quả; xóa link; xuất Excel/CSV; link báo cáo gửi khách. Chuyển từ CRM quantri.backlinkaz.com bản 1.74, chạy riêng | Chạy được (thử với Serper giả lập) |
-| Check link | Như Check index, thêm mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng; chọn hỏi Google cho mọi link, chỉ link 2xx, hoặc không hỏi (không tốn credit) | Chạy được (thử với Serper giả lập) |
+| Check link & index | Dán danh sách link (backlink Entity, Textlink báo, Báo PR… hoặc link bất kỳ). Công cụ mở từng link để lấy mã trạng thái thật (200, 301, 404, 503…), chuỗi chuyển hướng, thẻ noindex, link trỏ về website khách; rồi hỏi Google từng link qua Serper.dev bằng `site:`. Ba kiểu check: index link còn sống (mặc định, bỏ link chết và link chuyển hướng), index mọi link, hoặc chỉ check tình trạng (không tốn credit). Lọc theo nhóm mã và theo kết quả, sửa tay, tự check lại theo lịch, link báo cáo gửi khách, xuất Excel / CSV. Từ v0.29.0 là một mục; trước đó là hai mục Check index và Check link. |
 | Cài đặt Serper | Quản trị viên: nhiều API key Serper, tự chuyển key khi hết credit, quốc gia / ngôn ngữ tìm kiếm, mốc check lại, ai được dùng | Chạy được |
 | Check tên miền hết hạn | Dán tối đa 10.000 tên miền (hoặc URL), tra miễn phí: RDAP của nhà quản lý đuôi → WHOIS cổng 43 → DNS. Cho biết tên nào có thể đăng ký, sắp bị xóa, chờ chuộc, đã hết hạn, sắp hết hạn (≤ 30 ngày); ngày đăng ký, ngày hết hạn, số ngày còn lại, nhà đăng ký, NS. Tự thử lại khi máy chủ giới hạn; check lại, xóa, thêm tên; xuất Excel/CSV. Đuôi .vn chỉ biết đã đăng ký hay có thể còn trống (VNNIC không công bố dữ liệu miễn phí) | Chạy được (thử với RDAP, WHOIS, DNS giả lập) |
 | Domain theo dõi | Xếp tên miền vào từng lô theo dõi (Sport, Finance…) kèm ghi chú, thêm từ lô Check tên miền / Check ref domain; tự tra lại theo lịch, ghi lịch sử khi hết hạn, chờ chuộc, chờ xóa, đăng ký được hoặc gia hạn | Chạy được (thử với RDAP giả lập) |
@@ -52,8 +51,8 @@ bin/maps-check.php    kiểm tra máy chủ có lấy được dữ liệu Googl
 bin/seranking-check.php  kiểm tra API key của SE Ranking và thử lấy dữ liệu 2 tên miền (khoảng 130 credit; thêm --free thì chỉ kiểm tra khóa và số dư)
 app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
-app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
-app/views_links.php  giao diện Check index, Check link, Cài đặt Serper, báo cáo khách
+app/LinkCheck.php  Check link & index: Serper, mở thử link, hàng đợi, xuất file
+app/views_links.php  giao diện Check link & index, Cài đặt Serper, báo cáo khách
 app/DomainCheck.php  Check tên miền hết hạn: RDAP, WHOIS, DNS, hàng đợi, kết luận
 app/views_domains.php  giao diện Check tên miền hết hạn
 app/DomainHarvest.php  quét domain từ website / Wayback, nhập file backlink, lịch sử Wayback
@@ -123,6 +122,38 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.29.0
+
+**Check index và Check link gộp thành một mục "Check link & index".** Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.29.0:
+
+```bash
+# VPS 116.118.2.13: lưu bản sao bảng lc_batches trước khi cập nhật (bản này sửa 3 cột của bảng đó). Lệnh dùng kết nối của chính tool, không in mật khẩu
+php -r 'require "/www/wwwroot/tool.backlinkaz.com/app/bootstrap.php"; $f = "/root/lc_batches-truoc-v0.29.0.json"; $r = rows("SELECT * FROM lc_batches"); file_put_contents($f, json_encode($r, JSON_UNESCAPED_UNICODE)); echo count($r) . " lo da luu vao $f\n";'
+# VPS 116.118.2.13: cập nhật
+bash /root/deploy-tool.sh
+```
+
+Sau khi cập nhật: Ctrl + F5 (bắt buộc, bản này đổi CSS và JS).
+
+Lần mở trang đầu tiên sau khi cập nhật, cơ sở dữ liệu tự nâng lên APP_SCHEMA 30:
+
+- Thêm cột `lc_batches.origin` và ghi loại gốc của từng lô: `index`, `link`, hoặc `index:0` với lô Check index từng tắt "Mở thử từng link".
+- Lô Check index cũ thành lô chung với kiểu "Tình trạng link + index tất cả link", đúng cách chúng vẫn chạy. Lô Check link cũ giữ kiểu đang có.
+- Mọi lô đều mở thử link. Lô Check index cũ từng tắt "Mở thử từng link" sẽ có mã trạng thái từ lần check lại kế tiếp.
+- Không sửa link, kết quả, lịch tự check lại hay link báo cáo đã gửi khách.
+
+Thay đổi nhìn thấy:
+
+- Menu còn một mục "Check link & index" (`/link-check`). Địa chỉ `/index-check` tự chuyển về mục này. Mọi lô cũ nằm chung một danh sách.
+- Form tạo lô có "Kiểu check" với ba kiểu. Kiểu mặc định "Tình trạng link + index link còn sống" không hỏi Google với link chết (404, 410, tên miền mất) và link chuyển hướng sang trang khác; link bị trang chặn công cụ (403, 5xx) hoặc chỉ đổi http sang https vẫn được hỏi. **Điểm khác với kiểu "link 2xx" của Check link trước đây:** kiểu đó bỏ qua mọi link không trả mã 2xx.
+- Không còn ô "Mở thử từng link".
+- Trang lô: cột Mã trạng thái (kèm chuỗi chuyển hướng) và cột Index cho mọi lô; ghi chú của từng link nằm ngay dưới link; không còn cột HTTP và cột Ghi chú.
+- Báo cáo gửi khách và tệp xuất theo một mẫu: STT, Link, Mã trạng thái, Ý nghĩa, Chuỗi chuyển hướng, Index, Ngày kiểm tra, Link về website khách (nếu có), Ghi chú. Tên tệp bắt đầu bằng `bao-cao-check-link-index-`.
+
+Quay lại bản cũ nếu cần: chạy lại mã v0.28.2 thì lô Check index cũ hiện ở mục Check link (không mất dữ liệu). Muốn trả đúng mục cũ, chạy trong cơ sở dữ liệu `sql_tool_backlinkaz_com`: `UPDATE lc_batches SET kind = 'index', check_live = CASE WHEN origin = 'index:0' THEN 0 ELSE 1 END WHERE origin LIKE 'index%';` rồi đặt lại `schema` trong bảng `meta` về 29.
+
+Chưa kiểm tra được trước khi phát hành: bước nâng cấp cơ sở dữ liệu mới chạy trên SQLite của sandbox, chưa chạy trên MariaDB.
 
 ## Nâng cấp lên v0.28.2
 

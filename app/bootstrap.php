@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.28.2';
-const APP_SCHEMA  = 29;
+const APP_VERSION = '0.29.0';
+const APP_SCHEMA  = 30;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -143,7 +143,7 @@ function db_migrate(PDO $pdo): void
             score INT NULL, high INT NOT NULL DEFAULT 0, med INT NOT NULL DEFAULT 0, low INT NOT NULL DEFAULT 0,
             gsc_checked INT NOT NULL DEFAULT 0, gsc_indexed INT NOT NULL DEFAULT 0, counts TEXT, snapshot " . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ")$tail",
     ];
-    // Schema 3: Check index / Check link (app/LinkCheck.php).
+    // Schema 3: Check link & index (app/LinkCheck.php; trước v0.29.0 là hai mục Check index và Check link).
     $tables = array_merge($tables, lc_schema($pk, $tail));
     // Schema 4: Check tên miền (app/DomainCheck.php).
     $tables = array_merge($tables, dc_schema($pk, $tail));
@@ -226,6 +226,8 @@ function db_migrate(PDO $pdo): void
         'ALTER TABLE sites ADD COLUMN crawl_files ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NULL',
         // v0.27.1: link dữ liệu của trang Google Maps cho từng ô (app/Maps.php)
         ...gm_columns(),
+        // v0.29.0: loại gốc của lô trước khi Check index và Check link gộp làm một (index | index:0 | link; lô tạo sau khi gộp để trống)
+        'ALTER TABLE lc_batches ADD COLUMN origin VARCHAR(8) NULL',
     ];
     foreach ($columns as $sql) {
         try {
@@ -233,6 +235,16 @@ function db_migrate(PDO $pdo): void
         } catch (PDOException $e) {
             // The column is already there.
         }
+    }
+    // Schema 30 (v0.29.0): Check index và Check link gộp thành một mục. Chạy một lần khi nâng từ bản trước:
+    // ghi lại loại gốc vào origin ('index', 'link'; 'index:0' là lô Check index đã tắt "Mở thử từng link"),
+    // rồi đưa lô Check index cũ về lô chung với kiểu "index tất cả link" (đúng cách chúng vẫn chạy).
+    // Mọi lô đều mở thử link. Không sửa link, kết quả hay link báo cáo. Lần chạy lại không ghi đè origin đã có.
+    if ($have < 30) {
+        $pdo->exec("UPDATE lc_batches SET origin = kind WHERE origin IS NULL AND (check_live = 1 OR kind <> 'index')");
+        $pdo->exec("UPDATE lc_batches SET origin = 'index:0' WHERE origin IS NULL");
+        $pdo->exec("UPDATE lc_batches SET kind = 'link', index_mode = 'all' WHERE kind <> 'link'");
+        $pdo->exec('UPDATE lc_batches SET check_live = 1 WHERE check_live <> 1');
     }
     $indexes = [
         'urls_site_hash' => 'CREATE UNIQUE INDEX urls_site_hash ON urls (site_id, url_hash)',
