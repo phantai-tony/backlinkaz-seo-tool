@@ -645,15 +645,42 @@ function sr_stats(int $batchId): array
         'error' => (int) ($r['n_error'] ?? 0), 'reused' => (int) ($r['n_reused'] ?? 0), 'last' => $r['last_at'] ?? null, 'left' => $left];
 }
 
-function sr_order(string $sort): string
+/** Các cột xếp được ở trang lô: khóa trên URL => [cột trong sr_items, chiều mặc định khi bấm lần đầu]. */
+const SR_SORTS = [
+    'name'    => ['domain', 'asc'],
+    'rd'      => ['refdomains', 'desc'],
+    'bl'      => ['backlinks', 'desc'],
+    'da'      => ['da', 'desc'],
+    'traffic' => ['traffic', 'desc'],
+    'kw'      => ['keywords', 'desc'],
+    'vn'      => ['traffic_vn', 'desc'],
+    'country' => ['top_country', 'asc'],
+];
+
+/** [khóa cột, chiều] hợp lệ từ tham số URL. Khóa rỗng là thứ tự nhập. Thiếu chiều thì lấy chiều mặc định của cột. */
+function sr_sort_from(mixed $sort, mixed $dir): array
 {
-    return match ($sort) {
-        'traffic' => 'COALESCE(traffic, -1) DESC, id',
-        'rd'      => 'COALESCE(refdomains, -1) DESC, id',
-        'da'      => 'COALESCE(da, -1) DESC, id',
-        'name'    => 'domain',
-        default   => 'sort, id',
-    };
+    $sort = is_string($sort) && isset(SR_SORTS[$sort]) ? $sort : '';
+    $dir  = in_array($dir, ['asc', 'desc'], true) ? (string) $dir : ($sort !== '' ? SR_SORTS[$sort][1] : 'asc');
+    return [$sort, $dir];
+}
+
+/**
+ * Mệnh đề ORDER BY cho trang lô và tệp xuất. Dòng chưa có số liệu ở cột đang xếp luôn nằm cuối, dù xếp tăng hay giảm.
+ * Hai dòng bằng nhau thì giữ thứ tự nhập. Chỉ ghép tên cột lấy từ SR_SORTS, không ghép chữ từ URL.
+ */
+function sr_order(string $sort, string $dir = ''): string
+{
+    [$sort, $dir] = sr_sort_from($sort, $dir);
+    if ($sort === '') {
+        return $dir === 'desc' ? 'sort DESC, id DESC' : 'sort, id';
+    }
+    $col = SR_SORTS[$sort][0];
+    $way = $dir === 'asc' ? 'ASC' : 'DESC';
+    if ($sort === 'country') {
+        $col = "NULLIF($col, '')"; // tên nước rỗng coi như chưa có
+    }
+    return "($col IS NULL), $col $way" . ($sort === 'country' ? ', top_traffic DESC' : '') . ', sort, id';
 }
 
 function sr_export_rows(array $items): array

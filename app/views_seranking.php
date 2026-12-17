@@ -187,11 +187,13 @@ function page_sr_batch(int $id): void
     $user  = require_login();
     $b     = sr_batch($id);
     $s     = sr_stats($id);
-    $sort  = in_array($_GET['sort'] ?? '', ['traffic', 'rd', 'da', 'name'], true) ? (string) $_GET['sort'] : '';
+    [$sort, $dir] = sr_sort_from($_GET['sort'] ?? '', $_GET['dir'] ?? '');
     $per   = 200;
     $page  = max(1, (int) ($_GET['p'] ?? 1));
-    $items = rows('SELECT * FROM sr_items WHERE batch_id = ? ORDER BY ' . sr_order($sort) . " LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
-    $link  = fn(array $over = []): string => sr_url($id, '', array_filter(array_merge(['sort' => $sort], $over), fn($x) => $x !== '' && $x !== null));
+    $items = rows('SELECT * FROM sr_items WHERE batch_id = ? ORDER BY ' . sr_order($sort, $dir) . " LIMIT $per OFFSET " . (($page - 1) * $per), [$id]);
+    // Chiều chỉ ghi lên URL khi khác chiều mặc định của cột, để đường dẫn ngắn và bản lưu cũ (?sort=traffic) vẫn đúng
+    $sortq = fn(string $k, string $d): array => ['sort' => $k, 'dir' => $d !== ($k !== '' ? SR_SORTS[$k][1] : 'asc') ? $d : ''];
+    $link  = fn(array $over = []): string => sr_url($id, '', array_filter(array_merge($sortq($sort, $dir), $over), fn($x) => $x !== '' && $x !== null));
 
     $h = sr_hold_html($user);
     if ($s['queue'] && sr_hold() === '') {
@@ -200,12 +202,19 @@ function page_sr_batch(int $id): void
             . '<p class="hint">Ref domain và điểm uy tín lấy theo nhóm 100 tên miền. Traffic lấy từng tên miền, khoảng một tên miền mỗi giây. Đóng trang thì công cụ vẫn chạy nền mỗi phút.</p><p class="flash warn" data-dc-error hidden></p></div>';
     }
     $h .= '<div data-dc-kpis>' . sr_kpis_html($b, $s) . '</div>';
-    $sorts = '';
-    foreach (['' => 'Thứ tự nhập', 'traffic' => 'Traffic cao nhất', 'rd' => 'Nhiều ref domain nhất', 'da' => 'Điểm uy tín cao nhất', 'name' => 'Tên A → Z'] as $key => $label) {
-        $sorts .= '<option value="' . e($link(['sort' => $key, 'p' => null])) . '"' . ($sort === $key ? ' selected' : '') . '>' . e($label) . '</option>';
-    }
-    $h .= '<div class="toolbar"><div class="dc-pick"><label class="dc-sort">Xếp theo <select data-dc-go>' . $sorts . '</select></label></div></div>';
-    $h .= '<section class="panel flush gm-tablewrap"><table class="lc-table sr-table"><thead><tr><th class="num">#</th><th>Tên miền</th><th class="num">Ref domain</th><th class="num">Backlink</th><th class="num" title="Chỉ số domain_inlink_rank của SE Ranking">Điểm uy tín</th><th class="num">Traffic / tháng</th><th class="num">Từ khóa</th><th class="num" title="Traffic tự nhiên ước tính từ Google Việt Nam">Traffic VN</th><th>Nước chính</th></tr></thead><tbody>';
+    // Tiêu đề cột bấm được: bấm cột đang xếp thì đổi chiều, bấm cột khác thì xếp theo chiều mặc định của cột đó
+    $th = function (string $key, string $label, bool $num = false, string $title = '') use ($sort, $dir, $link, $sortq): string {
+        $on   = $key === $sort;
+        $next = $on ? ($dir === 'asc' ? 'desc' : 'asc') : ($key !== '' ? SR_SORTS[$key][1] : 'asc');
+        $say  = 'Xếp theo ' . ($key === '' ? 'thứ tự nhập' : $label) . ($next === 'asc' ? ', tăng dần' : ', giảm dần');
+        return '<th' . ($num ? ' class="num"' : '') . ($title !== '' ? ' title="' . e($title) . '"' : '') . ($on ? ' aria-sort="' . ($dir === 'asc' ? 'ascending' : 'descending') . '"' : '') . '>'
+            . '<a class="sr-sort' . ($on ? ' on' : '') . '" href="' . e($link(array_merge($sortq($key, $next), ['p' => null]))) . '" aria-label="' . e($say) . '">' . e($label)
+            . ($on ? '<span class="sr-arrow" aria-hidden="true">' . ($dir === 'asc' ? '▲' : '▼') . '</span>' : '') . '</a></th>';
+    };
+    $h .= '<p class="hint sr-sorthint">Bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều tăng hoặc giảm. Bấm # để về thứ tự nhập. Tệp xuất theo đúng thứ tự đang xem.</p>';
+    $h .= '<section class="panel flush gm-tablewrap"><table class="lc-table sr-table"><thead><tr>' . $th('', '#', true, 'Thứ tự nhập') . $th('name', 'Tên miền') . $th('rd', 'Ref domain', true) . $th('bl', 'Backlink', true)
+        . $th('da', 'Điểm uy tín', true, 'Chỉ số domain_inlink_rank của SE Ranking') . $th('traffic', 'Traffic / tháng', true) . $th('kw', 'Từ khóa', true)
+        . $th('vn', 'Traffic VN', true, 'Traffic tự nhiên ước tính từ Google Việt Nam') . $th('country', 'Nước chính') . '</tr></thead><tbody>';
     foreach ($items as $i => $it) {
         $no = ($page - 1) * $per + $i + 1;
         $h .= '<tr data-dc-row="' . (int) $it['id'] . '" data-no="' . $no . '">' . sr_row_html($it, $no) . '</tr>';
@@ -225,7 +234,7 @@ function page_sr_batch(int $id): void
         . '<form method="post" action="' . e(sr_url($id, '/delete')) . '" data-confirm="Xóa lô “' . e($b['name']) . '” cùng toàn bộ kết quả?">' . csrf_field() . '<button class="textbtn danger">Xóa lô</button></form></section>';
 
     $sub     = '<p class="sub">' . implode(' · ', array_filter(['Tạo ' . e(lc_dt($b['created_at'])), $s['last'] ? 'Lấy gần nhất ' . e(lc_dt((string) $s['last'])) : ''])) . '</p>';
-    $actions = '<a class="btn quiet" href="' . e(sr_url($id, '/export', array_filter(['fmt' => 'xlsx', 'sort' => $sort]))) . '">Xuất Excel</a><a class="btn quiet" href="' . e(sr_url($id, '/export', array_filter(['fmt' => 'csv', 'sort' => $sort]))) . '">Xuất CSV</a>';
+    $actions = '<a class="btn quiet" href="' . e(sr_url($id, '/export', array_filter(['fmt' => 'xlsx'] + $sortq($sort, $dir)))) . '">Xuất Excel</a><a class="btn quiet" href="' . e(sr_url($id, '/export', array_filter(['fmt' => 'csv'] + $sortq($sort, $dir)))) . '">Xuất CSV</a>';
     sr_render((string) $b['name'], $h, [['Phân tích tên miền', '/domain-metrics']], $sub, $actions);
 }
 
@@ -314,8 +323,8 @@ function do_sr_delete(int $id): never
 function do_sr_export(int $id): never
 {
     sr_batch($id);
-    $sort = in_array($_GET['sort'] ?? '', ['traffic', 'rd', 'da', 'name'], true) ? (string) $_GET['sort'] : '';
-    $rows = sr_export_rows(rows('SELECT * FROM sr_items WHERE batch_id = ? ORDER BY ' . sr_order($sort), [$id]));
+    [$sort, $dir] = sr_sort_from($_GET['sort'] ?? '', $_GET['dir'] ?? '');
+    $rows = sr_export_rows(rows('SELECT * FROM sr_items WHERE batch_id = ? ORDER BY ' . sr_order($sort, $dir), [$id]));
     rd_send_rows($rows, 'phan-tich-ten-mien-' . $id . '-' . gmdate('Ymd-Hi', time() + 7 * 3600), (string) ($_GET['fmt'] ?? ''), [6, 34, 13, 14, 16, 12, 18, 12, 16, 16, 22, 16, 12, 40]);
 }
 
