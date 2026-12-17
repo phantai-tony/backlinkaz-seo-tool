@@ -121,6 +121,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.27.4
+
+Nếu có lượt Quét Google Maps đang chạy, bấm **Tạm dừng** ở trang lượt quét trước. Sau đó chạy trên VPS 116.118.2.13, khi đã merge pull request của v0.27.4: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 và bấm **Quét tiếp**. Cơ sở dữ liệu tự nâng lên schema 28 (1 cột mới).
+
+Mục "Ngoài khu vực" của lượt quét có dòng giải thích và hai nhóm: "Sát ranh giới (trong 5 km)" và "Ở xa". Lượt quét đã có được tính khoảng cách ở lần mở trang đầu tiên. Cách quét và số lượt gọi Google không đổi.
+
 ## Nâng cấp lên v0.27.3
 
 Chạy trên VPS 116.118.2.13, sau khi đã merge pull request của v0.27.3: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu.

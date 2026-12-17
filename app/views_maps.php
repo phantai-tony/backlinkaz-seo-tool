@@ -309,14 +309,14 @@ function gm_row_html(array $p, array $mails, int $no): string
     return '<td class="num muted dc-no">' . $no . '</td>'
         . '<td class="gm-name"><a href="' . e(gm_place_url($p)) . '" target="_blank" rel="noopener noreferrer nofollow"><b>' . e($p['name']) . '</b></a>' . $cats . '</td>'
         . '<td class="nowrap">' . $tel . '</td><td class="gm-web">' . $web . '</td><td class="gm-mails">' . $eml . '</td>'
-        . '<td class="nowrap gm-rate" data-v="' . e((string) ($p['rating'] ?? '')) . '">' . $star . '</td><td class="gm-addr">' . e((string) $p['address']) . '</td>';
+        . '<td class="nowrap gm-rate" data-v="' . e((string) ($p['rating'] ?? '')) . '">' . $star . '</td><td class="gm-addr">' . e((string) $p['address']) . (!(int) $p['inside'] && ($p['out_m'] ?? null) !== null ? '<small class="cellnote">Cách ranh giới ' . e(gm_dist_text((int) $p['out_m'])) . '</small>' : '') . '</td>';
 }
 
 /** Cách đang xem bảng kết quả, đọc từ địa chỉ: ['v', 'sort', 's', 'kw']. */
 function gm_view(array $kws): array
 {
     return [
-        'v'    => in_array($_GET['v'] ?? '', ['web', 'noweb', 'phone', 'email', 'out'], true) ? (string) $_GET['v'] : '',
+        'v'    => in_array($_GET['v'] ?? '', ['web', 'noweb', 'phone', 'email', 'out', 'far'], true) ? (string) $_GET['v'] : '',
         'sort' => in_array($_GET['sort'] ?? '', ['reviews', 'rating', 'name'], true) ? (string) $_GET['sort'] : '',
         's'    => mb_substr(trim((string) ($_GET['s'] ?? '')), 0, 80),
         'kw'   => isset($_GET['kw']) && ctype_digit((string) $_GET['kw']) && (int) $_GET['kw'] < count($kws) ? (int) $_GET['kw'] : -1,
@@ -346,8 +346,17 @@ function gm_head_html(array $scan, array $s, array $view): string
         . ($todo ? '<form method="post" action="' . e(gm_url($id, '/emails')) . '">' . csrf_field() . '<button class="btn">Tìm email cho ' . lc_n(min($todo, EM_MAX_SITES)) . ' website</button></form>' : '') . '</section>';
     $v   = $view['v'];
     $tab = fn(string $key, string $label, int $c): string => '<a href="' . e(gm_url($id, '', gm_view_query($view, ['v' => $key]))) . '"' . ($v === $key ? ' class="on" aria-current="page"' : '') . '>' . e($label) . ' <span>' . lc_n($c) . '</span></a>';
-    return $h . '<div class="toolbar gm-tabs"><nav class="seg-control" aria-label="Lọc địa điểm">' . $tab('', 'Trong khu vực', $s['in']) . $tab('web', 'Có website', $s['web']) . $tab('noweb', 'Chưa có website', $s['noweb']) . $tab('phone', 'Có điện thoại', $s['phone'])
-        . ($emIds ? $tab('email', 'Có email', $s['email']) : '') . ($s['out'] || $v === 'out' ? $tab('out', 'Ngoài khu vực', $s['out']) : '') . '</nav></div>';
+    $isOut  = $v === 'out' || $v === 'far';
+    $outTab = $s['out'] || $isOut ? '<a href="' . e(gm_url($id, '', gm_view_query($view, ['v' => 'out']))) . '"' . ($isOut ? ' class="on" aria-current="page"' : '') . '>Ngoài khu vực <span>' . lc_n($s['out']) . '</span></a>' : '';
+    $h .= '<div class="toolbar gm-tabs"><nav class="seg-control" aria-label="Lọc địa điểm">' . $tab('', 'Trong khu vực', $s['in']) . $tab('web', 'Có website', $s['web']) . $tab('noweb', 'Chưa có website', $s['noweb']) . $tab('phone', 'Có điện thoại', $s['phone'])
+        . ($emIds ? $tab('email', 'Có email', $s['email']) : '') . $outTab . '</nav></div>';
+    if ($isOut) {
+        // v0.27.4: giải thích mục này và tách nhóm sát ranh giới khỏi nhóm ở xa
+        $h .= '<section class="panel gm-out"><p class="hint">Các địa điểm ở mục này do Google trả về kèm nhưng nằm ngoài ranh giới khu vực quét. Ô sát ranh giới có một phần đất của nơi bên cạnh; ở ô ít kết quả, Google có thể thêm cả địa điểm ở rất xa. '
+            . 'Chúng không được tính vào kết quả, không được gửi đi tìm email, và chỉ có trong tệp xuất khi bạn xuất từ chính mục này.</p>'
+            . '<nav class="seg-control" aria-label="Khoảng cách tới ranh giới">' . $tab('out', 'Sát ranh giới (trong ' . gm_dist_text(GM_NEAR_M) . ')', $s['near']) . $tab('far', 'Ở xa', $s['far']) . '</nav></section>';
+    }
+    return $h;
 }
 
 function gm_label(array $scan, array $s): string
@@ -525,11 +534,12 @@ function do_gm_export(int $id): never
     $scan = gm_scan($id);
     session_release();
     $view     = gm_view(explode("\n", (string) $scan['keywords']));
+    gm_backfill_out($scan);
     [$w, $wp] = gm_filter($scan, $view['v'], $view['s'], $view['kw']);
     $rows = gm_export_rows($scan, rows('SELECT * FROM gm_places WHERE scan_id = ?' . $w . ' ORDER BY COALESCE(reviews, -1) DESC, id', [$id, ...$wp]));
     $name = 'google-maps-' . $id . '-' . gmdate('Ymd-Hi', time() + 7 * 3600);
     if (($_GET['fmt'] ?? '') !== 'csv' && Xlsx::available()) {
-        $bytes = Xlsx::build(['Địa điểm' => [$rows, [6, 42, 30, 16, 40, 40, 8, 11, 60, 20, 12, 12, 12, 60]]]);
+        $bytes = Xlsx::build(['Địa điểm' => [$rows, [6, 42, 30, 16, 40, 40, 8, 11, 60, 20, 12, 14, 12, 12, 60]]]);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
         header('Content-Length: ' . strlen($bytes));
