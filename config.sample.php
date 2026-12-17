@@ -34,6 +34,9 @@ return [
     // 'render_wait_ms'     => 12000,    // chờ tối đa cho một trang
     // 'render_min_free_mb' => 500,      // không mở Chrome khi RAM trống dưới mức này
 
+    // Phân tích tên miền bằng SE Ranking (v0.28.0). API key dán ở Cài đặt → Cài đặt SE Ranking, không ghi vào tệp này.
+    // 'seranking_gap_ms' => 1200,  // số mili giây giữa hai yêu cầu tới Data API (tài khoản dùng thử: tối đa 1 yêu cầu mỗi giây)
+
     // Quét Google Maps (v0.27.0). Giãn cách và trần mỗi ngày đổi được ở trang Quét Google Maps → Cài đặt của quản trị viên;
     // hai dòng dưới chỉ là giá trị mặc định khi chưa lưu cài đặt.
     // 'maps_gap_ms'    => 5000,  // số mili giây giữa hai lượt gọi Google (không thấp hơn 3000)

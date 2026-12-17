@@ -9,6 +9,7 @@ function icon(string $name): string
         'google'   => '<path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3"/>',
         'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
         'check'    => '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+        'domainmetrics' => '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>',
         'refresh'  => '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>',
         'link'     => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
         'plus'     => '<path d="M12 5v14M5 12h14"/>',
@@ -115,6 +116,9 @@ function app_topbar(array $user): string
     }
     if (gm_allowed($user)) {
         $new .= '<a href="' . e(url('/maps')) . '#new">' . svg_icon('mapscan') . 'Lượt quét Google Maps</a>';
+    }
+    if (sr_enabled()) {
+        $new .= '<a href="' . e(url('/domain-metrics')) . '#new">' . svg_icon('domainmetrics') . 'Lô phân tích tên miền</a>';
     }
     return '<header class="topbar"><button type="button" class="menubtn" aria-controls="side" aria-expanded="false" aria-label="Mở menu">' . svg_icon('menu', 20) . '</button>'
         . '<form class="topsearch" role="search" method="get" action="' . e(url('/search')) . '">' . svg_icon('search') . '<label for="topq" class="sr-only">Tìm kiếm</label><input id="topq" type="search" name="q" value="' . e($q) . '" placeholder="Tìm công cụ, website, lô check…" autocomplete="off"><kbd>Ctrl K</kbd></form>'
@@ -449,6 +453,7 @@ function page_settings(): void
     $h        .= '<label>Client ID<input name="google_client_id" value="' . e(setting('google_client_id')) . '" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>';
     $h        .= '<label>Client secret<input type="password" name="google_client_secret" placeholder="' . ($hasSecret ? 'Đã lưu. Để trống nếu không đổi' : 'Dán client secret') . '" autocomplete="new-password"><span class="hint">Được mã hoá khi lưu và không hiển thị lại.</span></label>';
     $h        .= ($hasSecret ? '<label class="chk"><input type="checkbox" name="clear_secret" value="1"> Xoá client secret đã lưu</label>' : '') . '<p><span class="chip' . (Gsc::enabled() ? ' ok">' . icon('check') . 'Kết nối Google đang bật' : '">Kết nối Google chưa bật') . '</span></p></section>';
+    $h        .= '<section class="panel"><h2>Phân tích tên miền (SE Ranking)</h2><p>API key của SE Ranking và mức dùng credit nằm ở trang riêng.</p><p><a class="btn quiet" href="' . e(url('/settings/seranking')) . '">' . icon('domainmetrics') . 'Mở Cài đặt SE Ranking</a> <span class="chip' . (sr_enabled() ? ' ok">' . icon('check') . 'Đã có API key' : '">Chưa có API key') . '</span></p></section>';
     $h        .= '<section class="panel"><h2>Check index / Check link</h2><p>API key Serper, cách check và ai được dùng hai chức năng này nằm ở trang riêng.</p><p><a class="btn quiet" href="' . e(url('/settings/serper')) . '">' . icon('indexcheck') . 'Mở Cài đặt Serper</a></p></section><section class="panel"><h2>Dữ liệu ref domain (Common Crawl)</h2><p>Tải dữ liệu mở của Common Crawl về máy chủ để tính ref domain và điểm uy tín miễn phí; xem dung lượng, cập nhật bản mới hoặc xóa.</p><p><a class="btn quiet" href="' . e(url('/settings/refdomains')) . '">' . svg_icon('refdomain', 18) . 'Mở Cài đặt dữ liệu ref domain</a></p></section><section class="panel"><h2>PageSpeed Insights (tốc độ, Core Web Vitals)</h2><p>Google đo tốc độ trên máy chủ của Google; công cụ chỉ gửi yêu cầu. Cần một API key miễn phí:</p><ol class="howto"><li>Trong cùng dự án Google Cloud ở trên, vào “APIs &amp; Services → Library”, bật <b>PageSpeed Insights API</b>.</li><li>Vào “APIs &amp; Services → Credentials”, bấm <b>Create credentials → API key</b>. Nên bấm “Restrict key”, chọn chỉ dùng cho PageSpeed Insights API.</li><li>Dán key vào ô dưới đây. Giới hạn miễn phí của Google: 25.000 lượt đo mỗi ngày.</li></ol>'
         . '<label>API key<input type="password" name="psi_key" placeholder="' . (ps_enabled() ? 'Đã lưu. Để trống nếu không đổi' : 'Dán API key (AIza…)') . '" autocomplete="new-password"><span class="hint">Được mã hoá khi lưu và không hiển thị lại.</span></label>'
         . (ps_enabled() ? '<label class="chk"><input type="checkbox" name="clear_psi" value="1"> Xoá API key đã lưu (tắt đo tốc độ)</label>' : '')

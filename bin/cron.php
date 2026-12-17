@@ -114,6 +114,11 @@ $em = em_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
 if ($em) {
     echo 'email sites: ' . $em . "\n";
 }
+// Phân tích tên miền (app/SeRanking.php): tối đa khoảng một yêu cầu mỗi giây tới Data API của SE Ranking
+$sr = sr_run_queue(min(20, max(0, $budget - (time() - $started) - 10)));
+if ($sr) {
+    echo 'domain metrics: ' . $sr . "\n";
+}
 // Quét Google Maps (app/Maps.php): từng lượt gọi cách nhau gm_gap() giây; dừng hẳn khi Google báo giới hạn
 $gm = gm_run_queue(min(25, max(0, $budget - (time() - $started) - 10)));
 // Thời gian còn lại của phút (các hàng khác đã xong việc) dành tiếp cho quét website, chừa 15 giây cho quét site SEO

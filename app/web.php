@@ -16,6 +16,7 @@ require_once __DIR__ . '/views_speed.php';
 require_once __DIR__ . '/views_content.php';
 require_once __DIR__ . '/views_extract.php';
 require_once __DIR__ . '/views_maps.php';
+require_once __DIR__ . '/views_seranking.php';
 
 function route(): void
 {
@@ -65,6 +66,11 @@ function route(): void
         (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/(tick|recheck|remove|add|update|delete)$#', $path, $m) && $post => ('do_em_' . $m[2])((int) $m[1]),
+        $path === '/domain-metrics' => $post ? do_sr_create() : page_sr_list(),
+        (bool) preg_match('#^/domain-metrics/(\d+)$#', $path, $m) => page_sr_batch((int) $m[1]),
+        (bool) preg_match('#^/domain-metrics/(\d+)/export$#', $path, $m) => do_sr_export((int) $m[1]),
+        (bool) preg_match('#^/domain-metrics/(\d+)/(tick|add|retry|delete)$#', $path, $m) && $post => ('do_sr_' . $m[2])((int) $m[1]),
+        $path === '/settings/seranking' => $post ? do_sr_settings() : page_sr_settings(),
         $path === '/maps' => $post ? do_gm_lookup() : page_gm_list(),
         $path === '/maps/new' => $post ? do_gm_create() : page_gm_pick(),
         $path === '/maps/admin' && $post => do_gm_admin(),

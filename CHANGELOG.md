@@ -2,6 +2,24 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.28.0 (17/12/2026)
+
+Công cụ mới **Phân tích tên miền** (nhóm Tên miền, đường dẫn `/domain-metrics`): số liệu đối thủ lấy từ Data API của SE Ranking, thay cho số ước tính từ dữ liệu mở khi cần độ chính xác cao hơn.
+
+- **Dán danh sách tên miền (tối đa 2.000 mỗi lô), nhận bảng:** số ref domain, backlink và backlink dofollow, điểm uy tín tên miền (`domain_inlink_rank`), traffic tự nhiên ước tính mỗi tháng toàn cầu, số từ khóa, giá trị traffic (USD), traffic từ Việt Nam và nước có nhiều traffic nhất. Xếp theo traffic, ref domain, điểm uy tín hoặc tên. Xuất Excel và CSV (14 cột).
+- **Chọn loại dữ liệu cần lấy để tiết kiệm credit:** ref domain và backlink 10 credit mỗi tên miền, điểm uy tín 5 credit, traffic 100 credit (bảng giá của SE Ranking đọc ngày 17/12/2026). Trang tạo lô báo số credit ước tính; lô vượt 30.000 credit hoặc vượt số dư thì bị chặn trước khi gọi API.
+- **Dùng lại kết quả trong 30 ngày:** tên miền đã lấy ở lô nào cũng được chép sang lô mới mà không gọi API và không tốn credit (SE Ranking làm mới dữ liệu mỗi tháng).
+- **Chạy nền:** ref domain và điểm uy tín gửi theo nhóm 100 tên miền, traffic gửi từng tên miền. Trang lô đang mở tự chạy và cập nhật từng dòng; đóng trang thì cron mỗi phút chạy tiếp.
+- **Giãn cách 1,2 giây giữa hai yêu cầu bất kỳ** (tài khoản dùng thử: tối đa 1 yêu cầu mỗi giây). Cron, trang đang mở, nút kiểm tra số dư và lệnh kiểm tra xếp chung một hàng nên không gọi chồng lên nhau.
+- **Tự dừng khi API từ chối:** khóa sai, hết credit, tài khoản không có quyền Data API thì mọi lô dừng và hiện thông báo, quản trị viên bấm "Cho các lô chạy tiếp" sau khi xử lý. Gọi quá nhanh (HTTP 429) thì nghỉ 1 đến 15 phút rồi tự chạy tiếp. API lỗi 3 lần liên tiếp thì nghỉ 5 phút rồi thử lại một yêu cầu. Kết quả đã lấy luôn được giữ.
+- **Trang Cài đặt SE Ranking** (chỉ quản trị viên, `/settings/seranking`): dán API key (mã hóa khi lưu, không hiển thị lại), mức credit tối đa cho một lô, nút kiểm tra khóa và số dư (0 credit).
+- Lệnh `php bin/seranking-check.php` kiểm tra khóa và thử lấy dữ liệu 2 tên miền (khoảng 130 credit; thêm `--free` thì chỉ kiểm tra khóa và số dư). Lệnh không in khóa.
+- Tên miền con được gộp về tên miền gốc (blog.tenmien.com thành tenmien.com); traffic lấy gồm cả tên miền con.
+- Lô của ai người đó xem; quản trị viên xem được mọi lô.
+- Điều khoản API của SE Ranking (bản 03/03/2026) cho lưu kết quả để dùng nội bộ và làm báo cáo cho khách; không bán lại, không phát tán hàng loạt.
+- Cơ sở dữ liệu: APP_SCHEMA 29, thêm bảng `sr_batches`, `sr_items`, `sr_domains`.
+- **Chưa kiểm tra được:** bản này chạy với máy chủ giả lập dựng theo tài liệu API; chưa gọi API thật của SE Ranking và chưa chạy trên MariaDB. Sau khi cài, chạy `php bin/seranking-check.php` trên VPS để xác nhận.
+
 ## v0.27.5 (17/12/2026)
 
 - **Quét Google Maps có dòng lưu ý về việc Google chặn:** "khi lượt quét bị treo vì Google chặn, hãy bấm Tạm dừng và chạy lại vào ngày hôm sau. Chạy lại sớm dễ bị chặn lâu hơn." Dòng này hiện ở trang Quét Google Maps (dưới đoạn giới thiệu) và ở trang lượt quét đang chạy.
