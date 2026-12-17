@@ -124,6 +124,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.28.2
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.28.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, vì bản này đổi tệp CSS). Không đổi cơ sở dữ liệu, không cần tạm dừng lô đang chạy.
+
+Trang lô của Phân tích tên miền: mỗi tiêu đề cột là một nút sắp xếp có viền và biểu tượng hai mũi tên; nút đang dùng có nền xanh.
+
 ## Nâng cấp lên v0.28.1
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.28.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu, không cần tạm dừng lô đang chạy.

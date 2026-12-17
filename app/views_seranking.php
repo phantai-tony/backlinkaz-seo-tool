@@ -202,16 +202,18 @@ function page_sr_batch(int $id): void
             . '<p class="hint">Ref domain và điểm uy tín lấy theo nhóm 100 tên miền. Traffic lấy từng tên miền, khoảng một tên miền mỗi giây. Đóng trang thì công cụ vẫn chạy nền mỗi phút.</p><p class="flash warn" data-dc-error hidden></p></div>';
     }
     $h .= '<div data-dc-kpis>' . sr_kpis_html($b, $s) . '</div>';
-    // Tiêu đề cột bấm được: bấm cột đang xếp thì đổi chiều, bấm cột khác thì xếp theo chiều mặc định của cột đó
-    $th = function (string $key, string $label, bool $num = false, string $title = '') use ($sort, $dir, $link, $sortq): string {
+    // Mỗi tiêu đề cột là một nút xếp có biểu tượng hai mũi tên: bấm cột đang xếp thì đổi chiều, bấm cột khác thì xếp theo chiều mặc định của cột đó
+    $ico = '<svg class="sr-ico" viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><path class="up" d="M4 1l3.5 4.5h-7z"/><path class="dn" d="M4 13L.5 8.5h7z"/></svg>';
+    $th  = function (string $key, string $label, bool $num = false, string $title = '') use ($sort, $dir, $link, $sortq, $ico): string {
         $on   = $key === $sort;
         $next = $on ? ($dir === 'asc' ? 'desc' : 'asc') : ($key !== '' ? SR_SORTS[$key][1] : 'asc');
-        $say  = 'Xếp theo ' . ($key === '' ? 'thứ tự nhập' : $label) . ($next === 'asc' ? ', tăng dần' : ', giảm dần');
-        return '<th' . ($num ? ' class="num"' : '') . ($title !== '' ? ' title="' . e($title) . '"' : '') . ($on ? ' aria-sort="' . ($dir === 'asc' ? 'ascending' : 'descending') . '"' : '') . '>'
-            . '<a class="sr-sort' . ($on ? ' on' : '') . '" href="' . e($link(array_merge($sortq($key, $next), ['p' => null]))) . '" aria-label="' . e($say) . '">' . e($label)
-            . ($on ? '<span class="sr-arrow" aria-hidden="true">' . ($dir === 'asc' ? '▲' : '▼') . '</span>' : '') . '</a></th>';
+        $name = $key === '' ? 'thứ tự nhập' : $label;
+        $say  = ($on ? 'Đang xếp theo ' . $name . ($dir === 'asc' ? ', tăng dần' : ', giảm dần') . '. Bấm để xếp ' : 'Bấm để xếp theo ' . $name . ', ') . ($next === 'asc' ? 'tăng dần' : 'giảm dần');
+        return '<th' . ($num ? ' class="num"' : '') . ($on ? ' aria-sort="' . ($dir === 'asc' ? 'ascending' : 'descending') . '"' : '') . '>'
+            . '<a class="sr-sort' . ($on ? ' on ' . $dir : '') . '" href="' . e($link(array_merge($sortq($key, $next), ['p' => null]))) . '" title="' . e(($title !== '' ? $title . '. ' : '') . $say) . '" aria-label="' . e($say) . '">'
+            . '<span class="sr-lab">' . e($label) . '</span>' . $ico . '</a></th>';
     };
-    $h .= '<p class="hint sr-sorthint">Bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều tăng hoặc giảm. Bấm # để về thứ tự nhập. Tệp xuất theo đúng thứ tự đang xem.</p>';
+    $h .= '<p class="hint sr-sorthint">Bấm nút ở tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều tăng hoặc giảm. Nút đang dùng có màu xanh, mũi tên đậm chỉ chiều xếp. Bấm # để về thứ tự nhập. Tệp xuất theo đúng thứ tự đang xem.</p>';
     $h .= '<section class="panel flush gm-tablewrap"><table class="lc-table sr-table"><thead><tr>' . $th('', '#', true, 'Thứ tự nhập') . $th('name', 'Tên miền') . $th('rd', 'Ref domain', true) . $th('bl', 'Backlink', true)
         . $th('da', 'Điểm uy tín', true, 'Chỉ số domain_inlink_rank của SE Ranking') . $th('traffic', 'Traffic / tháng', true) . $th('kw', 'Từ khóa', true)
         . $th('vn', 'Traffic VN', true, 'Traffic tự nhiên ước tính từ Google Việt Nam') . $th('country', 'Nước chính') . '</tr></thead><tbody>';
