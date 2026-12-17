@@ -37,6 +37,7 @@ const GM_VIEW_H        = 768;
 const GM_FOV           = 13.1;
 const GM_EARTH         = 6371010.0;
 const GM_DEG           = 111194.93;  // mét trên một độ vĩ
+const GM_NEAR_M        = 5000;   // địa điểm ngoài khu vực cách ranh giới tới 5 km: nhóm "sát ranh giới"; xa hơn: nhóm "ở xa"
 
 /** Website không phải của riêng địa điểm (mạng xã hội, sàn, trang đặt chỗ): hiện link nhưng không gửi sang Tìm email. */
 const GM_NOT_OWN = ['facebook.com', 'fb.com', 'fb.me', 'm.me', 'messenger.com', 'zalo.me', 'instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be',
@@ -73,14 +74,14 @@ function gm_schema(string $pk, string $tail, bool $mysql): array
             name VARCHAR(255) NOT NULL, cats VARCHAR(500) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', phone_intl VARCHAR(40) NOT NULL DEFAULT '',
             website VARCHAR(700) NOT NULL DEFAULT '', domain VARCHAR(190) NOT NULL DEFAULT '', own_site TINYINT NOT NULL DEFAULT 0,
             address VARCHAR(500) NOT NULL DEFAULT '', lat DOUBLE NULL, lng DOUBLE NULL, rating DECIMAL(3,1) NULL, reviews INT NULL,
-            kw INT NOT NULL DEFAULT 0, inside TINYINT NOT NULL DEFAULT 1, found_at DATETIME NOT NULL)$tail",
+            kw INT NOT NULL DEFAULT 0, inside TINYINT NOT NULL DEFAULT 1, found_at DATETIME NOT NULL, out_m INT NULL)$tail",
     ];
 }
 
 /** Cột thêm sau (lỗi = đã có, bỏ qua). v0.27.1: link dữ liệu của trang Google Maps cho từng ô và lúc lấy. */
 function gm_columns(): array
 {
-    return ['ALTER TABLE gm_cells ADD COLUMN link TEXT NULL', 'ALTER TABLE gm_cells ADD COLUMN link_at DATETIME NULL'];
+    return ['ALTER TABLE gm_cells ADD COLUMN link TEXT NULL', 'ALTER TABLE gm_cells ADD COLUMN link_at DATETIME NULL', 'ALTER TABLE gm_places ADD COLUMN out_m INT NULL'];
 }
 
 function gm_indexes(): array
@@ -915,6 +916,58 @@ function gm_bbox(array $scan): array
     return array_map('floatval', explode(',', (string) $scan['bbox']));
 }
 
+/**
+ * Khoảng cách (mét) từ một điểm tới đường ranh giới của khu vực quét; khu vực không có đa giác thì tính tới khung chữ nhật.
+ * Dùng để chia địa điểm ngoài khu vực thành nhóm "sát ranh giới" và nhóm "ở xa" (v0.27.4).
+ */
+function gm_out_dist(float $lat, float $lng, ?array $polys, array $bbox): int
+{
+    if (!$polys) {
+        $polys = [[[[$bbox[1], $bbox[0]], [$bbox[3], $bbox[0]], [$bbox[3], $bbox[2]], [$bbox[1], $bbox[2]]]]];
+    }
+    $kx   = cos(deg2rad($lat));
+    $best = INF;
+    foreach ($polys as $rings) {
+        foreach ($rings as $ring) {
+            $n = count($ring);
+            for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
+                $ax = ($ring[$j][0] - $lng) * $kx;
+                $ay = $ring[$j][1] - $lat;
+                $dx = ($ring[$i][0] - $lng) * $kx - $ax;
+                $dy = $ring[$i][1] - $lat - $ay;
+                $l  = $dx * $dx + $dy * $dy;
+                $t  = $l == 0.0 ? 0.0 : max(0.0, min(1.0, -($ax * $dx + $ay * $dy) / $l));
+                $d  = ($ax + $t * $dx) ** 2 + ($ay + $t * $dy) ** 2;
+                if ($d < $best) {
+                    $best = $d;
+                }
+            }
+        }
+    }
+    return $best === INF ? 0 : (int) round(sqrt($best) * GM_DEG);
+}
+
+/** Điền khoảng cách tới ranh giới cho các địa điểm ngoài khu vực đã lưu từ trước v0.27.4. Trả về số dòng vừa điền. */
+function gm_backfill_out(array $scan, int $max = 1500): int
+{
+    $todo = rows('SELECT id, lat, lng FROM gm_places WHERE scan_id = ? AND inside = 0 AND out_m IS NULL AND lat IS NOT NULL AND lng IS NOT NULL LIMIT ' . $max, [(int) $scan['id']]);
+    if (!$todo) {
+        return 0;
+    }
+    $polys = gm_scan_polys($scan);
+    $bbox  = gm_bbox($scan);
+    foreach ($todo as $p) {
+        q('UPDATE gm_places SET out_m = ? WHERE id = ?', [gm_out_dist((float) $p['lat'], (float) $p['lng'], $polys, $bbox), (int) $p['id']]);
+    }
+    return count($todo);
+}
+
+/** "850 m", "3,2 km", "5 km", "412 km". */
+function gm_dist_text(int $m): string
+{
+    return $m < 1000 ? $m . ' m' : number_format($m / 1000, $m < 100000 && $m % 1000 !== 0 ? 1 : 0, ',', '.') . ' km';
+}
+
 /** Ghi các địa điểm của một lượt hỏi. Trả về [số mới, số nằm trong ô]. */
 function gm_save_places(array $scan, array $cell, array $places): array
 {
@@ -932,9 +985,9 @@ function gm_save_places(array $scan, array $cell, array $places): array
         }
         $inside = $has ? (int) gm_inside($p['lat'], $p['lng'], $polys, $bbox, 300.0) : 0;
         try {
-            q('INSERT INTO gm_places (scan_id, fid, place_id, name, cats, phone, phone_intl, website, domain, own_site, address, lat, lng, rating, reviews, kw, inside, found_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
+            q('INSERT INTO gm_places (scan_id, fid, place_id, name, cats, phone, phone_intl, website, domain, own_site, address, lat, lng, rating, reviews, kw, inside, found_at, out_m) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
                 $scan['id'], $p['fid'], $p['place_id'], $p['name'], $p['cats'], $p['phone'], $p['phone_intl'], $p['website'], $p['domain'], $p['own_site'], $p['address'],
-                $p['lat'], $p['lng'], $p['rating'], $p['reviews'], (int) $cell['kw'], $inside, now(),
+                $p['lat'], $p['lng'], $p['rating'], $p['reviews'], (int) $cell['kw'], $inside, now(), $has && !$inside ? gm_out_dist((float) $p['lat'], (float) $p['lng'], $polys, $bbox) : null,
             ]);
             $fresh++;
         } catch (PDOException $e) {
@@ -1239,12 +1292,17 @@ function gm_em_ids(array $scan): array
 function gm_stats(array $scan): array
 {
     $id = (int) $scan['id'];
-    $s  = ['in' => 0, 'out' => 0, 'phone' => 0, 'web' => 0, 'noweb' => 0, 'domains' => 0, 'email' => 0, 'em_wait' => 0, 'cells' => 0, 'cells_done' => 0, 'cells_err' => 0, 'pending' => 0];
+    $s  = ['in' => 0, 'out' => 0, 'near' => 0, 'far' => 0, 'phone' => 0, 'web' => 0, 'noweb' => 0, 'domains' => 0, 'email' => 0, 'em_wait' => 0, 'cells' => 0, 'cells_done' => 0, 'cells_err' => 0, 'pending' => 0];
     $r  = row("SELECT SUM(CASE WHEN inside = 1 THEN 1 ELSE 0 END) i, SUM(CASE WHEN inside = 0 THEN 1 ELSE 0 END) o,
             SUM(CASE WHEN inside = 1 AND phone <> '' THEN 1 ELSE 0 END) ph, SUM(CASE WHEN inside = 1 AND own_site = 1 THEN 1 ELSE 0 END) w
             FROM gm_places WHERE scan_id = ?", [$id]) ?? [];
     $s['in']      = (int) ($r['i'] ?? 0);
     $s['out']     = (int) ($r['o'] ?? 0);
+    if ($s['out']) {
+        gm_backfill_out($scan);
+        $s['near'] = (int) val('SELECT COUNT(*) FROM gm_places WHERE scan_id = ? AND inside = 0 AND out_m IS NOT NULL AND out_m <= ' . GM_NEAR_M, [$id]);
+    }
+    $s['far']     = $s['out'] - $s['near'];
     $s['phone']   = (int) ($r['ph'] ?? 0);
     $s['web']     = (int) ($r['w'] ?? 0);
     $s['noweb']   = $s['in'] - $s['web'];
@@ -1323,7 +1381,8 @@ function gm_place_url(array $p): string
 function gm_filter(array $scan, string $v, string $search, int $kw): array
 {
     $w = match ($v) {
-        'out'   => ' AND inside = 0',
+        'out'   => ' AND inside = 0 AND out_m IS NOT NULL AND out_m <= ' . GM_NEAR_M,
+        'far'   => ' AND inside = 0 AND (out_m IS NULL OR out_m > ' . GM_NEAR_M . ')',
         'web'   => ' AND inside = 1 AND own_site = 1',
         'noweb' => ' AND inside = 1 AND own_site = 0',
         'phone' => " AND inside = 1 AND phone <> ''",
@@ -1361,11 +1420,11 @@ function gm_export_rows(array $scan, array $places): array
 {
     $kws   = explode("\n", (string) $scan['keywords']);
     $mails = gm_emails($scan, array_column($places, 'domain'));
-    $out   = [['STT', 'Tên địa điểm', 'Danh mục', 'Điện thoại', 'Website', 'Email', 'Số sao', 'Số đánh giá', 'Địa chỉ', 'Từ khóa', 'Trong khu vực', 'Vĩ độ', 'Kinh độ', 'Link Google Maps']];
+    $out   = [['STT', 'Tên địa điểm', 'Danh mục', 'Điện thoại', 'Website', 'Email', 'Số sao', 'Số đánh giá', 'Địa chỉ', 'Từ khóa', 'Trong khu vực', 'Cách ranh giới (km)', 'Vĩ độ', 'Kinh độ', 'Link Google Maps']];
     foreach ($places as $i => $p) {
         $out[] = [$i + 1, $p['name'], $p['cats'], $p['phone'] !== '' ? $p['phone'] : $p['phone_intl'], $p['website'], implode(', ', $mails[$p['domain']]['emails'] ?? []),
             $p['rating'] !== null ? (float) $p['rating'] : '', $p['reviews'] !== null ? (int) $p['reviews'] : '', $p['address'], (string) ($kws[(int) $p['kw']] ?? ''),
-            (int) $p['inside'] ? 'Có' : 'Không', $p['lat'] !== null ? (float) $p['lat'] : '', $p['lng'] !== null ? (float) $p['lng'] : '', gm_place_url($p)];
+            (int) $p['inside'] ? 'Có' : 'Không', !(int) $p['inside'] && ($p['out_m'] ?? null) !== null ? round((int) $p['out_m'] / 1000, 1) : '', $p['lat'] !== null ? (float) $p['lat'] : '', $p['lng'] !== null ? (float) $p['lng'] : '', gm_place_url($p)];
     }
     return $out;
 }

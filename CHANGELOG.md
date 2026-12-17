@@ -2,6 +2,17 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.4 (17/12/2026)
+
+Làm rõ mục "Ngoài khu vực" của Quét Google Maps, theo lượt quét thật đầu tiên (từ khóa cà phê, tỉnh Nghệ An, 17/12/2026).
+
+- **Vì sao có địa điểm ngoài khu vực.** Trong 200 địa điểm đầu của mục này ở lượt quét trên: 126 ở Thanh Hóa, 31 ở Hà Tĩnh, 2 ở Lào (ô sát ranh giới có một phần đất của nơi bên cạnh, Google trả mọi địa điểm trong cả ô), và 28 ở Gia Lai cùng vài địa điểm ở Bình Dương, Quảng Nam, Cần Thơ (ở ô ít kết quả, Google thêm địa điểm ở nơi khác). Không địa điểm nào trong số đó có địa chỉ Nghệ An.
+- **Mục "Ngoài khu vực" có dòng giải thích** và được tách thành hai nhóm: **"Sát ranh giới (trong 5 km)"** hiện mặc định, **"Ở xa"** bấm mới hiện. Mỗi địa điểm ngoài khu vực ghi thêm "Cách ranh giới …".
+- Tệp xuất Excel và CSV có thêm cột "Cách ranh giới (km)". Tệp vẫn theo mục đang xem: xuất ở các mục trong khu vực thì không có địa điểm ngoài khu vực.
+- **Không đổi cách quét.** Số lượt gọi Google, con số "Địa điểm trong khu vực", việc tìm email và cách chia ô giữ nguyên. Công cụ vẫn quét kỹ ô sát ranh giới như trước để không sót địa điểm trong khu vực nằm gần ranh giới.
+- Khoảng cách được tính tới đường ranh giới lấy từ OpenStreetMap (khu vực không có đường ranh giới thì tính tới khung chữ nhật). Địa điểm không có tọa độ nằm ở nhóm "Ở xa".
+- Cơ sở dữ liệu: APP_SCHEMA 28, thêm cột `gm_places.out_m`. Với lượt quét đã có, khoảng cách được tính ở lần mở trang lượt quét đầu tiên sau khi cập nhật.
+
 ## v0.27.3 (17/12/2026)
 
 - **Check index: ô "Tự check lại link chưa index sau 3, 7, 14, 30 ngày" không còn được tích sẵn** khi tạo lô mới. Lô nào cần tự check lại thì tích ô này trước khi bấm "Tạo lô và bắt đầu check", hoặc bật sau trong phần sửa của lô đó (khi bật sau, công cụ hẹn lịch cho các link đã check theo kết quả hiện tại). Các lô đã tạo giữ nguyên lựa chọn cũ. Trang Check link vốn đã không tích sẵn.
