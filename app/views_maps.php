@@ -20,13 +20,19 @@ function gm_user(): array
 }
 
 /** Thông báo chung: Google đang giới hạn máy chủ, hoặc hôm nay đã đủ số lượt gọi. */
+/** Dòng lưu ý về việc Google chặn (v0.27.5), dùng ở trang Quét Google Maps và trang lượt quét đang chạy. */
+function gm_block_note(): string
+{
+    return '<p class="hint gm-note"><b>Lưu ý:</b> khi lượt quét bị treo vì Google chặn, hãy bấm <b>Tạm dừng</b> và chạy lại vào ngày hôm sau. Chạy lại sớm dễ bị chặn lâu hơn.</p>';
+}
+
 function gm_hold_html(array $user): string
 {
     $st = gm_state();
     if (!empty($st['blocked_at'])) {
         $at   = (int) strtotime($st['blocked_at'] . ' UTC');
         $free = $at + 1800;
-        $h    = '<div class="flash warn gm-hold" role="status"><p><b>Google đang giới hạn máy chủ từ ' . e(fmt_date((string) $st['blocked_at'])) . '.</b> ' . e((string) ($st['reason'] ?? '')) . '. Mọi lượt quét đã dừng và không tự chạy lại. Nên chờ vài giờ rồi mới chạy tiếp, vì gọi lại sớm dễ bị giới hạn lâu hơn.</p>';
+        $h    = '<div class="flash warn gm-hold" role="status"><p><b>Google đang giới hạn máy chủ từ ' . e(fmt_date((string) $st['blocked_at'])) . '.</b> ' . e((string) ($st['reason'] ?? '')) . '. Mọi lượt quét đã dừng và không tự chạy lại. Nên bấm <b>Tạm dừng</b> ở lượt quét đang chạy và chạy lại vào ngày hôm sau, vì gọi lại sớm dễ bị giới hạn lâu hơn.</p>';
         if ($user['is_admin']) {
             $h .= '<form method="post" action="' . e(url('/maps/admin')) . '">' . csrf_field() . '<input type="hidden" name="action" value="unblock">'
                 . (time() < $free ? '<button class="btn quiet" disabled>Chạy tiếp</button> <span class="hint">Bấm được từ ' . e(gmdate('H:i', $free + 7 * 3600)) . '.</span>' : '<button class="btn quiet" data-lc-confirm="Cho các lượt quét chạy tiếp? Nếu Google vẫn giới hạn, công cụ sẽ dừng lại ngay ở lượt gọi đầu tiên.">Chạy tiếp</button>')
@@ -129,7 +135,7 @@ function page_gm_list(): void
     $page  = max(1, (int) ($_GET['p'] ?? 1));
     $total = (int) val('SELECT COUNT(*) FROM gm_scans WHERE user_id = ?', [$user['id']]);
     $list  = rows('SELECT id, user_id, name, note, area, area_kind, keywords, status, reason, calls, em_batches, created_at FROM gm_scans WHERE user_id = ? ORDER BY id DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), [$user['id']]);
-    $h     = '<p class="hint lc-intro">Chọn một khu vực (tỉnh, thành phố, quốc gia) và từ khóa hoặc danh mục. Công cụ chia khu vực thành lưới ô, hỏi Google Maps từng ô, gộp địa điểm trùng rồi lọc theo ranh giới lấy từ OpenStreetMap. Mỗi địa điểm có <b>tên</b>, <b>danh mục</b>, <b>số điện thoại</b>, <b>website</b>, <b>số sao</b>, <b>số đánh giá</b> và <b>địa chỉ</b>; website gửi được sang Tìm email website để lấy <b>email</b>. Miễn phí, không cần API. Công cụ hỏi chậm, cách ' . e(gm_num(gm_gap(), 1)) . ' giây một lượt, và dừng hẳn khi Google báo giới hạn.</p>';
+    $h     = '<p class="hint lc-intro">Chọn một khu vực (tỉnh, thành phố, quốc gia) và từ khóa hoặc danh mục. Công cụ chia khu vực thành lưới ô, hỏi Google Maps từng ô, gộp địa điểm trùng rồi lọc theo ranh giới lấy từ OpenStreetMap. Mỗi địa điểm có <b>tên</b>, <b>danh mục</b>, <b>số điện thoại</b>, <b>website</b>, <b>số sao</b>, <b>số đánh giá</b> và <b>địa chỉ</b>; website gửi được sang Tìm email website để lấy <b>email</b>. Miễn phí, không cần API. Công cụ hỏi chậm, cách ' . e(gm_num(gm_gap(), 1)) . ' giây một lượt, và dừng hẳn khi Google báo giới hạn.</p>' . gm_block_note();
     $h    .= gm_hold_html($user);
     $h    .= '<section class="panel" id="new"><h2>Tạo lượt quét</h2><form method="post" action="' . e(url('/maps')) . '">' . csrf_field()
         . '<div class="lc-grid"><label>Khu vực<input name="area" required maxlength="120" value="' . e((string) ($_GET['area'] ?? '')) . '" placeholder="Ví dụ: Nghệ An · Đà Nẵng · Việt Nam"><span class="hint">Tên tỉnh, thành phố, phường xã hoặc quốc gia. Bước sau bạn chọn đúng khu vực trong danh sách tìm được.</span></label>'
@@ -387,7 +393,11 @@ function page_gm_scan(int $id): void
         $h .= '<div class="panel scan" data-dc-run="' . e(gm_url($id, '/tick', gm_view_query($view))) . '" data-csrf="' . e(csrf_token()) . '" data-dc-idle="Lượt quét vẫn chạy nền mỗi phút. Tải lại trang sau ít phút để xem kết quả mới."><div class="scanhead"><b data-dc-text>' . e(gm_label($scan, $s)) . '…</b>'
             . '<form method="post" action="' . e(gm_url($id, '/pause')) . '">' . csrf_field() . '<button class="btn quiet">Tạm dừng</button></form></div>'
             . '<div class="bar"><span data-dc-fill style="width:' . e(number_format($s['cells'] ? 100 * $s['cells_done'] / $s['cells'] : 0, 1, '.', '')) . '%"></span></div>'
-            . '<p class="hint">Công cụ gọi Google Maps cách ' . e(gm_num(gm_gap(), 1)) . ' giây một lượt. Ô đông địa điểm được chia thành 4 ô nhỏ hơn, nên tổng số ô tăng dần trong lúc quét. Đóng trang thì công cụ vẫn chạy nền mỗi phút.</p><p class="flash warn" data-dc-error hidden></p></div>';
+            . '<p class="hint">Công cụ gọi Google Maps cách ' . e(gm_num(gm_gap(), 1)) . ' giây một lượt. Ô đông địa điểm được chia thành 4 ô nhỏ hơn, nên tổng số ô tăng dần trong lúc quét. Đóng trang thì công cụ vẫn chạy nền mỗi phút.</p>' . gm_block_note() . '<p class="flash warn" data-dc-error hidden></p></div>';
+    } elseif ($scan['status'] === 'running' && $hold === 'blocked') {
+        $h .= '<div class="panel scan"><div class="scanhead"><b>Lượt quét đang đứng yên vì Google giới hạn · còn ' . lc_n($s['pending']) . ' ô chưa quét</b>'
+            . '<form method="post" action="' . e(gm_url($id, '/pause')) . '">' . csrf_field() . '<button class="btn quiet">Tạm dừng</button></form></div>'
+            . '<p class="hint">Nên bấm Tạm dừng và chạy lại vào ngày hôm sau: quản trị viên bấm Chạy tiếp ở thông báo phía trên, rồi bấm Quét tiếp ở lượt quét này. Kết quả đã có vẫn giữ nguyên.</p></div>';
     } elseif ($scan['status'] === 'paused' || $scan['status'] === 'failed') {
         $h .= '<div class="panel scan"><div class="scanhead"><b>' . ($scan['status'] === 'failed' ? 'Lượt quét dừng vì lỗi' : 'Lượt quét đang tạm dừng') . ' · còn ' . lc_n($s['pending']) . ' ô chưa quét</b>'
             . '<form method="post" action="' . e(gm_url($id, '/resume')) . '">' . csrf_field() . '<button class="btn">' . ($scan['status'] === 'failed' ? 'Thử lại' : 'Quét tiếp') . '</button></form></div>'

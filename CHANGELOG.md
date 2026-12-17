@@ -2,6 +2,14 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.5 (17/12/2026)
+
+- **Quét Google Maps có dòng lưu ý về việc Google chặn:** "khi lượt quét bị treo vì Google chặn, hãy bấm Tạm dừng và chạy lại vào ngày hôm sau. Chạy lại sớm dễ bị chặn lâu hơn." Dòng này hiện ở trang Quét Google Maps (dưới đoạn giới thiệu) và ở trang lượt quét đang chạy.
+- Thông báo "Google đang giới hạn máy chủ" đổi lời khuyên từ "chờ vài giờ" thành: bấm Tạm dừng ở lượt quét đang chạy và chạy lại vào ngày hôm sau.
+- **Khi đang bị giới hạn, trang lượt quét có nút Tạm dừng.** Trước đây lúc bị giới hạn trang không hiện nút này. Cách chạy lại vào hôm sau: quản trị viên bấm Chạy tiếp ở thông báo, rồi bấm Quét tiếp ở lượt quét. Công cụ vẫn không tự chạy lại sau khi bị giới hạn, và không tìm cách vượt qua giới hạn của Google.
+- Google không công bố thời gian giới hạn; trang hỗ trợ của Google chỉ nói việc chặn tự hết sau khi các yêu cầu tự động dừng lại. Công cụ chưa từng bị giới hạn nên chưa có số đo riêng.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 28).
+
 ## v0.27.4 (17/12/2026)
 
 Làm rõ mục "Ngoài khu vực" của Quét Google Maps, theo lượt quét thật đầu tiên (từ khóa cà phê, tỉnh Nghệ An, 17/12/2026).
