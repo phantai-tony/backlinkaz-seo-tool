@@ -2,7 +2,7 @@
 /**
  * Background worker. Run every minute from cron:
  *   * * * * * php /path/to/seotool/bin/cron.php >/dev/null 2>&1
- * Also queues a weekly re-scan of every site, and runs the Check index / Check link queue (app/LinkCheck.php).
+ * Also queues a weekly re-scan of every site, and runs the Check link & index queue (app/LinkCheck.php).
  */
 declare(strict_types=1);
 
@@ -55,7 +55,7 @@ foreach (rows("SELECT * FROM sites WHERE google_account_id IS NOT NULL AND gsc_p
         Jobs::enqueue((int) $s['id'], 'gscdata');
     }
 }
-// Check index / Check link (app/LinkCheck.php): link đang chờ và link tới hẹn check lại. Lấy tối đa 25 giây
+// Check link & index (app/LinkCheck.php): link đang chờ và link tới hẹn check lại. Lấy tối đa 25 giây
 // khi có việc, phần còn lại của phút dành cho quét website. Hết credit Serper thì tạm dừng 15 phút (lc:state).
 $started = time();
 $budget  = (int) ($argv[1] ?? 50);

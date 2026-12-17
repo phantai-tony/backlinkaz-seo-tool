@@ -1,7 +1,7 @@
 <?php
 /**
  * Tối ưu content / Chấm điểm theo từ khóa (v0.22.0): so một trang với 10 kết quả tự nhiên đứng đầu Google cho một từ khóa.
- *   1. Hỏi Google qua Serper (1 credit, cùng tài khoản Serper của Check index / Check link).
+ *   1. Hỏi Google qua Serper (1 credit, cùng tài khoản Serper của Check link & index).
  *   2. Đọc từng trang (mỗi bước một trang để request nào cũng ngắn): title, mô tả, H1–H3, nội dung chính, số từ, cụm từ.
  *   3. Phân tích: vị trí từ khóa, độ dài, số mục H2, cụm từ đối thủ hay dùng mà trang còn thiếu, câu hỏi đối thủ trả lời,
  *      dàn ý của 3 trang đầu; chấm điểm 0–100. Không nhập URL thì chỉ ra gợi ý để viết bài mới.

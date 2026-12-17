@@ -1,13 +1,15 @@
 <?php
 /**
- * Check index và Check link hàng loạt cho backlink (Entity, Textlink báo, Báo PR…).
+ * Check link & index hàng loạt cho backlink (Entity, Textlink báo, Báo PR…). Từ v0.29.0 là một mục; trước đó là hai mục Check index và Check link.
  * Chuyển từ CRM quantri.backlinkaz.com (bản 1.74) sang tool, chạy độc lập: bảng, cấu hình và API key Serper riêng.
  *
  * - Công cụ KHÔNG gửi truy vấn nào tới Google: mỗi link hỏi Serper.dev (SERP API) bằng truy vấn "site:tên-miền/đường-dẫn",
  *   nên VPS không bị Google chặn. Tốn 1 truy vấn / link, thêm 1 truy vấn xác nhận nếu lần đầu chưa thấy.
- * - Trước khi hỏi Google, công cụ mở thử link (tùy chọn theo lô): mã HTTP, chuyển hướng, thẻ noindex, link trỏ về website khách.
+ * - Trước khi hỏi Google, công cụ luôn mở thử link: mã trạng thái thật, chuỗi chuyển hướng, thẻ noindex, link trỏ về website khách.
  *   Nhờ vậy báo cáo tách được "chưa index" khỏi "link chết / chuyển hướng / không cho index".
- * - Check link (lô kind = link): thêm mã trạng thái thật và chuỗi chuyển hướng; chọn được có hỏi Google hay không (index_mode).
+ * - Mỗi lô có một kiểu check (index_mode, xem LC_INDEX_MODES): hỏi Google link còn sống (bỏ link chết và link chuyển hướng), mọi link, hoặc không hỏi.
+ *   Cột lc_batches.kind và check_live còn giữ cho dữ liệu cũ nhưng không còn quyết định gì: mọi lô là kind = link, check_live = 1
+ *   (db_migrate chuyển lô Check index cũ ở APP_SCHEMA 30; loại gốc lưu ở cột origin: index, index:0 nếu lô từng tắt mở thử link, link).
  * - Hàng đợi: lc_links.next_check_at <= bây giờ là tới lượt. Trang lô tự chạy từng nhóm nhỏ khi đang mở;
  *   bin/cron.php (mỗi phút) chạy phần còn lại và các lần check lại theo lịch.
  * - Cấu hình lưu ở bảng meta (khóa lc:cfg, API key mã hóa bằng app_key), trạng thái chạy ở khóa lc:state.
@@ -52,7 +54,7 @@ function lc_schema(string $pk, string $tail): array
             id $pk, user_id BIGINT NOT NULL, kind VARCHAR(8) NOT NULL DEFAULT 'index', index_mode VARCHAR(8) NOT NULL DEFAULT 'all',
             name VARCHAR(190) NOT NULL, client VARCHAR(120) NOT NULL DEFAULT '', target_domain VARCHAR(190) NULL,
             check_live TINYINT NOT NULL DEFAULT 1, auto_recheck TINYINT NOT NULL DEFAULT 1, share_token VARCHAR(64) NULL, note VARCHAR(300) NULL,
-            created_at DATETIME NOT NULL, updated_at DATETIME NULL)$tail",
+            created_at DATETIME NOT NULL, updated_at DATETIME NULL, origin VARCHAR(8) NULL)$tail",
         "CREATE TABLE IF NOT EXISTS lc_links (
             id $pk, batch_id BIGINT NOT NULL, sort INT NOT NULL DEFAULT 0, url TEXT NOT NULL, url_hash CHAR(40) NOT NULL,
             verdict VARCHAR(16) NOT NULL DEFAULT 'pending', index_status VARCHAR(16) NULL, matched_url TEXT NULL,
@@ -101,7 +103,7 @@ function lc_n(int|float|null $n): string
     return number_format((float) ($n ?? 0), 0, ',', '.');
 }
 
-/** Ai được dùng Check index / Check link (tốn credit Serper của hệ thống): quản trị viên, hoặc mọi tài khoản nếu đã bật ở Cài đặt Serper. */
+/** Ai được dùng Check link & index (tốn credit Serper của hệ thống): quản trị viên, hoặc mọi tài khoản nếu đã bật ở Cài đặt Serper. */
 function lc_allowed(?array $user): bool
 {
     return $user && ((int) $user['is_admin'] === 1 || setting('lc_all_users') === '1');
@@ -810,21 +812,21 @@ function lc_live_result(array $res, array $n, ?string $targetDomain): array
 
 /* ---------- Kết luận và lịch check lại ---------- */
 
-/** Check link: các kiểu check index của một lô. */
+/** Các kiểu check của một lô. Kiểu nào cũng mở thử link để lấy mã trạng thái; khác nhau ở chỗ link nào được hỏi Google. */
 const LC_INDEX_MODES = [
-    'ok' => ['Check index link đang hoạt động (mã 2xx)', 'Link chuyển hướng, lỗi 4xx, 5xx không hỏi Google, đỡ tốn credit Serper'],
-    'all' => ['Check index tất cả link', 'Mọi link đều hỏi Google, kể cả link đã lỗi'],
+    'ok' => ['Tình trạng link + index link còn sống', 'Link chết (404, 410, tên miền mất) và link chuyển hướng sang trang khác không hỏi Google, đỡ tốn credit Serper'],
+    'all' => ['Tình trạng link + index tất cả link', 'Mọi link đều hỏi Google, kể cả link chết và link chuyển hướng'],
     'none' => ['Chỉ check tình trạng link', 'Không hỏi Google, không tốn credit Serper'],
 ];
 
+/** Kiểu check của một lô. Không còn phụ thuộc lc_batches.kind: lô nào cũng theo index_mode. */
 function lc_index_mode(array $b): string
 {
-    if (($b['kind'] ?? $b['batch_kind'] ?? 'index') !== 'link') return 'all';
     $m = (string)($b['index_mode'] ?? 'all');
     return isset(LC_INDEX_MODES[$m]) ? $m : 'all';
 }
 
-/** Kết luận hiển thị từ trạng thái index + trạng thái trang. $index = 'skipped': lô Check link không hỏi Google link này. */
+/** Kết luận hiển thị từ trạng thái index + trạng thái trang. $index = 'skipped': kiểu check của lô không hỏi Google link này. */
 function lc_verdict(?string $index, ?string $live, ?int $noindex): string
 {
     if ($live === 'dead') return 'dead';
@@ -861,7 +863,7 @@ function lc_claim(int $limit, ?int $batchId = null, bool $statusOnly = false): a
     $p = ['now' => $now, 'stale' => $stale];
     if ($batchId) { $w .= ' AND batch_id = :b'; $p['b'] = $batchId; }
     // Chưa có API key Serper: chỉ chạy được các lô Check link "chỉ check tình trạng"
-    if ($statusOnly) $w .= " AND batch_id IN (SELECT id FROM lc_batches WHERE kind = 'link' AND index_mode = 'none')";
+    if ($statusOnly) $w .= " AND batch_id IN (SELECT id FROM lc_batches WHERE index_mode = 'none')";
     $ids = array_column(rows("SELECT id FROM lc_links WHERE $w ORDER BY next_check_at, id LIMIT " . max(1, $limit), $p), 'id');
     if (!$ids) return [];
     $in = implode(',', array_map('intval', $ids));
@@ -887,12 +889,12 @@ function lc_run(array $links, array $c, bool $fast = false): array
     $norm = [];
     foreach ($links as $l) $norm[(int)$l['id']] = lc_norm((string)$l['url']);
 
-    // 1. Mở thử link (theo lô)
+    // 1. Mở thử link (mọi lô, từ v0.29.0 không còn tùy chọn tắt)
     $live = [];
-    $chains = []; // chuỗi mã trạng thái thật của từng link (Check link)
+    $chains = []; // chuỗi mã trạng thái thật của từng link
     $netDown = false;
     $fetch = [];
-    foreach ($links as $l) { if ($l['check_live'] && $norm[(int)$l['id']]) $fetch[(int)$l['id']] = $norm[(int)$l['id']]['url']; }
+    foreach ($links as $l) { if ($norm[(int)$l['id']]) $fetch[(int)$l['id']] = $norm[(int)$l['id']]['url']; }
     if ($fetch) {
         $res = lc_fetch_many($fetch, $fast ? 20 : 28);
         // Phần lớn link cùng lỗi mạng / DNS: lỗi ở phía VPS, không kết luận link chết
@@ -910,15 +912,17 @@ function lc_run(array $links, array $c, bool $fast = false): array
         }
     }
 
-    // 2. Hỏi Google qua Serper: site:link (lô Check link có thể bỏ qua, xem LC_INDEX_MODES)
+    // 2. Hỏi Google qua Serper: site:link (bỏ qua link theo kiểu check của lô, xem LC_INDEX_MODES)
     $skipIdx = [];
     foreach ($links as $l) {
         $id = (int)$l['id'];
-        $mode = lc_index_mode(['kind' => $l['batch_kind'] ?? 'index', 'index_mode' => $l['index_mode'] ?? 'all']);
+        $mode = lc_index_mode(['index_mode' => $l['index_mode'] ?? 'all']);
         if ($mode === 'all' || !$norm[$id]) continue;
         if (($live[$id]['status'] ?? '') === 'blocked' && $netDown) { $skipIdx[$id] = 'net'; continue; } // lỗi mạng phía VPS: chưa biết mã, thử lại sau
-        $code = isset($chains[$id][0][0]) ? (int)$chains[$id][0][0] : 0;
-        if ($mode === 'none' || $code < 200 || $code >= 300) $skipIdx[$id] = 'skip';
+        // Kiểu 'ok' chỉ bỏ qua link chắc chắn không index được như đã nhập: link chết (404, 410, tên miền mất) và link chuyển hướng sang trang khác.
+        // Link bị trang chặn công cụ (403, 429, 5xx, quá thời gian chờ) hoặc chỉ đổi http → https / thêm bớt www thì vẫn hỏi Google:
+        // trang có thể vẫn mở bình thường với người dùng và Google (nhiều trang Entity, mạng xã hội chặn công cụ tự động).
+        if ($mode === 'none' || in_array((string)($live[$id]['status'] ?? ''), ['dead', 'redirect'], true)) $skipIdx[$id] = 'skip';
     }
     $q1 = [];
     foreach ($links as $l) { $id = (int)$l['id']; if ($norm[$id] && !isset($skipIdx[$id])) $q1[$id] = lc_query_site($norm[$id]); }
@@ -1045,7 +1049,7 @@ function lc_run(array $links, array $c, bool $fast = false): array
 function lc_run_queue(int $budget = 50, bool $statusOnly = false): array
 {
     $c = lc_cfg();
-    $statusOnly = $statusOnly || $c['api_key'] === ''; // chưa có key: vẫn chạy các lô Check link chỉ check tình trạng
+    $statusOnly = $statusOnly || $c['api_key'] === ''; // chưa có key: vẫn chạy các lô chỉ check tình trạng link
     $end = time() + $budget;
     $n = 0;
     $qn = 0;
@@ -1134,7 +1138,7 @@ function lc_batch(int $id): array
     if (!$b) {
         http_response_code(404);
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && function_exists('render')) {
-            render('Không tìm thấy lô', '<section class="panel empty"><h2>Không tìm thấy lô này trong tài khoản của bạn</h2><p>Lô có thể đã bị xóa, hoặc thuộc tài khoản khác. Mỗi tài khoản chỉ xem được lô của mình.</p><p><a class="btn quiet" href="' . e(url('/index-check')) . '">Về Check index</a></p></section>');
+            render('Không tìm thấy lô', '<section class="panel empty"><h2>Không tìm thấy lô này trong tài khoản của bạn</h2><p>Lô có thể đã bị xóa, hoặc thuộc tài khoản khác. Mỗi tài khoản chỉ xem được lô của mình.</p><p><a class="btn quiet" href="' . e(url('/link-check')) . '">Về Check link &amp; index</a></p></section>');
             exit;
         }
         exit('Không tìm thấy lô này trong tài khoản của bạn.');
@@ -1155,30 +1159,20 @@ function lc_domain(?string $s): string
 function lc_report_rows(array $b, array $links, bool $internal): array
 {
     $hasTarget = (string)$b['target_domain'] !== '';
-    $isLink = ($b['kind'] ?? 'index') === 'link';
-    $head = $isLink ? ['STT', 'Link', 'Mã trạng thái', 'Ý nghĩa', 'Chuỗi chuyển hướng', 'Index', 'Ngày kiểm tra'] : ['STT', 'Link', 'Kết quả', 'Ngày kiểm tra'];
+    $head = ['STT', 'Link', 'Mã trạng thái', 'Ý nghĩa', 'Chuỗi chuyển hướng', 'Index', 'Ngày kiểm tra'];
     if ($hasTarget) $head[] = 'Link về ' . $b['target_domain'];
     if ($internal) $head[] = 'HTTP';
     $head[] = 'Ghi chú';
     $out = [];
     $i = 0;
     foreach ($links as $l) {
-        $when = lc_dt($l['last_checked_at']);
-        if ($isLink) {
-            $chain = json_decode((string)($l['chain'] ?? ''), true) ?: [];
-            $last = $chain ? end($chain) : null;
-            $row = [++$i, $l['url'], $l['first_code'] === null ? '' : ((int)$l['first_code'] ?: 'Lỗi'),
-                    $l['first_code'] === null ? '' : lc_status_label((int)$l['first_code'], (string)($chain[0][2] ?? ''))[0],
-                    lc_chain_text($l['chain'] ?? null), LC_VERDICTS[$l['verdict']][0] ?? $l['verdict'], $when];
-            if ($hasTarget) $row[] = $l['link_found'] === null ? '' : ((int)$l['link_found'] ? 'Có' . ($l['link_rel'] ? ' (' . $l['link_rel'] . ')' : '') : 'Không thấy trong HTML');
-            if ($internal) $row[] = $last ? ((int)$last[0] ?: '') : '';
-            $row[] = lc_link_note($l);
-            $out[] = ['cells' => $row, 'verdict' => $l['verdict']];
-            continue;
-        }
-        $row = [++$i, $l['url'], LC_VERDICTS[$l['verdict']][0] ?? $l['verdict'], $when];
+        $chain = json_decode((string)($l['chain'] ?? ''), true) ?: [];
+        $last = $chain ? end($chain) : null;
+        $row = [++$i, $l['url'], $l['first_code'] === null ? '' : ((int)$l['first_code'] ?: 'Lỗi'),
+                $l['first_code'] === null ? '' : lc_status_label((int)$l['first_code'], (string)($chain[0][2] ?? ''))[0],
+                lc_chain_text($l['chain'] ?? null), LC_VERDICTS[$l['verdict']][0] ?? $l['verdict'], lc_dt($l['last_checked_at'])];
         if ($hasTarget) $row[] = $l['link_found'] === null ? '' : ((int)$l['link_found'] ? 'Có' . ($l['link_rel'] ? ' (' . $l['link_rel'] . ')' : '') : 'Không thấy trong HTML');
-        if ($internal) $row[] = $l['http_code'] ?: '';
+        if ($internal) $row[] = $last ? ((int)$last[0] ?: '') : ($l['http_code'] ?: ''); // lô cũ chưa có chuỗi mã thì lấy mã HTTP đã lưu
         $row[] = lc_link_note($l);
         $out[] = ['cells' => $row, 'verdict' => $l['verdict']];
     }
@@ -1193,12 +1187,13 @@ function lc_note_text(?string $note): string
 }
 
 /** Ghi chú một dòng: URL Google đang index / URL đích + ghi chú kiểm tra. */
-function lc_link_note(array $l): string
+function lc_link_note(array $l, bool $withFinal = true): string
 {
+    // $withFinal = false: nơi hiển thị đã có cột Mã trạng thái với từng bước chuyển hướng, không nhắc lại trang đích
     $parts = [];
     if (!empty($l['manual'])) $parts[] = 'Đã kiểm tra thủ công trên Google' . (!empty($l['manual_at']) ? ' ngày ' . lc_dt($l['manual_at'], 'd/m/Y') : '');
     if ($l['matched_url']) $parts[] = 'Google index tại ' . $l['matched_url'];
-    if ($l['final_url'] && $l['final_url'] !== $l['matched_url']) $parts[] = 'Chuyển tới ' . $l['final_url'];
+    if ($withFinal && $l['final_url'] && $l['final_url'] !== $l['matched_url']) $parts[] = 'Chuyển tới ' . $l['final_url'];
     if ($l['note']) $parts[] = lc_note_text($l['note']);
     return implode('. ', $parts);
 }
@@ -1254,7 +1249,7 @@ function lc_export_xlsx(array $b, array $links, array $stats, bool $internal, st
 
     // Sheet 1: Tổng quan
     $sum = [
-        [($b['kind'] ?? 'index') === 'link' ? 'Báo cáo check link' : 'Báo cáo index backlink', null, 2], [$b['name'], null, 0], ['', null, 0],
+        ['Báo cáo check link & index', null, 2], [$b['name'], null, 0], ['', null, 0],
         ['Website', (string)$b['target_domain'], 0],
         ...((string)$b['client'] !== '' ? [['Khách hàng', (string)$b['client'], 0]] : []),
         ['Ngày kiểm tra gần nhất (giờ Việt Nam)', lc_dt($stats['last']), 0],
@@ -1262,9 +1257,9 @@ function lc_export_xlsx(array $b, array $links, array $stats, bool $internal, st
         ['Link chết', $stats['dead'], 5], ['Chuyển hướng', $stats['redirect'], 6], ['Không cho index (noindex)', $stats['noindex'], 4],
         ['Lỗi kiểm tra / đang chờ', $stats['error'] + $stats['pending'], 6],
         ['Tỷ lệ index trên link còn sống', $stats['rate'] === null ? '' : str_replace('.', ',', (string)$stats['rate']) . '%', 0],
-        ...(($b['kind'] ?? 'index') === 'link' ? array_merge([['', null, 0], ['Mã trạng thái', null, 2]],
-            array_map(fn($k) => [LC_STATUS_CLASSES[$k][0], $stats['sc'][$k] ?? 0, ['2xx' => 3, '3xx' => 6, '4xx' => 4, '5xx' => 5, 'err' => 5][$k]], array_keys(LC_STATUS_CLASSES))) : []),
-        ['', null, 0], ['Cách kiểm tra: tìm đúng địa chỉ từng link trên Google (toán tử site:).', null, 0],
+        ['', null, 0], ['Mã trạng thái', null, 2],
+        ...array_map(fn($k) => [LC_STATUS_CLASSES[$k][0], $stats['sc'][$k] ?? 0, ['2xx' => 3, '3xx' => 6, '4xx' => 4, '5xx' => 5, 'err' => 5][$k]], array_keys(LC_STATUS_CLASSES)),
+        ['', null, 0], ['Cách kiểm tra: mở từng link để lấy mã trạng thái, rồi tìm đúng địa chỉ link trên Google (toán tử site:).', null, 0],
         ['Kết quả đúng tại thời điểm kiểm tra ghi ở trên.', null, 0],
     ];
     $s1 = '';
@@ -1341,5 +1336,5 @@ function lc_filename(array $b): string
     $s = (string)$b['name'];
     if (class_exists('Transliterator') && ($t = Transliterator::create('Any-Latin; Latin-ASCII'))) $s = (string)$t->transliterate($s);
     $s = trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', $s), '-');
-    return (($b['kind'] ?? 'index') === 'link' ? 'bao-cao-check-link-' : 'bao-cao-index-') . ($s !== '' ? strtolower(substr($s, 0, 50)) . '-' : '') . gmdate('Ymd', time() + 7 * 3600);
+    return 'bao-cao-check-link-index-' . ($s !== '' ? strtolower(substr($s, 0, 50)) . '-' : '') . gmdate('Ymd', time() + 7 * 3600);
 }

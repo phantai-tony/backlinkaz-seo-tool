@@ -2,6 +2,23 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.29.0 (17/12/2026)
+
+**Check index và Check link gộp thành một mục "Check link & index".** Hai mục vốn dùng chung một bộ máy; bản này gộp giao diện, mẫu báo cáo và cách chọn kiểu check.
+
+- **Một mục, một danh sách lô, một form tạo lô.** Menu, trang Tất cả công cụ, nút Tạo mới và trang Tổng quan chỉ còn "Check link & index" (`/link-check`). Địa chỉ `/index-check` tự chuyển về mục này. Lô cũ của cả hai mục nằm chung một danh sách.
+- **Ba kiểu check:** "Tình trạng link + index link còn sống" (mặc định), "Tình trạng link + index tất cả link", "Chỉ check tình trạng link" (không tốn credit Serper). Đổi được kiểu của một lô ở Thông tin lô hoặc ngay khi check lại theo nhóm.
+- **Kiểu mặc định tiết kiệm credit hơn Check index cũ:** link chết (404, 410, tên miền mất) và link chuyển hướng sang trang khác không hỏi Google. Check index cũ hỏi Google mọi link, mỗi link 1 đến 2 truy vấn.
+- **Kiểu mặc định không bỏ sót link bị chặn:** link mà trang chặn công cụ (403, 429, 5xx, quá thời gian chờ) hoặc chỉ đổi http sang https, thêm bớt www vẫn được hỏi Google. Kiểu "link 2xx" của Check link cũ bỏ qua mọi link không trả mã 2xx, nên nhiều link Entity và mạng xã hội bị ghi "Không check index". Lô Check link cũ đang ở kiểu này sẽ theo cách mới từ lần check lại kế tiếp.
+- **Luôn mở thử link.** Bỏ ô "Mở thử từng link" của Check index: lô nào cũng có mã trạng thái thật và chuỗi chuyển hướng, nên luôn tách được link chết, chuyển hướng, noindex khỏi "chưa index".
+- **Một bố cục trang lô:** cột Mã trạng thái (kèm từng bước chuyển hướng), cột Index, lọc theo nhóm mã 2xx, 3xx, 4xx, 5xx và theo kết quả. Ghi chú của từng link nằm ngay dưới link; bỏ cột HTTP và cột Ghi chú. Bảng vừa khung ở màn hình 1280 px, không còn phải cuộn ngang để thấy cột cuối.
+- **Một mẫu báo cáo** cho trang báo cáo gửi khách, Excel và CSV: STT, Link, Mã trạng thái, Ý nghĩa, Chuỗi chuyển hướng, Index, Ngày kiểm tra, Link về website khách (nếu có), Ghi chú. Link báo cáo đã gửi khách vẫn mở được và hiện theo mẫu mới.
+- Chưa có API key Serper: vẫn tạo được lô ở kiểu "Chỉ check tình trạng link"; hai kiểu có check index bị khóa.
+- Điện thoại: ô chọn kiểu check ở thanh check lại không còn làm trang tràn ngang.
+- Giữ nguyên: API key và credit Serper, quyền dùng, lịch tự check lại 3, 7, 14, 30 ngày (mặc định không tích), sửa tay kết quả, giới hạn 2.000 link mỗi lô.
+- Cơ sở dữ liệu: APP_SCHEMA 30. Thêm cột `lc_batches.origin` (loại gốc của lô: `index`, `index:0` nếu lô từng tắt mở thử link, `link`). Lô `kind = index` cũ thành lô chung với `index_mode = all`; mọi lô `check_live = 1`. Không sửa bảng `lc_links` và `lc_checks`.
+- **Chưa kiểm tra được:** bước nâng cấp cơ sở dữ liệu mới chạy trên SQLite của sandbox, chưa chạy trên MariaDB. README có lệnh lưu bản sao bảng `lc_batches` trước khi cập nhật và câu lệnh trả về như cũ.
+
 ## v0.28.2 (17/12/2026)
 
 - **Phân tích tên miền: mỗi tiêu đề cột là một nút sắp xếp nhìn thấy rõ.** Cả 9 cột đều có nút viền riêng kèm biểu tượng hai mũi tên lên xuống, không còn chỉ là dòng chữ. Nút đang dùng có nền xanh, mũi tên đậm chỉ chiều đang xếp (lên là tăng dần, xuống là giảm dần).

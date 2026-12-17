@@ -82,7 +82,7 @@ final class Catalog
 
     /**
      * Mọi công cụ, theo thứ tự hiện trong menu. status: live (dùng được), beta, soon (sắp ra mắt).
-     * path: trang mở công cụ ('' khi chưa có). needs: 'lc' = cần quyền Check index / Check link (lc_allowed); 'gm' = cần quyền Quét Google Maps (gm_allowed).
+     * path: trang mở công cụ ('' khi chưa có). needs: 'lc' = cần quyền Check link & index (lc_allowed); 'gm' = cần quyền Quét Google Maps (gm_allowed).
      */
     public static function tools(): array
     {
@@ -93,10 +93,8 @@ final class Catalog
                 'desc' => ['vi' => 'Danh sách URL Google chưa index kèm lý do, gửi lại sitemap, mở URL Inspection cho từng trang.']],
             'gsc'        => ['group' => 'audit', 'status' => 'beta', 'path' => '/google', 'name' => ['vi' => 'Search Console', 'en' => 'Search Console'],
                 'desc' => ['vi' => 'Trạng thái index thật của từng URL và từ khóa website đang hiển thị trong 28 ngày.']],
-            'indexcheck' => ['group' => 'index', 'status' => 'live', 'path' => '/index-check', 'needs' => 'lc', 'name' => ['vi' => 'Check index', 'en' => 'Index checker'],
-                'desc' => ['vi' => 'Dán danh sách link, hỏi Google từng link qua Serper, tách link chết, chuyển hướng, noindex; link báo cáo gửi khách.']],
-            'linkcheck'  => ['group' => 'index', 'status' => 'live', 'path' => '/link-check', 'needs' => 'lc', 'name' => ['vi' => 'Check link', 'en' => 'Link checker'],
-                'desc' => ['vi' => 'Mã trạng thái thật (200, 301, 404, 503…) và chuỗi chuyển hướng của từng link, có hoặc không hỏi Google.']],
+            'linkcheck'  => ['group' => 'index', 'status' => 'live', 'path' => '/link-check', 'needs' => 'lc', 'name' => ['vi' => 'Check link & index', 'en' => 'Link & index checker'],
+                'desc' => ['vi' => 'Dán danh sách link: mã trạng thái thật (200, 301, 404…), chuỗi chuyển hướng, thẻ noindex và Google đã index chưa (qua Serper); link báo cáo gửi khách.']],
             'textlink'   => ['group' => 'index', 'status' => 'soon', 'path' => '', 'name' => ['vi' => 'Check textlink', 'en' => 'Text link checker'],
                 'desc' => ['vi' => 'Bài báo còn chứa link đúng URL của khách không, đúng anchor và dofollow không.']],
             'keywords'   => ['group' => 'kw', 'status' => 'live', 'path' => '/sites?go=keywords', 'name' => ['vi' => 'Kế hoạch từ khóa', 'en' => 'Keyword plan'],

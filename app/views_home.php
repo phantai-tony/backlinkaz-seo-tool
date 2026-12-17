@@ -10,7 +10,7 @@ function lc_brief_row(array $b): string
     $tot   = array_sum($cnt);
     $queue = (int) val('SELECT COUNT(*) FROM lc_links WHERE batch_id = ? AND next_check_at IS NOT NULL AND next_check_at <= ?', [$b['id'], now()]);
     $alive = $cnt['indexed'] + $cnt['not_indexed'] + $cnt['redirect'] + $cnt['noindex'];
-    $meta  = ($b['kind'] === 'link' ? 'Check link' : 'Check index') . ' · ' . lc_n($tot) . ' link' . ($alive && $b['kind'] !== 'link' ? ' · ' . round(100 * $cnt['indexed'] / $alive) . '% đã index' : '');
+    $meta  = lc_n($tot) . ' link' . ($cnt['indexed'] + $cnt['not_indexed'] > 0 && $alive ? ' · ' . round(100 * $cnt['indexed'] / $alive) . '% đã index' : '');
     $state = $queue ? lc_badge('Đang check ' . lc_n($tot - $queue) . '/' . lc_n($tot), 'warning') : ($cnt['dead'] + $cnt['error'] ? lc_badge(lc_n($cnt['dead'] + $cnt['error']) . ' link lỗi', 'serious') : lc_badge('Xong', 'good'));
     return '<a class="listrow" href="' . e(lc_url((int) $b['id'])) . '"><span><b>' . e($b['name']) . '</b><small>' . e($meta) . ((string) $b['client'] !== '' ? ' · ' . e($b['client']) : '') . '</small></span>' . $state . '</a>';
 }
@@ -30,7 +30,7 @@ function page_overview(): void
 
     $quick = [['sites', 'audit', 'Audit một website', 'Nhập tên miền, công cụ đọc sitemap, mở từng trang như Google và chỉ ra lỗi cần sửa.', 'Thêm website', url('/sites', ['add' => 1]) . '#add']];
     if ($lc) {
-        $quick[] = ['indexcheck', 'index', 'Check index backlink', 'Dán danh sách link Entity, textlink, báo PR; biết link nào đã lên Google, link nào chết.', 'Tạo lô check', url('/index-check') . '#new'];
+        $quick[] = ['linkcheck', 'index', 'Check link & index', 'Dán danh sách link Entity, textlink, báo PR; biết link nào còn sống, chuyển hướng đi đâu và đã lên Google chưa.', 'Tạo lô check', url('/link-check') . '#new'];
     }
     $quick[] = ['keywords', 'kw', 'Kế hoạch từ khóa', 'Nhập file Keyword Planner, tìm từ khóa chưa có trang nào trên website phủ tới.', 'Nhập từ khóa', url('/sites', ['go' => 'keywords'])];
     if (!$lc) {
@@ -47,10 +47,10 @@ function page_overview(): void
         ['Điểm audit trung bình', $scores ? (string) round(array_sum($scores) / count($scores)) : '–', 'trên 100']];
     if ($lc) {
         $month = (int) val('SELECT COUNT(*) FROM lc_checks c JOIN lc_links l ON l.id = c.link_id JOIN lc_batches b ON b.id = l.batch_id WHERE b.user_id = ? AND c.checked_at >= ?', [$user['id'], gmdate('Y-m-01 00:00:00', time() + 7 * 3600)]);
-        $not   = (int) val("SELECT COUNT(*) FROM lc_links l JOIN lc_batches b ON b.id = l.batch_id WHERE b.user_id = ? AND b.kind = 'index' AND l.verdict = 'not_indexed'", [$user['id']]);
+        $not   = (int) val("SELECT COUNT(*) FROM lc_links l JOIN lc_batches b ON b.id = l.batch_id WHERE b.user_id = ? AND l.verdict = 'not_indexed'", [$user['id']]);
         $nb    = (int) val('SELECT COUNT(*) FROM lc_batches WHERE user_id = ?', [$user['id']]);
         $k[]   = ['Lượt check link tháng này', lc_n($month), 'trong ' . lc_n($nb) . ' lô'];
-        $k[]   = ['Backlink chưa index', lc_n($not), 'trong các lô Check index'];
+        $k[]   = ['Backlink chưa index', lc_n($not), 'trong các lô check link & index'];
     } else {
         $high = array_sum(array_map(fn($st) => array_sum(array_map(fn($i) => (int) $i['severity'] === 3 ? (int) $i['c'] : 0, $st['issues'])), $stats));
         $k[]  = ['URL đã quét', lc_n(array_sum(array_column($stats, 'crawled'))), 'trên mọi website'];
@@ -79,8 +79,8 @@ function page_overview(): void
 
     if ($lc) {
         $batches = rows('SELECT * FROM lc_batches WHERE user_id = ? ORDER BY id DESC LIMIT 5', [$user['id']]);
-        $h      .= '<section class="panel flush grow2"><div class="panelhead pad"><h2>Lô check gần đây</h2><a href="' . e(url('/index-check')) . '">Xem tất cả</a></div>';
-        $h      .= $batches ? implode('', array_map('lc_brief_row', $batches)) : '<p class="emptyline">Chưa có lô nào. <a href="' . e(url('/index-check')) . '#new">Tạo lô check index</a>.</p>';
+        $h      .= '<section class="panel flush grow2"><div class="panelhead pad"><h2>Lô check gần đây</h2><a href="' . e(url('/link-check')) . '">Xem tất cả</a></div>';
+        $h      .= $batches ? implode('', array_map('lc_brief_row', $batches)) : '<p class="emptyline">Chưa có lô nào. <a href="' . e(url('/link-check')) . '#new">Tạo lô check</a>.</p>';
         $h      .= '</section>';
     }
     $h .= '</div>';
@@ -227,7 +227,7 @@ function page_reports(): void
         }
         foreach ($bs as $b) {
             $link = url('/lr/' . $b['share_token']);
-            $h   .= '<div class="listrow"><span><b><a href="' . e(lc_url((int) $b['id'])) . '">' . e($b['name']) . '</a></b><small>' . ($b['kind'] === 'link' ? 'Check link' : 'Check index') . ((string) $b['client'] !== '' ? ' · ' . e($b['client']) : '') . '</small></span><span class="rowacts"><input readonly id="rb' . (int) $b['id'] . '" value="' . e($link) . '" aria-label="Link báo cáo ' . e($b['name']) . '"><button type="button" class="btn quiet" data-copy="rb' . (int) $b['id'] . '">Chép</button><a href="' . e($link) . '" target="_blank" rel="noopener">Mở</a></span></div>';
+            $h   .= '<div class="listrow"><span><b><a href="' . e(lc_url((int) $b['id'])) . '">' . e($b['name']) . '</a></b><small>Check link &amp; index' . ((string) $b['client'] !== '' ? ' · ' . e($b['client']) : '') . '</small></span><span class="rowacts"><input readonly id="rb' . (int) $b['id'] . '" value="' . e($link) . '" aria-label="Link báo cáo ' . e($b['name']) . '"><button type="button" class="btn quiet" data-copy="rb' . (int) $b['id'] . '">Chép</button><a href="' . e($link) . '" target="_blank" rel="noopener">Mở</a></span></div>';
         }
         $h .= '</section>';
     }
