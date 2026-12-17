@@ -124,6 +124,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.28.1
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.28.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu, không cần tạm dừng lô đang chạy.
+
+Trang lô của Phân tích tên miền: bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều. Tệp xuất theo thứ tự đang xem.
+
 ## Nâng cấp lên v0.28.0
 
 Có công cụ mới **Phân tích tên miền** (nhóm Tên miền): dán danh sách tên miền, lấy số ref domain, backlink, điểm uy tín và traffic tự nhiên ước tính từ Data API của SE Ranking. Công cụ chỉ chạy khi quản trị viên đã dán API key.

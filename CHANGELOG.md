@@ -2,6 +2,14 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.28.1 (17/12/2026)
+
+- **Phân tích tên miền: bấm tiêu đề cột để sắp xếp.** Xếp được theo mọi cột: Tên miền, Ref domain, Backlink, Điểm uy tín, Traffic / tháng, Từ khóa, Traffic VN, Nước chính. Bấm lần nữa để đổi chiều tăng hoặc giảm; cột đang xếp có mũi tên ▲ hoặc ▼. Bấm # để về thứ tự nhập.
+- Dòng chưa có số liệu ở cột đang xếp luôn nằm cuối, dù xếp tăng hay giảm. Hai dòng bằng nhau giữ thứ tự nhập.
+- Tệp xuất Excel và CSV theo đúng cột và chiều đang xem. Chuyển trang giữ nguyên cách xếp.
+- Ô chọn "Xếp theo" được thay bằng tiêu đề cột. Đường dẫn cũ dạng `?sort=traffic`, `rd`, `da`, `name` vẫn chạy.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 29), không gọi thêm API, không tốn credit.
+
 ## v0.28.0 (17/12/2026)
 
 Công cụ mới **Phân tích tên miền** (nhóm Tên miền, đường dẫn `/domain-metrics`): số liệu đối thủ lấy từ Data API của SE Ranking, thay cho số ước tính từ dữ liệu mở khi cần độ chính xác cao hơn.
