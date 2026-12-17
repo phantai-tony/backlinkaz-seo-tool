@@ -49,6 +49,7 @@ app/Scans.php      lịch sử quét, snapshot, so sánh hai lần quét
 app/Render.php     dựng trang bằng Chrome không giao diện (render JavaScript), so HTML gốc với trang đã dựng
 bin/render-check.php  kiểm tra máy chủ có dựng trang được không, dựng thử một URL
 bin/maps-check.php    kiểm tra máy chủ có lấy được dữ liệu Google Maps không, và bằng cách nào (5 đến 7 yêu cầu thử)
+bin/seranking-check.php  kiểm tra API key của SE Ranking và thử lấy dữ liệu 2 tên miền (khoảng 130 credit; thêm --free thì chỉ kiểm tra khóa và số dư)
 app/catalog.php    danh mục công cụ (nhóm, tên, mô tả, trạng thái, biểu tượng, đường dẫn) và chữ theo ngôn ngữ t()
 app/views_home.php   Tổng quan, Tất cả công cụ, Tìm kiếm, Báo cáo gửi khách
 app/LinkCheck.php  Check index / Check link: Serper, mở thử link, hàng đợi, xuất file
@@ -61,6 +62,8 @@ app/EmailFinder.php  tìm email, điện thoại, Facebook / Zalo trên website
 app/views_emails.php  giao diện Tìm email website
 app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, gọi và đọc dữ liệu Google Maps, hàng đợi, giãn cách
 app/views_maps.php   giao diện Quét Google Maps
+app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (ref domain, backlink, điểm uy tín, traffic), hàng đợi, giãn cách, dùng lại kết quả 30 ngày
+app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -120,6 +123,30 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.28.0
+
+Có công cụ mới **Phân tích tên miền** (nhóm Tên miền): dán danh sách tên miền, lấy số ref domain, backlink, điểm uy tín và traffic tự nhiên ước tính từ Data API của SE Ranking. Công cụ chỉ chạy khi quản trị viên đã dán API key.
+
+1. Merge pull request của v0.28.0, rồi chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, sau đó Ctrl + F5. Cơ sở dữ liệu tự thêm 3 bảng `sr_batches`, `sr_items`, `sr_domains` (APP_SCHEMA 29). Không cần tạm dừng lượt quét hay lô nào đang chạy. Không cần thêm cron: tác vụ cron mỗi phút sẵn có chạy luôn hàng đợi mới.
+2. Chỉ đăng ký tài khoản dùng thử SE Ranking **sau khi** bước 1 xong, vì 14 ngày dùng thử tính từ lúc đăng ký. Lấy **Data API key** trong tài khoản SE Ranking (mục API).
+3. Đăng nhập tool bằng tài khoản quản trị viên, vào **Cài đặt → Mở Cài đặt SE Ranking**, dán API key, bấm Lưu. Khóa được mã hóa khi lưu và không hiển thị lại. Không ghi khóa vào `config.php`, không gửi khóa qua chat.
+4. Kiểm tra trên **VPS 116.118.2.13** (lệnh không in khóa ra màn hình):
+
+```bash
+# VPS 116.118.2.13: chỉ kiểm tra khóa và số dư, không tốn credit
+php /www/wwwroot/tool.backlinkaz.com/bin/seranking-check.php --free
+# VPS 116.118.2.13: thử lấy dữ liệu thật của 2 tên miền, tốn khoảng 130 credit
+php /www/wwwroot/tool.backlinkaz.com/bin/seranking-check.php
+```
+
+Lệnh thứ hai phải báo "ĐỌC ĐƯỢC" ở cả ba dòng: Ref domain và backlink, Điểm uy tín tên miền, Traffic tự nhiên. Nếu có dòng "CHƯA đọc được", gửi toàn bộ kết quả cho người phát triển trước khi tạo lô.
+
+Giá theo bảng credit của SE Ranking (đọc ngày 17/12/2026): ref domain và backlink 10 credit mỗi tên miền, điểm uy tín 5 credit, traffic 100 credit. 100.000 credit của tài khoản dùng thử đủ cho khoảng 869 tên miền với cả ba loại, hoặc 10.000 tên miền nếu chỉ lấy ref domain. Tên miền đã lấy trong 30 ngày được dùng lại, không tốn credit. Một lô không vượt quá 30.000 credit (đổi được ở Cài đặt SE Ranking).
+
+Tùy chọn trong `config.php` (không bắt buộc): `'seranking_gap_ms' => 1200` là số mili giây giữa hai yêu cầu; tài khoản dùng thử bị giới hạn 1 yêu cầu mỗi giây nên không đặt thấp hơn 1000.
+
+Chưa kiểm tra được trước khi phát hành: bản này mới chạy với máy chủ giả lập dựng theo tài liệu API, chưa gọi API thật của SE Ranking và chưa chạy trên MariaDB. Vì vậy bước 4 là bắt buộc.
 
 ## Nâng cấp lên v0.27.5
 

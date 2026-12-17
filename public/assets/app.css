@@ -960,6 +960,10 @@ p.pad{padding:0 20px 16px}
 .gm-email form{margin:0}
 .gm-tabs{margin-bottom:10px}
 .gm-note{margin:6px 0 0}
+.badnum{color:var(--bad)}
+.sr-table th,.sr-table td{padding-left:9px;padding-right:9px}
+.sr-table th:first-child,.sr-table td:first-child{padding-left:14px}
+.sr-table th:last-child,.sr-table td:last-child{padding-right:14px}
 .gm-out{margin-bottom:10px}
 .gm-out p{margin:0 0 10px}
 .gm-out .seg-control{display:inline-flex;max-width:100%}
