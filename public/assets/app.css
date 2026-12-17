@@ -538,6 +538,7 @@ a.src{display:inline-block}
 .lc-table th:first-child,.lc-table td:first-child{padding-left:14px}
 .lc-table th:last-child,.lc-table td:last-child{padding-right:14px}
 .lc-table td{vertical-align:top}
+.lc-sortable th{white-space:normal;vertical-align:middle}
 .lc-table tbody tr[data-lc-row]{cursor:default}
 .lc-table tbody tr:has(input[name="ids[]"]:checked) td{background:#f4f7fe}
 .lc-link{min-width:220px;max-width:420px;overflow-wrap:anywhere}

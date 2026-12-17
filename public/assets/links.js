@@ -44,7 +44,7 @@
       for (;;) {
         var j = null;
         try {
-          var r = await post(box.getAttribute('data-lc-run'), { _csrf: box.getAttribute('data-csrf'), v: box.getAttribute('data-v') || '' });
+          var r = await post(box.getAttribute('data-lc-run'), { _csrf: box.getAttribute('data-csrf'), v: box.getAttribute('data-v') || '', sc: box.getAttribute('data-sc') || '', sort: box.getAttribute('data-sort') || '', dir: box.getAttribute('data-dir') || '' });
           if (r.status >= 500) { throw new Error('HTTP ' + r.status); }
           // Hết phiên đăng nhập (chuyển về trang đăng nhập) hoặc mã CSRF cũ: máy chủ không trả JSON
           if ((r.headers.get('content-type') || '').indexOf('application/json') < 0) { stop('Phiên làm việc đã hết hạn. Tải lại trang để chạy tiếp.'); return; }
@@ -129,14 +129,15 @@
 
     // Sửa tay kết quả của một link: chọn ở nhãn cột Kết quả
     var csrf = (bulk.querySelector('input[name="_csrf"]') || {}).value || '';
-    var view = (bulk.querySelector('input[name="v"]') || {}).value || '';
+    var hid = function (n) { return (bulk.querySelector('input[type="hidden"][name="' + n + '"]') || {}).value || ''; };
+    var view = hid('v');
     bulk.addEventListener('change', async function (ev) {
       var sel = ev.target.closest('select[data-lc-set]');
       if (!sel) { return; }
       var tr = sel.closest('tr[data-lc-row]');
       sel.disabled = true;
       try {
-        var r = await post(bulk.getAttribute('data-verdict-url'), { _csrf: csrf, link: sel.getAttribute('data-lc-set'), verdict: sel.value, ajax: '1', v: view });
+        var r = await post(bulk.getAttribute('data-verdict-url'), { _csrf: csrf, link: sel.getAttribute('data-lc-set'), verdict: sel.value, ajax: '1', v: view, sc: hid('sc'), sort: hid('sort'), dir: hid('dir') });
         if ((r.headers.get('content-type') || '').indexOf('application/json') < 0) { throw new Error('session'); }
         var j = await r.json();
         if (tr && j.row) { swapRow(tr, j.row); }

@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.29.2 (17/12/2026)
+
+- **Check link & index: sắp xếp theo cột trong từng lô.** Tiêu đề các cột #, Link, Mã trạng thái, Index, Link về site và Đã check là nút sắp xếp có biểu tượng hai mũi tên, giống Phân tích tên miền. Bấm lần nữa để đổi chiều; bấm # để về thứ tự nhập. Cột Check tay và Xóa không xếp.
+- Thứ tự của từng cột khi bấm lần đầu:
+  - **Link:** A đến Z theo chữ của link, không tính `http://` và `https://`.
+  - **Mã trạng thái:** lỗi trước: không kết nối được, 5xx, 4xx, 3xx rồi 2xx.
+  - **Index:** đã index, chưa index, không cho index, chuyển hướng, link chết, không check index, lỗi kiểm tra, đang chờ.
+  - **Link về site:** có link trước (dofollow rồi nofollow), sau đó không thấy.
+  - **Đã check:** mới nhất trước.
+- Link chưa có số liệu ở cột đang xếp (ví dụ chưa check) luôn nằm cuối, dù xếp chiều nào. Hai link bằng nhau giữ thứ tự nhập.
+- **Cách xếp đi cùng bộ lọc:** lọc theo nhóm mã hoặc theo kết quả, chuyển trang, check lại, đánh dấu kết quả hay xóa link đều giữ nguyên cột và chiều đang xếp. Trước đây sau khi sửa tay một kết quả, các nút lọc theo kết quả còn làm mất bộ lọc nhóm mã; nay giữ cả hai.
+- **Tệp xuất Excel và CSV theo đúng cột và chiều đang xem** (vẫn gồm mọi link của lô). Trang báo cáo gửi khách giữ thứ tự nhập.
+- Nút sắp xếp dùng chung một đoạn mã cho Phân tích tên miền và Check link & index.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 30), không tốn credit Serper.
+
 ## v0.29.1 (17/12/2026)
 
 Xóa lô trong Check link & index: xóa nhiều lô một lần và nút xóa rõ ràng ở từng lô.
