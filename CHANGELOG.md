@@ -2,6 +2,12 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.27.3 (17/12/2026)
+
+- **Check index: ô "Tự check lại link chưa index sau 3, 7, 14, 30 ngày" không còn được tích sẵn** khi tạo lô mới. Lô nào cần tự check lại thì tích ô này trước khi bấm "Tạo lô và bắt đầu check", hoặc bật sau trong phần sửa của lô đó (khi bật sau, công cụ hẹn lịch cho các link đã check theo kết quả hiện tại). Các lô đã tạo giữ nguyên lựa chọn cũ. Trang Check link vốn đã không tích sẵn.
+- **Tài liệu:** từ 17/12/2026 tool chạy trên VPS 116.118.2.13 (chuyển từ VPS 103.195.238.177). README và chú thích trong `deploy/deploy-tool.sh` ghi theo máy mới; các mục "Nâng cấp lên …" của những bản cũ giữ nguyên tên máy lúc đó.
+- Không đổi cơ sở dữ liệu (APP_SCHEMA vẫn 27).
+
 ## v0.27.2 (16/12/2026)
 
 Chỉnh Quét Google Maps theo kết quả `maps-check` đầu tiên của v0.27.1 trên VPS (22:31 ngày 16/12/2026).
