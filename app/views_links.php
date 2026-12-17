@@ -247,7 +247,7 @@ function page_lc_list(string $kind): void
     } else {
         $f .= '<label class="chk"><input type="checkbox" name="check_live" value="1" checked> Mở thử từng link: phát hiện link chết, chuyển hướng, thẻ noindex</label>';
     }
-    $f .= '<label class="chk"><input type="checkbox" name="auto_recheck" value="1"' . ($isLink ? '' : ' checked') . '> Tự check lại link chưa index sau ' . e($days ? implode(', ', $days) . ' ngày' : '(chưa đặt mốc ngày)') . '</label>';
+    $f .= '<label class="chk"><input type="checkbox" name="auto_recheck" value="1"> Tự check lại link chưa index sau ' . e($days ? implode(', ', $days) . ' ngày' : '(chưa đặt mốc ngày)') . '</label>';
     $f .= '<p class="lc-actions"><button class="btn"' . ($noKey && !$isLink ? ' disabled' : '') . '>Tạo lô và bắt đầu check</button></p></form></section>';
     $h .= $f;
 

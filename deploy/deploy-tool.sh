@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cập nhật tool.backlinkaz.com từ GitHub (repo phantai-tony/backlinkaz-seo-tool).
-# Đặt ở /root/deploy-tool.sh trên VPS 103.195.238.177. Mỗi lần có bản mới chạy:
+# Đặt ở /root/deploy-tool.sh trên VPS 116.118.2.13 (trước 17/12/2026: VPS 103.195.238.177). Mỗi lần có bản mới chạy:
 #   bash /root/deploy-tool.sh            -> cài bản vX.Y.Z mới nhất
 #   bash /root/deploy-tool.sh v0.8.2     -> cài (hoặc quay lại) đúng bản v0.8.2
 # Lần đầu chạy: tự nối thư mục site với GitHub. Không đụng tới config.php, storage/,

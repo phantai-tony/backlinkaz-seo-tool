@@ -103,7 +103,7 @@ Website của khách: chủ site thêm email Google của bạn làm người d�
 
 Mã nguồn nằm ở repo `phantai-tony/backlinkaz-seo-tool`. Mỗi phiên bản là một commit có tiêu đề `vX.Y.Z: …`; Claude đẩy bản mới lên một nhánh `claude/…` và mở pull request, chủ dự án bấm **Merge pull request** (chọn **Create a merge commit**, không dùng Squash hay Rebase để giữ từng commit phiên bản).
 
-Trên VPS 103.195.238.177, script `deploy/deploy-tool.sh` (chép vào `/root/deploy-tool.sh`) cài bản mới bằng một lệnh:
+Trên VPS 116.118.2.13 (tool chạy ở máy này từ 17/12/2026; trước đó là VPS 103.195.238.177, nên các mục "Nâng cấp lên …" từ v0.27.2 trở về trước ghi máy cũ), script `deploy/deploy-tool.sh` (chép vào `/root/deploy-tool.sh`) cài bản mới bằng một lệnh:
 
 ```bash
 bash /root/deploy-tool.sh            # cài bản vX.Y.Z mới nhất
@@ -120,6 +120,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.27.3
+
+Chạy trên VPS 116.118.2.13, sau khi đã merge pull request của v0.27.3: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu.
+
+Trang Check index: ô "Tự check lại link chưa index sau …" không còn tích sẵn khi tạo lô mới. Các lô đã có không đổi; muốn một lô tự check lại thì tích ô này lúc tạo, hoặc bật trong phần sửa của lô.
 
 ## Nâng cấp lên v0.27.2
 
