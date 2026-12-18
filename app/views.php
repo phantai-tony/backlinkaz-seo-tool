@@ -527,6 +527,7 @@ function settings_spell_panel(): string
     }
     return '<section class="panel"><h2>Kiểm tra chính tả</h2><p>Audit kiểm tra chính tả title, meta description và H1 theo ngôn ngữ của trang, bằng từ điển Hunspell có sẵn trên máy chủ. Không kiểm tra tiếng Việt.</p><ul class="plain">' . $list . '</ul>'
         . (count($have) < 2 || count($have['en'] ?? []) < 2 ? '<p class="hint">Cài thêm từ điển (chạy trên VPS của công cụ, cần quyền root): <code>apt install -y hunspell-en-us hunspell-en-gb hunspell-es</code>. Chỉ là file từ điển, không chạy nền, khoảng 10 MB.</p>' : '')
+        . (count($have) < 2 && ($bl = Spell::blocked()) ? '<p class="hint">PHP của website đang bật <b>open_basedir</b> nên không đọc được ' . e(implode(', ', $bl)) . '. Sau khi cài, chép từ điển vào thư mục của công cụ (chạy trên VPS của công cụ, quyền root):<br><code>mkdir -p ' . e(Spell::ownDir()) . ' &amp;&amp; cp -L /usr/share/hunspell/*.aff /usr/share/hunspell/*.dic ' . e(Spell::ownDir()) . '/ &amp;&amp; chown -R www:www ' . e(Spell::ownDir()) . '</code></p>' : '')
         . '<label>Từ bỏ qua<textarea name="spell_ignore" rows="4" placeholder="Mỗi dòng một từ: tên thương hiệu, thuật ngữ…" spellcheck="false">' . e(implode("\n", spell_ignore())) . '</textarea><span class="hint">Dùng chung cho mọi website. Từ xuất hiện ở từ 2 trang trở lên của một website (tên sàn, thương hiệu) đã được bỏ qua tự động.</span></label></section>';
 }
 
