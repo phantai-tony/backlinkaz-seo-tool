@@ -144,6 +144,11 @@ $cf = cc_fill_dc(min(10, max(0, $budget - (time() - $started) - 15)));
 if ($cf) {
     echo 'ref domain filled: ' . $cf . "\n";
 }
+// Dự án SEO (app/Projects.php): thứ hạng từ khóa theo dõi từ Search Console, mỗi dự án mỗi ngày một lần
+$pj = pj_rank_run(min(15, max(0, $budget - (time() - $started) - 20)));
+if ($pj) {
+    echo 'project ranks: ' . $pj . "\n";
+}
 echo 'batches: ' . Jobs::run(max(10, $budget - (time() - $started))) . "\n";
 q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400)]);
 

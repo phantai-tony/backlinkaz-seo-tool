@@ -8,6 +8,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 | Module | Làm gì | Trạng thái v0.8.3 |
 |---|---|---|
+| Dự án SEO | Mỗi dự án gắn một website: việc cần làm (bộ việc mẫu, việc lặp lại hằng ngày / tuần / tháng), danh sách content theo trạng thái kèm lượt nhấp và index của từng bài, từ khóa theo dõi thứ hạng hằng ngày từ Search Console (miễn phí, lịch sử 180 ngày, gợi ý từ khóa), tổng quan lượt nhấp, hiển thị, vị trí. Từ v0.30.0 | Chạy được với Search Console giả lập; chưa gọi Search Console thật |
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
 | Index | Đọc robots.txt và sitemap, thu thập từng trang, kết luận trang có đủ điều kiện index không và vì sao (robots, noindex, canonical, lỗi HTTP, chuyển hướng) | Chạy được |
@@ -63,6 +64,8 @@ app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, g
 app/views_maps.php   giao diện Quét Google Maps
 app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (ref domain, backlink, điểm uy tín, traffic), hàng đợi, giãn cách, dùng lại kết quả 30 ngày
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
+app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
+app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -122,6 +125,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.30.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.30.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Cơ sở dữ liệu tự nâng lên schema 31 ở lần mở trang đầu tiên: chỉ thêm 5 bảng `pj_*`, không sửa bảng cũ.
+
+Dùng thử: menu **Quản lý dự án → Dự án SEO** → Tạo dự án mới, chọn website đã nối Search Console → tab Từ khóa, dán từ khóa hoặc tích từ khóa gợi ý. Thứ hạng lấy ngay khi thêm, sau đó cron lấy mỗi ngày một lần.
 
 ## Nâng cấp lên v0.29.2
 

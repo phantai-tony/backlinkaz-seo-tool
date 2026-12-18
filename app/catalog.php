@@ -25,6 +25,7 @@ final class Catalog
 {
     /** Màu của nhóm: [chữ / biểu tượng, nền nhạt]. */
     public const COLORS = [
+        'project' => ['#4338ca', '#eceafd'],
         'audit'   => ['#1e40af', '#e6edfd'],
         'index'   => ['#15803d', '#e7f4ec'],
         'kw'      => ['#6d28d9', '#f1ebfd'],
@@ -36,6 +37,9 @@ final class Catalog
 
     /** Đường vẽ của biểu tượng (SVG 24×24, nét). */
     public const ICONS = [
+        'projects'   => 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8 13h8M8 16.5h5',
+        'check'      => 'M5 12.5l4.5 4.5L19 7.5',
+        'refresh'    => 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
         'home'       => 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
         'tools'      => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
         'sites'      => 'M3 5h18v14H3zM3 9h18M8 5v4',
@@ -70,6 +74,7 @@ final class Catalog
     public static function groups(): array
     {
         return [
+            'project' => ['name' => ['vi' => 'Quản lý dự án', 'en' => 'Projects'], 'desc' => ['vi' => 'Việc cần làm, content, từ khóa và chỉ số của từng dự án']],
             'audit'   => ['name' => ['vi' => 'Website & audit', 'en' => 'Website & audit'], 'desc' => ['vi' => 'Website của bạn có đủ điều kiện lên Google không, và vì sao']],
             'index'   => ['name' => ['vi' => 'Index & backlink', 'en' => 'Index & backlinks'], 'desc' => ['vi' => 'Backlink đã bàn giao có sống và lên Google chưa']],
             'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
@@ -87,6 +92,8 @@ final class Catalog
     public static function tools(): array
     {
         return [
+            'projects'   => ['group' => 'project', 'status' => 'beta', 'path' => '/projects', 'name' => ['vi' => 'Dự án SEO', 'en' => 'SEO projects'],
+                'desc' => ['vi' => 'Mỗi dự án một website: việc cần làm (có mẫu và việc lặp lại), danh sách content, từ khóa theo dõi thứ hạng hằng ngày, lượt nhấp và vị trí từ Search Console. Miễn phí.']],
             'sites'      => ['group' => 'audit', 'status' => 'live', 'path' => '/sites', 'name' => ['vi' => 'Website & audit', 'en' => 'Site audit'],
                 'desc' => ['vi' => 'Quét toàn bộ website theo sitemap, 24 tiêu chí theo tài liệu Google, điểm audit, theo dõi lỗi đã xử lý.']],
             'indexing'   => ['group' => 'audit', 'status' => 'beta', 'path' => '/sites?go=indexing', 'name' => ['vi' => 'Nạp index', 'en' => 'Indexing'],

@@ -17,6 +17,7 @@ require_once __DIR__ . '/views_content.php';
 require_once __DIR__ . '/views_extract.php';
 require_once __DIR__ . '/views_maps.php';
 require_once __DIR__ . '/views_seranking.php';
+require_once __DIR__ . '/views_projects.php';
 
 function route(): void
 {
@@ -46,6 +47,13 @@ function route(): void
         $path === '/tools/notify' && $post => do_tool_notify(),
         $path === '/search' => page_search(),
         $path === '/reports' => page_reports(),
+        $path === '/projects' => $post ? do_pj_create() : page_projects(),
+        (bool) preg_match('#^/projects/(\d+)$#', $path, $m) => page_project((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/tasks$#', $path, $m) => $post ? do_pj_tasks((int) $m[1]) : page_pj_tasks((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/content$#', $path, $m) => $post ? do_pj_content((int) $m[1]) : page_pj_content((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/keywords$#', $path, $m) => $post ? do_pj_keywords((int) $m[1]) : page_pj_keywords((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/keywords/(\d+)$#', $path, $m) => $post ? do_pj_keyword((int) $m[1], (int) $m[2]) : page_pj_keyword((int) $m[1], (int) $m[2]),
+        (bool) preg_match('#^/projects/(\d+)/edit$#', $path, $m) => $post ? do_pj_edit((int) $m[1]) : page_pj_edit((int) $m[1]),
         $path === '/domain-check/delete' && $post => do_dc_delete_many(),
         $path === '/domain-check' => $post ? do_dc_create() : page_dc_list(),
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),
