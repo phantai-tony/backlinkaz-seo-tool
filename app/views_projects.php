@@ -25,11 +25,15 @@ function pj_tabs(array $p, string $tab): string
     $open  = (int) val("SELECT COUNT(*) FROM pj_tasks WHERE project_id = ? AND status <> 'done'", [$id]);
     $cont  = (int) val('SELECT COUNT(*) FROM pj_content WHERE project_id = ?', [$id]);
     $kw    = (int) val('SELECT COUNT(*) FROM pj_keywords WHERE project_id = ?', [$id]);
+    $links = (int) val('SELECT COUNT(*) FROM pj_links WHERE project_id = ?', [$id]);
     $items = [
         'overview' => ['Tổng quan', pj_url($id), ''],
+        'phases'   => ['Giai đoạn & KPI', pj_url($id, 'phases'), ''],
         'tasks'    => ['Việc cần làm', pj_url($id, 'tasks'), $open],
         'content'  => ['Content', pj_url($id, 'content'), $cont],
         'keywords' => ['Từ khóa', pj_url($id, 'keywords'), $kw],
+        'links'    => ['Backlink & tài sản', pj_url($id, 'links'), $links],
+        'costs'    => ['Chi phí', pj_url($id, 'costs'), ''],
         'edit'     => ['Thông tin dự án', pj_url($id, 'edit'), ''],
     ];
     $h = '<nav class="tabs site-tabs" aria-label="Mục của dự án">';
@@ -196,7 +200,7 @@ function pj_pos_chart(array $pts, ?float $target = null): string
 }
 
 /** Một dòng việc cần làm. $pname: tên dự án (hiện ở danh sách việc của mọi dự án). */
-function pj_task_row(array $t, string $back, ?string $pname = null, bool $edit = true): string
+function pj_task_row(array $t, string $back, ?string $pname = null, bool $edit = true, array $phases = []): string
 {
     $pid  = (int) $t['project_id'];
     $done = $t['status'] === 'done';
@@ -225,15 +229,24 @@ function pj_task_row(array $t, string $back, ?string $pname = null, bool $edit =
         . '<div class="pj-task-due">' . pj_due_html($t['due_on'], $done) . ($done && $t['done_at'] ? '<small class="muted">Xong ' . e(lc_dt($t['done_at'], 'd/m')) . '</small>' : '') . '</div>';
     if ($edit) {
         $h .= '<details class="pj-edit"><summary title="Sửa việc này">Sửa</summary>' . $form(
-            '<input type="hidden" name="act" value="edit">' . pj_task_fields($t)
+            '<input type="hidden" name="act" value="edit">' . pj_task_fields($t, $phases)
             . '<p class="lc-actions"><button class="btn">Lưu</button> ' . ($t['status'] === 'todo' ? '<button class="btn quiet" name="act" value="start">Chuyển sang Đang làm</button> ' : '') . '<button class="textbtn danger" name="act" value="delete" formnovalidate>Xóa việc</button></p>', 'pj-editform') . '</details>';
     }
     return $h . '</li>';
 }
 
 /** Các ô của form việc cần làm (thêm và sửa dùng chung). */
-function pj_task_fields(?array $t = null): string
+function pj_task_fields(?array $t = null, array $phases = []): string
 {
+    $ph = '';
+    if ($phases) {
+        $cur = $t ? (int) ($t['phase_id'] ?? 0) : (int) (pj_phase_now($phases)['id'] ?? 0);
+        $ph  = '<option value="">Không gắn giai đoạn</option>';
+        foreach ($phases as $x) {
+            $ph .= '<option value="' . (int) $x['id'] . '"' . ((int) $x['id'] === $cur ? ' selected' : '') . '>' . e($x['name']) . '</option>';
+        }
+        $ph = '<label>Giai đoạn<select name="phase_id">' . $ph . '</select></label>';
+    }
     $cat  = '';
     foreach (PJ_TASK_CATS as $k => $label) {
         $cat .= '<option value="' . $k . '"' . (($t['cat'] ?? 'other') === $k ? ' selected' : '') . '>' . e($label) . '</option>';
@@ -249,7 +262,7 @@ function pj_task_fields(?array $t = null): string
     return '<label>Việc cần làm<input name="title" required maxlength="240" value="' . e($t['title'] ?? '') . '" placeholder="Ví dụ: Viết lại title trang dịch vụ chính"></label>'
         . '<div class="pj-grid4"><label>Nhóm<select name="cat">' . $cat . '</select></label><label>Ưu tiên<select name="prio">' . $prio . '</select></label>'
         . '<label>Hạn<input type="date" name="due_on" value="' . e($t['due_on'] ?? '') . '"></label><label>Lặp lại<select name="recur">' . $rec . '</select></label></div>'
-        . '<label>Ghi chú (không bắt buộc)<textarea name="note" rows="2" maxlength="2000">' . e($t['note'] ?? '') . '</textarea></label>';
+        . $ph . '<label>Ghi chú (không bắt buộc)<textarea name="note" rows="2" maxlength="2000">' . e($t['note'] ?? '') . '</textarea></label>';
 }
 
 /* ---------- Danh sách dự án ---------- */
@@ -327,7 +340,7 @@ function page_projects(): void
     }
 
     $h .= pj_new_form($uid, $sites, !$projects);
-    render('Dự án SEO', $h, ['nav' => 'projects', 'tool' => 'projects', 'actions' => '<a class="btn" href="#new">' . svg_icon('plus', 16, 2.2) . 'Dự án mới</a>']);
+    render('Dự án SEO', $h, ['nav' => 'projects', 'tool' => 'projects', 'actions' => '<a class="btn quiet" href="' . e(pj_url(0, 'vendors')) . '">Kho site đặt link</a> <a class="btn" href="#new">' . svg_icon('plus', 16, 2.2) . 'Dự án mới</a>']);
 }
 
 /** Form tạo dự án. */
@@ -453,6 +466,8 @@ function page_project(int $id): void
     }
     $h .= '</div>';
 
+    $h .= pj_phase_panel($p, $site);
+
     // Biểu đồ lượt nhấp / hiển thị
     if ($site && $g) {
         $range = (string) ($_GET['range'] ?? '90');
@@ -475,7 +490,7 @@ function page_project(int $id): void
             $seg .= '<a href="' . e(pj_url($id, '', ['range' => $k])) . '"' . ($k === $range ? ' class="on"' : '') . '>' . e($label) . '</a>';
         }
         $h .= '<section class="panel"><div class="panelhead pj-wrap"><h2>Lượt nhấp và hiển thị từ Google</h2><div class="seg-control">' . $seg . '</div></div>'
-            . gx_chart($pts, $marks, 'Lượt nhấp và lượt hiển thị của ' . $site['domain'])
+            . pj_chart($pts, $marks, 'Lượt nhấp và lượt hiển thị của ' . $site['domain'], 'Ngày đăng bài')
             . '<p class="hint">Số liệu Search Console tới ngày ' . e(pj_d($g['last'])) . ' (Google chốt số liệu sau 2–3 ngày). Vạch cam là ngày đăng bài trong tab Content.</p></section>';
     }
 
@@ -604,6 +619,7 @@ function page_pj_tasks(int $id): void
     $tasks = rows("SELECT * FROM pj_tasks WHERE project_id = ? AND $where ORDER BY $order LIMIT 500", $params);
     $cnt   = row("SELECT SUM(CASE WHEN status <> 'done' THEN 1 ELSE 0 END) open, SUM(CASE WHEN status <> 'done' AND due_on < ? THEN 1 ELSE 0 END) late, SUM(CASE WHEN status <> 'done' AND due_on <= ? THEN 1 ELSE 0 END) week, SUM(CASE WHEN status = 'doing' THEN 1 ELSE 0 END) doing, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) done, COUNT(*) total FROM pj_tasks WHERE project_id = ?", [$today, pj_day_add($today, 7), $id]) ?? [];
     $here  = pj_here();
+    $phs   = pj_phases($id);
 
     $seg = '';
     foreach (['open' => ['Chưa xong', $cnt['open'] ?? 0], 'late' => ['Quá hạn', $cnt['late'] ?? 0], 'week' => ['Hạn trong 7 ngày', $cnt['week'] ?? 0], 'doing' => ['Đang làm', $cnt['doing'] ?? 0], 'done' => ['Đã xong', $cnt['done'] ?? 0], 'all' => ['Tất cả', $cnt['total'] ?? 0]] as $k => [$label, $n]) {
@@ -619,7 +635,7 @@ function page_pj_tasks(int $id): void
     if ($tasks) {
         $h .= '<ul class="pj-tasks">';
         foreach ($tasks as $t) {
-            $h .= pj_task_row($t, $here);
+            $h .= pj_task_row($t, $here, null, true, $phs);
         }
         $h .= '</ul>';
     } else {
@@ -628,7 +644,7 @@ function page_pj_tasks(int $id): void
     $h .= '</section>';
 
     $h .= '<div class="cols2"><details class="panel lc-add grow3" id="new"' . ((int) ($cnt['total'] ?? 0) === 0 ? ' open' : '') . '><summary><b>Thêm việc</b></summary><form method="post" action="' . e(pj_url($id, 'tasks')) . '">' . csrf_field()
-        . '<input type="hidden" name="act" value="add"><input type="hidden" name="back" value="' . e($here) . '">' . pj_task_fields()
+        . '<input type="hidden" name="act" value="add"><input type="hidden" name="back" value="' . e($here) . '">' . pj_task_fields(null, $phs)
         . '<p class="lc-actions"><button class="btn">Thêm việc</button></p></form></details>';
     $tpl = '';
     foreach (pj_templates() as $k => [$name, $items]) {
@@ -658,6 +674,10 @@ function do_pj_tasks(int $id): never
             isset(PJ_TASK_CATS[$cat]) ? $cat : 'other', isset(PJ_PRIO[$prio]) ? $prio : 2, pj_date_in($_POST['due_on'] ?? ''), isset(PJ_RECUR[$recur]) ? $recur : '',
         ];
     };
+    $phaseIn = function () use ($id): ?int {
+        $v = (int) ($_POST['phase_id'] ?? 0);
+        return $v && val('SELECT id FROM pj_phases WHERE id = ? AND project_id = ?', [$v, $id]) ? $v : null;
+    };
     switch ($act) {
         case 'add':
             [$title, $note, $cat, $prio, $due, $recur] = $vals();
@@ -668,14 +688,14 @@ function do_pj_tasks(int $id): never
             if ($recur !== '' && !$due) {
                 $due = pj_today();
             }
-            q('INSERT INTO pj_tasks (project_id, title, note, cat, status, prio, due_on, recur, created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$id, $title, $note, $cat, 'todo', $prio, $due, $recur, now()]);
+            q('INSERT INTO pj_tasks (project_id, title, note, cat, status, prio, due_on, recur, phase_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [$id, $title, $note, $cat, 'todo', $prio, $due, $recur, $phaseIn(), now()]);
             flash('Đã thêm việc.');
             break;
         case 'edit':
             if ($task) {
                 [$title, $note, $cat, $prio, $due, $recur] = $vals();
                 if ($title !== '') {
-                    q('UPDATE pj_tasks SET title = ?, note = ?, cat = ?, prio = ?, due_on = ?, recur = ? WHERE id = ?', [$title, $note, $cat, $prio, $due, $recur, $tid]);
+                    q('UPDATE pj_tasks SET title = ?, note = ?, cat = ?, prio = ?, due_on = ?, recur = ?' . (isset($_POST['phase_id']) ? ', phase_id = ' . ($phaseIn() ?? 'NULL') : '') . ' WHERE id = ?', [$title, $note, $cat, $prio, $due, $recur, $tid]);
                     flash('Đã lưu việc.');
                 }
             }
@@ -1184,9 +1204,11 @@ function page_pj_edit(int $id): void
         . '<div class="pj-grid2"><label>Tên dự án<input name="name" required maxlength="150" value="' . e($p['name']) . '"></label><label>Trạng thái<select name="status">' . $st . '</select><span class="hint">Dự án đã kết thúc không còn tự lấy thứ hạng.</span></label></div>'
         . '<div class="pj-grid2"><label>Website<select name="site_id">' . $opts . '</select></label><label>Hoặc tên miền mới<input name="domain" maxlength="190" placeholder="tenmien.com" spellcheck="false"></label></div>'
         . '<div class="pj-grid3"><label>Khách hàng<input name="customer" maxlength="150" value="' . e($p['customer']) . '"></label><label>Bắt đầu<input type="date" name="start_on" value="' . e((string) $p['start_on']) . '"></label><label>Kết thúc<input type="date" name="end_on" value="' . e((string) $p['end_on']) . '"></label></div>'
+        . '<div class="pj-grid3"><label>Phí dự án khách trả (không bắt buộc)<input name="fee" inputmode="numeric" value="' . e($p['fee'] === null ? '' : pj_money((int) $p['fee'], false)) . '" placeholder="Ví dụ: 60tr"><span class="hint">Để tab Chi phí tính phần còn lại sau chi phí.</span></label></div>'
         . '<label>Mục tiêu<textarea name="goal" rows="3" maxlength="2000">' . e((string) $p['goal']) . '</textarea></label>'
         . '<label>Ghi chú<textarea name="note" rows="3" maxlength="4000" placeholder="Thông tin truy cập không ghi ở đây: mật khẩu, khóa API.">' . e((string) $p['note']) . '</textarea></label>'
         . '<p class="lc-actions"><button class="btn">Lưu</button></p></form></section>';
+    $h .= pj_report_panel($p);
     $h .= '<section class="panel"><h2>Xóa dự án</h2><p class="hint">Xóa dự án cùng việc cần làm, danh sách content, từ khóa và lịch sử thứ hạng của nó. Website và số liệu audit, Search Console của website vẫn giữ nguyên. Không khôi phục được.</p>'
         . '<form method="post" action="' . e(pj_url($id, 'edit')) . '" data-confirm="Xóa dự án “' . e($p['name']) . '”? Không khôi phục được.">' . csrf_field() . '<input type="hidden" name="act" value="delete"><p class="lc-actions"><button class="btn quiet pj-danger">Xóa dự án</button></p></form></section>';
     pj_render('Thông tin dự án', $h, $p, 'edit');
@@ -1196,7 +1218,13 @@ function do_pj_edit(int $id): never
 {
     $p    = own_project($id);
     $user = require_login();
-    if (($_POST['act'] ?? '') === 'delete') {
+    $act = (string) ($_POST['act'] ?? '');
+    if ($act === 'report_new' || $act === 'report_off') {
+        q('UPDATE pj_projects SET report_token = ? WHERE id = ?', [$act === 'report_new' ? bin2hex(random_bytes(16)) : null, $id]);
+        flash($act === 'report_new' ? 'Đã tạo link báo cáo mới. Link cũ (nếu có) không mở được nữa.' : 'Đã tắt link báo cáo.');
+        redirect('/projects/' . $id . '/edit');
+    }
+    if ($act === 'delete') {
         pj_delete($id);
         flash('Đã xóa dự án “' . $p['name'] . '”.');
         redirect('/projects');
@@ -1216,7 +1244,7 @@ function do_pj_edit(int $id): never
     }
     $status = (string) ($_POST['status'] ?? 'active');
     $status = isset(PJ_STATUS[$status]) ? $status : 'active';
-    q('UPDATE pj_projects SET name = ?, status = ?, site_id = ?, customer = ?, start_on = ?, end_on = ?, goal = ?, note = ?, updated_at = ?' . ((int) $siteId !== (int) $p['site_id'] ? ', rank_at = NULL, rank_error = NULL' : '') . ' WHERE id = ?', [
+    q('UPDATE pj_projects SET fee = ' . (($fee = pj_money_in($_POST['fee'] ?? '')) === null ? 'NULL' : (int) $fee) . ', name = ?, status = ?, site_id = ?, customer = ?, start_on = ?, end_on = ?, goal = ?, note = ?, updated_at = ?' . ((int) $siteId !== (int) $p['site_id'] ? ', rank_at = NULL, rank_error = NULL' : '') . ' WHERE id = ?', [
         short($name, 150), $status, $siteId, short(trim((string) ($_POST['customer'] ?? '')), 150), pj_date_in($_POST['start_on'] ?? ''), pj_date_in($_POST['end_on'] ?? ''),
         mb_substr(trim((string) ($_POST['goal'] ?? '')), 0, 2000), mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 4000), now(), $id,
     ]);

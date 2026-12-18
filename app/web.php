@@ -18,6 +18,7 @@ require_once __DIR__ . '/views_extract.php';
 require_once __DIR__ . '/views_maps.php';
 require_once __DIR__ . '/views_seranking.php';
 require_once __DIR__ . '/views_projects.php';
+require_once __DIR__ . '/views_projects2.php';
 
 function route(): void
 {
@@ -34,7 +35,7 @@ function route(): void
         // Viewing a page changes nothing in the session, so the session is released at once. Otherwise a slow
         // page, or the progress call running a scan batch, would hold up every other click of the same person.
         csrf_token();
-        if (!str_starts_with($path, '/r/') && !str_starts_with($path, '/lr/')) { // báo cáo khách không lấy mất thông báo của người đang đăng nhập
+        if (!str_starts_with($path, '/r/') && !str_starts_with($path, '/lr/') && !str_starts_with($path, '/pr/')) { // báo cáo khách không lấy mất thông báo của người đang đăng nhập
             $GLOBALS['flash_taken'] = flash();
         }
         session_release();
@@ -48,6 +49,11 @@ function route(): void
         $path === '/search' => page_search(),
         $path === '/reports' => page_reports(),
         $path === '/projects' => $post ? do_pj_create() : page_projects(),
+        $path === '/projects/vendors' => $post ? do_pj_vendors() : page_pj_vendors(),
+        (bool) preg_match('#^/pr/([a-f0-9]{32})$#', $path, $m) => page_pj_report($m[1]),
+        (bool) preg_match('#^/projects/(\d+)/phases$#', $path, $m) => $post ? do_pj_phases((int) $m[1]) : page_pj_phases((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/costs$#', $path, $m) => $post ? do_pj_costs((int) $m[1]) : page_pj_costs((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/links$#', $path, $m) => $post ? do_pj_links((int) $m[1]) : page_pj_links((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)$#', $path, $m) => page_project((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)/tasks$#', $path, $m) => $post ? do_pj_tasks((int) $m[1]) : page_pj_tasks((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)/content$#', $path, $m) => $post ? do_pj_content((int) $m[1]) : page_pj_content((int) $m[1]),

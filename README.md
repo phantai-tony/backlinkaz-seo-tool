@@ -8,7 +8,7 @@ PHP 8.1 trở lên, MySQL (hoặc SQLite để chạy thử). Không dùng frame
 
 | Module | Làm gì | Trạng thái v0.8.3 |
 |---|---|---|
-| Dự án SEO | Mỗi dự án gắn một website: việc cần làm (bộ việc mẫu, việc lặp lại hằng ngày / tuần / tháng), danh sách content theo trạng thái kèm lượt nhấp và index của từng bài, từ khóa theo dõi thứ hạng hằng ngày từ Search Console (miễn phí, lịch sử 180 ngày, gợi ý từ khóa), tổng quan lượt nhấp, hiển thị, vị trí. Từ v0.30.0 | Chạy được với Search Console giả lập; chưa gọi Search Console thật |
+| Dự án SEO | Mỗi dự án gắn một website: việc cần làm (bộ việc mẫu, việc lặp lại hằng ngày / tuần / tháng), danh sách content theo trạng thái kèm lượt nhấp và index của từng bài, từ khóa theo dõi thứ hạng hằng ngày từ Search Console (miễn phí, lịch sử 180 ngày, gợi ý từ khóa), tổng quan lượt nhấp, hiển thị, vị trí. Từ v0.30.0. Từ v0.31.0: giai đoạn & KPI (đầu kỳ, cuối kỳ, mục tiêu), chi phí theo hạng mục và giai đoạn, backlink đã đặt (gửi sang Check link & index), tài sản dự án, kho site đặt link dùng chung, báo cáo gửi khách theo giai đoạn | Chạy được với Search Console giả lập; chưa gọi Search Console thật |
 | Tài khoản | Đăng ký, đăng nhập bằng email và mật khẩu. Mỗi người chỉ thấy website của mình. Người đăng ký đầu tiên là quản trị | Chạy được |
 | Sites | Thêm website theo tên miền, giới hạn số site và số URL theo cấu hình | Chạy được |
 | Index | Đọc robots.txt và sitemap, thu thập từng trang, kết luận trang có đủ điều kiện index không và vì sao (robots, noindex, canonical, lỗi HTTP, chuyển hướng) | Chạy được |
@@ -66,6 +66,7 @@ app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (r
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
 app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
+app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo /pr/…)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -125,6 +126,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.31.0
+
+Merge theo thứ tự pull request của **v0.30.1** rồi **v0.31.0** (Create a merge commit). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Cơ sở dữ liệu tự nâng lên schema 33: thêm 5 bảng `pj_*` mới và 3 cột, không sửa dữ liệu cũ.
+
+Dùng thử: mở một dự án → tab **Giai đoạn & KPI** → "Tạo 3 giai đoạn theo tháng" → Sửa giai đoạn đầu, đặt mục tiêu. Tab **Backlink & tài sản**: dán link đã đặt. Tab **Chi phí**: thêm khoản chi. **Thông tin dự án**: nhập phí khách trả, tạo link báo cáo.
 
 ## Nâng cấp lên v0.30.1
 

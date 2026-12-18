@@ -1105,3 +1105,25 @@ tbody tr.pj-editrow:hover td{background:#f8f9fc}
 .pj-gsc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
 .pj-gsc .btn{background:var(--surface)}
 .proptable .gsc-one{margin-left:6px;padding:6px 12px;font-size:13px}
+/* v0.31.0: giai đoạn & KPI, chi phí, backlink, báo cáo dự án */
+.pj-grid5{display:grid;gap:0 14px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.pj-kpi{font-size:14px}
+.pj-kpi td,.pj-kpi th{padding:9px 10px}
+.pj-kpi td:first-child,.pj-kpi th:first-child{padding-left:0}
+.pj-kpi-bar{width:30%;min-width:170px;white-space:nowrap}
+.pj-kpi-bar b{font-size:13px;margin-left:8px}
+.pj-goal{display:inline-block;vertical-align:middle;width:calc(100% - 52px);max-width:220px;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.pj-goal i{display:block;height:100%;background:#4338ca;border-radius:4px}
+.pj-goal.ok i{background:#22a55a}
+.pj-goal.over i{background:#e0564a}
+.pj-phase h2 .badge{margin-left:6px;vertical-align:2px}
+.pj-phnote{font-size:14px;color:var(--mut);margin:-4px 0 10px}
+.pj-phtasks{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.pj-phtasks summary{cursor:pointer;font-size:14px;color:var(--pri);margin-bottom:6px}
+.pj-editbox{margin-top:14px;background:#f8f9fc;border:1px solid var(--line);border-radius:var(--r-panel);padding:4px 16px 14px}
+.pj-repnav{margin:0 0 16px;width:max-content;max-width:100%}
+.pj-ltable td{vertical-align:top}
+.pj-gap>summary.textbtn{display:inline-block;margin-top:6px}
+@media (max-width:760px){.pj-grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.pj-kpi-bar{min-width:120px}}
+@media print{.pj-repnav{display:none}}
+.pj-phtargets{font-size:14px;margin:2px 0 0}
