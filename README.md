@@ -64,6 +64,7 @@ app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, g
 app/views_maps.php   giao diện Quét Google Maps
 app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (ref domain, backlink, điểm uy tín, traffic), hàng đợi, giãn cách, dùng lại kết quả 30 ngày
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
+app/Ai.php           Trợ lý AI của Dự án SEO: gọi Claude (Messages API), nhận xét giai đoạn, gợi ý việc, dàn ý bài, trần token
 app/Telegram.php     cảnh báo Dự án SEO qua bot Telegram (sendMessage, getUpdates), bản tóm tắt mỗi sáng
 app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
@@ -128,6 +129,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.35.0
+
+Merge các pull request theo thứ tự (#51 tới bản này; hoặc chỉ merge bản này vì đã chứa các bản trước). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 37.
+
+Dùng: Cài đặt → Cài đặt AI → dán API key Claude (console.anthropic.com), chọn mô hình, đặt trần token, "Thử kết nối". Dự án → tab **AI**. VPS cần gọi ra được `api.anthropic.com` cổng 443.
 
 ## Nâng cấp lên v0.34.0
 

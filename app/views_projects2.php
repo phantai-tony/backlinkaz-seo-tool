@@ -128,6 +128,10 @@ function page_pj_phases(int $id): void
             . '<a class="textbtn" href="' . e(pj_url($id, 'phases', ['edit' => (int) $ph['id']])) . '#phedit-' . (int) $ph['id'] . '" data-pj-toggle="phedit-' . (int) $ph['id'] . '">Sửa</a></div>'
             . ((string) $ph['note'] !== '' ? '<p class="pj-phnote">' . nl2br(e((string) $ph['note'])) . '</p>' : '')
             . ($next ? pj_phase_targets($ph) : pj_phase_table($m, $ph));
+        $aic = row("SELECT * FROM pj_ai WHERE project_id = ? AND kind = 'phase' AND ref_id = ? ORDER BY public DESC, id DESC LIMIT 1", [$id, $ph['id']]);
+        if ($aic) {
+            $h .= '<details class="pj-phtasks"><summary>Nhận xét của AI (' . e(lc_dt($aic['created_at'], 'd/m')) . ((int) $aic['public'] ? ', có trong báo cáo khách' : '') . ')</summary>' . ai_html((string) $aic['body']) . '</details>';
+        }
         if ($tk) {
             $done = count(array_filter($tk, fn($t) => $t['status'] === 'done'));
             $h   .= '<details class="pj-phtasks"><summary>Việc của giai đoạn: ' . $done . '/' . count($tk) . ' đã xong</summary><ul class="pj-tasks">';
@@ -648,6 +652,7 @@ function page_pj_report(string $token): void
     }
     if ($ph) {
         $h .= '<section class="panel"><h2>Kết quả so với mục tiêu</h2>' . ((string) $ph['note'] !== '' ? '<p class="pj-phnote">' . nl2br(e((string) $ph['note'])) . '</p>' : '') . (pj_phase_state($ph) === 'next' ? pj_phase_targets($ph) : pj_phase_table(pj_phase_metrics($p, $site, $ph), $ph, true))
+            . (($aic = row("SELECT body FROM pj_ai WHERE project_id = ? AND kind = 'phase' AND ref_id = ? AND public = 1 ORDER BY id DESC LIMIT 1", [$id, $ph['id']])) ? '<div class="pj-repnote"><p class="paneltitle"><b>Nhận xét</b></p>' . ai_html((string) $aic['body']) . '</div>' : '')
             . '<p class="hint">Đầu kỳ: 28 ngày trước ngày bắt đầu (vị trí từ khóa: 7 ngày). ' . (pj_phase_state($ph) === 'done' ? 'Cuối kỳ: 28 ngày tới ngày kết thúc.' : 'Hiện tại: 28 ngày gần nhất có số liệu.') . ' Nguồn: Google Search Console.</p></section>';
     }
     if ($site && pj_has_gsc($site)) {

@@ -35,6 +35,7 @@ function pj_tabs(array $p, string $tab): string
         'comps'    => ['Đối thủ', pj_url($id, 'competitors'), (int) val('SELECT COUNT(*) FROM pj_comps WHERE project_id = ?', [$id])],
         'links'    => ['Backlink', pj_url($id, 'links'), $links],
         'costs'    => ['Chi phí', pj_url($id, 'costs'), ''],
+        'ai'       => ['AI', pj_url($id, 'ai'), ''],
         'edit'     => ['Thông tin', pj_url($id, 'edit'), ''],
     ];
     $h = '<nav class="tabs site-tabs" aria-label="Mục của dự án">';
@@ -797,7 +798,8 @@ function page_pj_content(int $id): void
                 . '<td class="num">' . ($gs ? lc_n((int) $gs['clicks']) . '<small class="cellnote">' . gx_delta((int) $gs['clicks'], (int) $gs['clicks_prev']) . '</small>' : '<span class="muted">–</span>') . '</td>'
                 . '<td class="num">' . ($gs ? gx_pos($gs['position'] === null ? null : (float) $gs['position']) . '<small class="cellnote">' . lc_n((int) $gs['impressions']) . ' hiển thị</small>' : '<span class="muted">–</span>') . '</td>'
                 . '<td class="nowrap">' . ($c['status'] === 'published' || $c['status'] === 'refresh' ? ($c['published_on'] ? 'Đăng ' . e(pj_d($c['published_on'])) : '<span class="muted">–</span>') : pj_due_html($c['due_on'])) . '</td>'
-                . '<td><a class="textbtn" href="' . e(pj_url($id, 'content', array_filter(['s' => $s, 'edit' => (int) $c['id']]))) . '#ce-' . (int) $c['id'] . '" data-pj-toggle="ce-' . (int) $c['id'] . '">Sửa</a></td></tr>'
+                . '<td class="pj-acts"><a class="textbtn" href="' . e(pj_url($id, 'content', array_filter(['s' => $s, 'edit' => (int) $c['id']]))) . '#ce-' . (int) $c['id'] . '" data-pj-toggle="ce-' . (int) $c['id'] . '">Sửa</a>'
+                . (ai_enabled() && in_array($c['status'], ['idea', 'brief', 'writing', 'refresh'], true) ? '<small class="cellnote"><a href="' . e(pj_url($id, 'ai', ['outline' => (int) $c['id']])) . '#outline">Dàn ý AI</a></small>' : '') . '</td></tr>'
                 . '<tr class="pj-editrow" id="ce-' . (int) $c['id'] . '"' . ((int) ($_GET['edit'] ?? 0) === (int) $c['id'] ? '' : ' hidden') . '><td colspan="6"><form method="post" action="' . e(pj_url($id, 'content')) . '">' . csrf_field()
                 . '<input type="hidden" name="act" value="edit"><input type="hidden" name="id" value="' . (int) $c['id'] . '"><input type="hidden" name="back" value="' . e($back) . '">' . pj_content_fields($c)
                 . '<p class="lc-actions"><button class="btn">Lưu</button> <button class="textbtn danger" name="act" value="delete" formnovalidate data-pj-confirm="Xóa bài “' . e($c['title']) . '” khỏi danh sách?">Xóa bài khỏi danh sách</button></p></form></td></tr>';

@@ -135,7 +135,7 @@ function pj_delete(int $id): void
     foreach (rows('SELECT id FROM pj_comps WHERE project_id = ?', [$id]) as $c) {
         q('DELETE FROM pj_comp_pages WHERE comp_id = ?', [$c['id']]);
     }
-    foreach (['pj_keywords', 'pj_tasks', 'pj_content', 'pj_phases', 'pj_costs', 'pj_links', 'pj_assets', 'pj_comps', 'pj_comp_snaps'] as $t) {
+    foreach (['pj_keywords', 'pj_tasks', 'pj_content', 'pj_phases', 'pj_costs', 'pj_links', 'pj_assets', 'pj_comps', 'pj_comp_snaps', 'pj_ai'] as $t) {
         q("DELETE FROM $t WHERE project_id = ?", [$id]);
     }
     q('DELETE FROM pj_projects WHERE id = ?', [$id]);

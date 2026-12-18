@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.35.0 (18/12/2026)
+
+**Trợ lý AI cho Dự án SEO** (Claude, Messages API của Anthropic). Chỉ chạy khi bấm, có trần token mỗi tháng.
+
+- **Cài đặt AI** (`/settings/ai`, quản trị viên): API key của Claude (mã hóa khi lưu, không hiển thị lại), mô hình (Claude Sonnet 5.5 mặc định, Haiku 5.5, Opus 5.5), **trần token mỗi tháng** (mặc định 2.000.000, tính cả token gửi đi và trả về), số token đã dùng trong tháng, nút **Thử kết nối**. Trang Cài đặt chung có khung Trợ lý AI.
+- **Dự án → tab AI (mới):**
+  - **Việc nên làm tiếp:** Claude đọc số liệu của dự án và đề xuất tối đa 8 việc kèm lý do dựa trên số liệu, nhóm việc và mức ưu tiên; tích chọn rồi **thêm thẳng vào Việc cần làm** (hạn 7 ngày sau, gắn giai đoạn đang chạy, ghi chú "Gợi ý của AI").
+  - **Nhận xét kết quả giai đoạn:** khoảng 150–250 chữ để gửi khách (kết quả so với mục tiêu, điểm tốt, điểm chưa đạt, việc giai đoạn sau). Nút **Đưa vào báo cáo khách**: nhận xét hiện trong báo cáo `/pr/…` của giai đoạn đó (mỗi giai đoạn một nhận xét). Tab Giai đoạn hiện nhận xét gần nhất của từng giai đoạn.
+  - **Dàn ý bài** cho bài ở trạng thái Ý tưởng, Dàn ý, Đang viết, Cần tối ưu lại: title, meta description, H1, các H2/H3, ý chính, câu hỏi thường gặp, gợi ý link nội bộ; có xem các bài cùng chủ đề của đối thủ. Nút **Chép dàn ý vào ghi chú của bài** (bài Ý tưởng chuyển sang Dàn ý). Tab Content có link "Dàn ý AI" ở từng bài.
+- **Dữ liệu gửi cho Claude:** chỉ số Search Console đã tổng hợp, từ khóa và vị trí, tiêu đề và trạng thái content, tên việc, số backlink, khoảng trống so với đối thủ. Không gửi API key, mật khẩu hay ghi chú của mục Tài sản. Lời dặn hệ thống yêu cầu chỉ dựa trên số liệu được đưa, không bịa số.
+- Tới trần token thì Trợ lý AI dừng tới tháng sau và báo rõ.
+- Thanh tab của dự án thêm "AI".
+- Cơ sở dữ liệu: APP_SCHEMA 37, bảng `pj_ai`.
+- **Đã kiểm tra** với Messages API giả lập (khóa sai, thử kết nối, gợi ý việc dạng JSON, nhận xét, dàn ý, trần token, báo cáo khách). **Chưa kiểm tra được:** gọi Claude API thật.
+
 ## v0.34.0 (18/12/2026)
 
 **Thứ hạng thật trên Google qua Serper** cho từ khóa quan trọng của Dự án SEO (tùy chọn, mặc định tắt, có trần credit).

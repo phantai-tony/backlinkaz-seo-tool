@@ -86,6 +86,8 @@ function route(): void
         (bool) preg_match('#^/domain-metrics/(\d+)$#', $path, $m) => page_sr_batch((int) $m[1]),
         (bool) preg_match('#^/domain-metrics/(\d+)/export$#', $path, $m) => do_sr_export((int) $m[1]),
         (bool) preg_match('#^/domain-metrics/(\d+)/(tick|add|retry|delete)$#', $path, $m) && $post => ('do_sr_' . $m[2])((int) $m[1]),
+        $path === '/settings/ai' => $post ? do_ai_settings() : page_ai_settings(),
+        (bool) preg_match('#^/projects/(\d+)/ai$#', $path, $m) => $post ? do_pj_ai((int) $m[1]) : page_pj_ai((int) $m[1]),
         $path === '/settings/telegram' => $post ? do_tg_settings() : page_tg_settings(),
         $path === '/settings/seranking' => $post ? do_sr_settings() : page_sr_settings(),
         $path === '/maps' => $post ? do_gm_lookup() : page_gm_list(),

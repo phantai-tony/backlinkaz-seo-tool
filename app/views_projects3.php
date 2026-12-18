@@ -408,3 +408,206 @@ function pj_rivals_panel(array $p): string
     }
     return $h . '</tbody></table></section>';
 }
+
+/* ---------- Trợ lý AI (v0.35.0) ---------- */
+
+function page_pj_ai(int $id): void
+{
+    $p    = own_project($id);
+    $user = current_user();
+    $h    = '<p class="hint lc-intro">Claude đọc số liệu đã tổng hợp của dự án (chỉ số Search Console, từ khóa, content, việc, backlink, khoảng trống so với đối thủ) rồi viết nhận xét, gợi ý việc nên làm và dàn ý bài. Chỉ chạy khi bạn bấm; mỗi lần mất khoảng 10–60 giây. Kết quả do AI viết: đọc lại trước khi gửi khách.</p>';
+    if (!ai_enabled()) {
+        pj_render('Trợ lý AI', $h . '<section class="panel empty"><h2>Chưa có API key của Claude</h2><p>' . ($user['is_admin'] ? '<a class="btn" href="' . e(url('/settings/ai')) . '">Mở Cài đặt AI</a>' : 'Quản trị viên nhập API key ở Cài đặt AI.') . '</p></section>', $p, 'ai');
+        return;
+    }
+    $h .= '<p class="hint">Mô hình: <b>' . e(AI_MODELS[ai_model()]) . '</b> · tháng này đã dùng ' . lc_n(ai_used()) . ' / ' . lc_n(ai_cap()) . ' token.</p>';
+
+    // 1. Gợi ý việc
+    $last = row("SELECT * FROM pj_ai WHERE project_id = ? AND kind = 'next' ORDER BY id DESC LIMIT 1", [$id]);
+    $h   .= '<section class="panel"><div class="panelhead pj-wrap"><h2>Việc nên làm tiếp</h2><form method="post" action="' . e(pj_url($id, 'ai')) . '" class="pj-inline">' . csrf_field() . '<input type="hidden" name="act" value="next"><button class="btn quiet">' . ($last ? 'Gợi ý lại' : 'Nhờ AI gợi ý') . '</button></form></div>';
+    if ($last) {
+        $steps = ai_parse_steps((string) $last['body']);
+        $h    .= '<p class="hint">Tạo lúc ' . e(lc_dt($last['created_at'])) . '.</p>';
+        if ($steps) {
+            $h .= '<form method="post" action="' . e(pj_url($id, 'ai')) . '">' . csrf_field() . '<input type="hidden" name="act" value="add_tasks"><input type="hidden" name="aid" value="' . (int) $last['id'] . '"><table class="pj-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>Việc</th><th>Vì sao</th><th>Nhóm</th></tr></thead><tbody>';
+            foreach ($steps as $i => $s) {
+                $h .= '<tr><td class="tick"><input type="checkbox" name="pick[]" value="' . $i . '" aria-label="Chọn ' . e($s['title']) . '"></td><td><b>' . e($s['title']) . '</b>' . ($s['prio'] === 1 ? ' ' . lc_badge('Ưu tiên cao', 'critical') : '') . '</td><td><small class="cellnote">' . e($s['why']) . '</small></td><td>' . e(PJ_TASK_CATS[$s['cat']]) . '</td></tr>';
+            }
+            $h .= '</tbody></table><p class="lc-actions"><button class="btn quiet">Thêm các việc đã chọn vào Việc cần làm</button> <span class="hint">Hạn mặc định 7 ngày sau, sửa được ở tab Việc.</span></p></form>';
+        } else {
+            $h .= ai_html((string) $last['body']);
+        }
+    }
+    $h .= '</section>';
+
+    // 2. Nhận xét giai đoạn
+    $phases = pj_phases($id);
+    $h     .= '<section class="panel" id="phase"><div class="panelhead pj-wrap"><h2>Nhận xét kết quả giai đoạn</h2></div>';
+    if ($phases) {
+        $opt = '';
+        $now = pj_phase_now($phases);
+        foreach ($phases as $ph) {
+            $opt .= '<option value="' . (int) $ph['id'] . '"' . ($now && (int) $now['id'] === (int) $ph['id'] ? ' selected' : '') . '>' . e($ph['name']) . '</option>';
+        }
+        $h .= '<form method="post" action="' . e(pj_url($id, 'ai')) . '" class="pj-filter">' . csrf_field() . '<input type="hidden" name="act" value="phase"><select name="phase_id" aria-label="Giai đoạn">' . $opt . '</select><button class="btn quiet">Viết nhận xét</button></form>';
+        foreach (rows("SELECT a.*, ph.name FROM pj_ai a JOIN pj_phases ph ON ph.id = a.ref_id WHERE a.project_id = ? AND a.kind = 'phase' ORDER BY a.id DESC LIMIT 6", [$id]) as $a) {
+            $h .= '<div class="pj-editbox"><p class="paneltitle"><b>' . e($a['name']) . '</b> · ' . e(lc_dt($a['created_at'])) . ((int) $a['public'] ? ' · ' . lc_badge('Có trong báo cáo khách', 'good') : '') . '</p>' . ai_html((string) $a['body'])
+                . '<form method="post" action="' . e(pj_url($id, 'ai')) . '" class="pj-gap">' . csrf_field() . '<input type="hidden" name="aid" value="' . (int) $a['id'] . '">'
+                . '<button class="btn quiet" name="act" value="' . ((int) $a['public'] ? 'unpublic' : 'public') . '">' . ((int) $a['public'] ? 'Bỏ khỏi báo cáo khách' : 'Đưa vào báo cáo khách') . '</button> <button class="textbtn danger" name="act" value="delete" data-pj-confirm="Xóa nhận xét này?">Xóa</button></form></div>';
+        }
+    } else {
+        $h .= '<p class="muted">Cần chia giai đoạn trước (tab Giai đoạn).</p>';
+    }
+    $h .= '</section>';
+
+    // 3. Dàn ý bài
+    $items = rows("SELECT id, title FROM pj_content WHERE project_id = ? AND status IN ('idea','brief','writing','refresh') ORDER BY id DESC LIMIT 200", [$id]);
+    $pre   = (int) ($_GET['outline'] ?? 0);
+    $h    .= '<section class="panel" id="outline"><div class="panelhead pj-wrap"><h2>Dàn ý bài</h2></div>';
+    if ($items) {
+        $opt = '';
+        foreach ($items as $c) {
+            $opt .= '<option value="' . (int) $c['id'] . '"' . ((int) $c['id'] === $pre ? ' selected' : '') . '>' . e(short((string) $c['title'], 90)) . '</option>';
+        }
+        $h .= '<form method="post" action="' . e(pj_url($id, 'ai')) . '" class="pj-filter">' . csrf_field() . '<input type="hidden" name="act" value="outline"><select name="cid" aria-label="Bài">' . $opt . '</select><button class="btn quiet">Lập dàn ý</button></form>';
+    } else {
+        $h .= '<p class="muted">Chưa có bài nào ở trạng thái Ý tưởng, Dàn ý, Đang viết hay Cần tối ưu lại.</p>';
+    }
+    foreach (rows("SELECT a.*, c.title FROM pj_ai a JOIN pj_content c ON c.id = a.ref_id WHERE a.project_id = ? AND a.kind = 'outline' ORDER BY a.id DESC LIMIT 10", [$id]) as $i => $a) {
+        $h .= '<details class="pj-editbox"' . ($i === 0 ? ' open' : '') . '><summary><b>' . e($a['title']) . '</b> · ' . e(lc_dt($a['created_at'])) . '</summary>' . ai_html((string) $a['body'])
+            . '<form method="post" action="' . e(pj_url($id, 'ai')) . '" class="pj-gap">' . csrf_field() . '<input type="hidden" name="aid" value="' . (int) $a['id'] . '"><button class="btn quiet" name="act" value="to_note">Chép dàn ý vào ghi chú của bài</button> <button class="textbtn danger" name="act" value="delete" data-pj-confirm="Xóa dàn ý này?">Xóa</button></form></details>';
+    }
+    $h .= '</section>';
+    pj_render('Trợ lý AI', $h, $p, 'ai');
+}
+
+function do_pj_ai(int $id): never
+{
+    $p    = own_project($id);
+    $act  = (string) ($_POST['act'] ?? '');
+    $aid  = (int) ($_POST['aid'] ?? 0);
+    $a    = $aid ? row('SELECT * FROM pj_ai WHERE id = ? AND project_id = ?', [$aid, $id]) : null;
+    $back = '/projects/' . $id . '/ai';
+    $run  = function (array $res, string $ok) {
+        [$rid, $err] = $res;
+        flash($err === '' ? $ok : $err, $err === '' ? 'ok' : 'err');
+    };
+    switch ($act) {
+        case 'next':
+            session_release();
+            $run(ai_next_steps($p), 'AI đã gợi ý xong. Tích các việc muốn làm rồi thêm vào Việc cần làm.');
+            break;
+        case 'phase':
+            $ph = row('SELECT * FROM pj_phases WHERE id = ? AND project_id = ?', [(int) ($_POST['phase_id'] ?? 0), $id]);
+            if ($ph) {
+                session_release();
+                $run(ai_phase_comment($p, $ph), 'AI đã viết nhận xét. Đọc lại rồi bấm "Đưa vào báo cáo khách" nếu muốn khách thấy.');
+            }
+            $back .= '#phase';
+            break;
+        case 'outline':
+            $c = row('SELECT * FROM pj_content WHERE id = ? AND project_id = ?', [(int) ($_POST['cid'] ?? 0), $id]);
+            if ($c) {
+                session_release();
+                $run(ai_outline($p, $c), 'AI đã lập dàn ý.');
+            }
+            $back .= '#outline';
+            break;
+        case 'add_tasks':
+            if ($a && $a['kind'] === 'next') {
+                $steps = ai_parse_steps((string) $a['body']);
+                $now   = pj_phase_now(pj_phases($id));
+                $n     = 0;
+                foreach ((array) ($_POST['pick'] ?? []) as $i) {
+                    $s = $steps[(int) $i] ?? null;
+                    if ($s) {
+                        q('INSERT INTO pj_tasks (project_id, title, note, cat, status, prio, due_on, recur, phase_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                            [$id, $s['title'], 'Gợi ý của AI: ' . $s['why'], $s['cat'], 'todo', $s['prio'], pj_day_add(pj_today(), 7), '', $now['id'] ?? null, now()]);
+                        $n++;
+                    }
+                }
+                flash($n ? 'Đã thêm ' . $n . ' việc vào tab Việc.' : 'Chưa chọn việc nào.', $n ? 'ok' : 'err');
+            }
+            break;
+        case 'public':
+        case 'unpublic':
+            if ($a && $a['kind'] === 'phase') {
+                if ($act === 'public') {
+                    q("UPDATE pj_ai SET public = 0 WHERE project_id = ? AND kind = 'phase' AND ref_id = ?", [$id, $a['ref_id']]); // mỗi giai đoạn một nhận xét trong báo cáo
+                }
+                q('UPDATE pj_ai SET public = ? WHERE id = ?', [$act === 'public' ? 1 : 0, $aid]);
+                flash($act === 'public' ? 'Nhận xét này hiện trong báo cáo khách của giai đoạn.' : 'Đã bỏ khỏi báo cáo khách.');
+            }
+            $back .= '#phase';
+            break;
+        case 'to_note':
+            if ($a && $a['kind'] === 'outline') {
+                $c = row('SELECT * FROM pj_content WHERE id = ? AND project_id = ?', [$a['ref_id'], $id]);
+                if ($c) {
+                    q('UPDATE pj_content SET note = ?, status = CASE WHEN status = \'idea\' THEN \'brief\' ELSE status END, updated_at = ? WHERE id = ?', [mb_substr(trim((string) $c['note'] . "\n\nDàn ý (AI):\n" . $a['body']), 0, 60000), now(), $c['id']]);
+                    flash('Đã chép dàn ý vào ghi chú của bài (bài ở trạng thái Ý tưởng chuyển sang Dàn ý).');
+                }
+            }
+            $back .= '#outline';
+            break;
+        case 'delete':
+            if ($a) {
+                q('DELETE FROM pj_ai WHERE id = ?', [$aid]);
+                flash('Đã xóa.');
+            }
+            break;
+    }
+    pj_redirect($back);
+}
+
+function page_ai_settings(): void
+{
+    $user = require_login();
+    if (!$user['is_admin']) {
+        render('Cài đặt AI', '<section class="panel empty"><h2>Chỉ quản trị viên xem được trang này</h2></section>', ['nav' => 'settings']);
+        return;
+    }
+    $on  = ai_enabled();
+    $opt = '';
+    foreach (AI_MODELS as $k => $label) {
+        $opt .= '<option value="' . e($k) . '"' . (ai_model() === $k ? ' selected' : '') . '>' . e($label) . '</option>';
+    }
+    $h = '<section class="panel"><h2>Claude API</h2><ol class="howto"><li>Đăng nhập <b>console.anthropic.com</b>, nạp credit (trả theo lượng dùng), vào API Keys, tạo khóa mới.</li><li>Dán khóa vào ô dưới đây. Khóa được mã hóa khi lưu và không hiển thị lại.</li></ol>'
+        . '<form method="post" action="' . e(url('/settings/ai')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
+        . '<label>API key<input type="password" name="ai_key" autocomplete="new-password" placeholder="' . ($on ? 'Đã lưu. Để trống nếu không đổi' : 'sk-ant-…') . '"></label>'
+        . ($on ? '<label class="chk"><input type="checkbox" name="clear" value="1"> Xóa API key (tắt Trợ lý AI)</label>' : '')
+        . '<div class="pj-grid2"><label>Mô hình<select name="ai_model">' . $opt . '</select></label><label>Trần token mỗi tháng<input type="number" name="ai_cap" min="0" max="1000000000" value="' . ai_cap() . '"><span class="hint">Tính cả token gửi đi và token trả về. Tới trần thì Trợ lý AI dừng tới tháng sau. Giá theo bảng giá của Anthropic cho mô hình đã chọn.</span></label></div>'
+        . '<p class="hint">Tháng này đã dùng ' . lc_n(ai_used()) . ' token. Một lần gợi ý việc hay nhận xét giai đoạn thường dùng vài nghìn token.</p>'
+        . '<p class="lc-actions"><button class="btn">Lưu</button>' . ($on ? ' <button class="btn quiet" name="action" value="test">Thử kết nối</button>' : '') . '</p></form></section>'
+        . '<section class="panel"><h2>Dữ liệu gửi cho Claude</h2><p>Chỉ số Search Console đã tổng hợp, từ khóa và vị trí, tiêu đề và trạng thái content, tên việc cần làm, số backlink, tiêu đề trang của đối thủ. Không gửi API key, mật khẩu hay ghi chú của mục Tài sản. Cách Anthropic xử lý dữ liệu gửi qua API: xem chính sách dữ liệu trên trang của Anthropic.</p></section>';
+    render('Cài đặt AI', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'sub' => '<p class="sub">API key Claude cho Trợ lý AI của Dự án SEO.</p>']);
+}
+
+function do_ai_settings(): never
+{
+    $user = require_login();
+    if (!$user['is_admin']) {
+        http_response_code(403);
+        exit('Chỉ quản trị viên được đổi cài đặt.');
+    }
+    if (!empty($_POST['clear'])) {
+        setting_save('ai_key', '');
+        flash('Đã xóa API key. Trợ lý AI đã tắt.');
+        redirect('/settings/ai');
+    }
+    $key = trim((string) ($_POST['ai_key'] ?? ''));
+    if ($key !== '') {
+        setting_save('ai_key', secret_box($key));
+    }
+    $m = (string) ($_POST['ai_model'] ?? '');
+    setting_save('ai_model', isset(AI_MODELS[$m]) ? $m : 'claude-sonnet-5-5');
+    setting_save('ai_cap', (string) max(0, min(1_000_000_000, (int) ($_POST['ai_cap'] ?? 2000000))));
+    if (($_POST['action'] ?? '') === 'test') {
+        session_release();
+        [$text, , , $err] = ai_call('Trả lời đúng một từ.', 'Nói "OK".', 10);
+        flash($err === '' ? 'Claude trả lời: ' . short($text, 60) : $err, $err === '' ? 'ok' : 'err');
+    } else {
+        flash('Đã lưu cài đặt AI.');
+    }
+    redirect('/settings/ai');
+}
