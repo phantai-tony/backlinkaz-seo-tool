@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.32.0';
-const APP_SCHEMA  = 34;
+const APP_VERSION = '0.33.0';
+const APP_SCHEMA  = 35;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -239,6 +239,8 @@ function db_migrate(PDO $pdo): void
         // v0.31.0: Dự án SEO giai đoạn 2
         ...pj2_columns(),
         ...pj3_columns(),
+        // v0.33.0: cảnh báo Telegram của dự án
+        ...tg_columns(),
     ];
     foreach ($columns as $sql) {
         try {

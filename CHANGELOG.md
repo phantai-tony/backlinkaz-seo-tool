@@ -2,6 +2,25 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.33.0 (18/12/2026)
+
+**Cảnh báo Dự án SEO qua Telegram, bằng một bot riêng của công cụ.**
+
+- **Cài đặt Telegram** (`/settings/telegram`, quản trị viên): hướng dẫn tạo bot với @BotFather, dán khóa bot (mã hóa khi lưu, không hiển thị lại, kiểm tra đúng dạng), nút **Tìm chat id** (đọc tin nhắn gần đây của bot: người đã bấm Start, nhóm có bot) rồi chọn nơi nhận, giờ gửi mỗi ngày (mặc định 07:30 giờ Việt Nam), nút **Gửi tin thử**. Trang Cài đặt chung có khung Telegram.
+- **Bản tóm tắt mỗi sáng** cho từng dự án đang chạy, chỉ gửi khi có việc cần chú ý:
+  - việc quá hạn (số ngày quá hạn) và việc hạn hôm nay;
+  - từ khóa rơi khỏi top 10, tụt từ 5 bậc, mới vào top 10 (vị trí 7 ngày so với 7 ngày trước);
+  - bài đã đăng mà Google chưa index (theo lần hỏi Google gần nhất);
+  - backlink chết, chuyển hướng hoặc không còn link về website (theo lần Check link & index gần nhất);
+  - lượt nhấp 7 ngày giảm từ 30% so với 7 ngày trước (khi trước đó có từ 20 lượt);
+  - bài mới của đối thủ.
+  - Bài chưa index, backlink hỏng và bài mới của đối thủ chỉ báo một lần; hết rồi bị lại thì báo lại.
+- **Tab Thông tin của dự án, khung Cảnh báo Telegram:** bật / tắt, chọn loại cảnh báo, chat id riêng cho dự án (để trống thì dùng chat mặc định), **Xem trước** nội dung (không gửi), **Gửi ngay**.
+- Cron gửi mỗi ngày một lần sau giờ đã đặt; lỗi gửi hiện ở trang Cài đặt Telegram. Không dùng webhook, không mở thêm cổng trên VPS.
+- Trang Cài đặt chung: khung SE Ranking ghi số tài khoản còn dùng được.
+- Cơ sở dữ liệu: APP_SCHEMA 35, cột `pj_projects.tg_on`, `tg_chat`, `tg_types`.
+- **Đã kiểm tra** với Bot API giả lập (lưu khóa, tìm chat id, gửi thử, chat sai, cron một lần mỗi ngày). **Chưa kiểm tra được:** gửi qua Telegram thật.
+
 ## v0.32.0 (18/12/2026)
 
 **Nhiều tài khoản SE Ranking (tự đổi khi hết credit)** và **Đối thủ** trong Dự án SEO.

@@ -149,6 +149,11 @@ $pj = pj_rank_run(min(15, max(0, $budget - (time() - $started) - 20)));
 if ($pj) {
     echo 'project ranks: ' . $pj . "\n";
 }
+// v0.33.0: bản tóm tắt Dự án SEO qua Telegram, mỗi ngày một lần sau giờ đã đặt
+$tg = tg_run();
+if ($tg) {
+    echo 'telegram digests: ' . $tg . "\n";
+}
 // v0.32.0: đối thủ của dự án (đọc sitemap mỗi tuần, lấy tiêu đề trang mới, lô SE Ranking hằng tháng)
 $pc = pj_comp_run(min(12, max(0, $budget - (time() - $started) - 20)));
 if ($pc) {

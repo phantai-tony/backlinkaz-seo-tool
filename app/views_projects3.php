@@ -201,3 +201,132 @@ function do_pj_comps(int $id): never
     }
     pj_redirect($back);
 }
+
+/* ---------- Cảnh báo Telegram (v0.33.0) ---------- */
+
+function page_tg_settings(): void
+{
+    $user = require_login();
+    if (!$user['is_admin']) {
+        render('Cài đặt Telegram', '<section class="panel empty"><h2>Chỉ quản trị viên xem được trang này</h2></section>', ['nav' => 'settings']);
+        return;
+    }
+    $on    = tg_enabled();
+    $chats = $on && isset($_GET['find']) ? tg_recent_chats() : null;
+    $h     = cron_note();
+    if (setting('tg_error') !== '') {
+        $h .= '<div class="flash err" role="status">Lần gửi gần nhất có lỗi: ' . e(setting('tg_error')) . '</div>';
+    }
+    $h .= '<section class="panel"><h2>Bot Telegram</h2><ol class="howto"><li>Trong Telegram, nhắn cho <b>@BotFather</b> lệnh <code>/newbot</code>, đặt tên bot (ví dụ: BacklinkAZ SEO Alert). BotFather trả về một khóa dạng <code>123456789:AA…</code>.</li>'
+        . '<li>Dán khóa vào ô dưới đây rồi Lưu. Khóa được mã hóa khi lưu và không hiển thị lại.</li><li>Mở bot vừa tạo trong Telegram, bấm <b>Start</b> (hoặc thêm bot vào nhóm Telegram rồi nhắn một tin trong nhóm), rồi bấm "Tìm chat id" ở dưới để chọn nơi nhận tin.</li></ol>'
+        . '<form method="post" action="' . e(url('/settings/telegram')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
+        . '<label>Khóa bot (token)<input type="password" name="tg_token" autocomplete="new-password" placeholder="' . ($on ? 'Đã lưu. Để trống nếu không đổi' : '123456789:AA…') . '"></label>'
+        . ($on ? '<label class="chk"><input type="checkbox" name="clear" value="1"> Xóa khóa bot (tắt cảnh báo Telegram)</label>' : '')
+        . '<div class="pj-grid2"><label>Chat id nhận tin mặc định<input name="tg_chat" value="' . e(setting('tg_chat')) . '" placeholder="Ví dụ: 123456789 hoặc -100123… (nhóm)" spellcheck="false"><span class="hint">Mỗi dự án có thể đặt chat riêng ở tab Thông tin.</span></label>'
+        . '<label>Giờ gửi bản tóm tắt mỗi ngày (giờ Việt Nam)<input type="time" name="tg_time" value="' . e(setting('tg_time', '07:30')) . '"></label></div>'
+        . '<p class="lc-actions"><button class="btn">Lưu</button> ' . ($on ? '<a class="btn quiet" href="' . e(url('/settings/telegram', ['find' => 1])) . '">Tìm chat id</a> <button class="btn quiet" name="action" value="test">Gửi tin thử</button>' : '') . '</p></form>';
+    if ($chats !== null) {
+        $h .= '<div class="pj-editbox"><p class="paneltitle">Các cuộc trò chuyện gần đây của bot</p>';
+        if ($chats) {
+            $h .= '<ul class="pj-plain">';
+            foreach ($chats as $cid => $name) {
+                $h .= '<li><code>' . e($cid) . '</code> · ' . e($name) . ' <form method="post" action="' . e(url('/settings/telegram')) . '" class="pj-inline">' . csrf_field() . '<input type="hidden" name="action" value="pick"><input type="hidden" name="chat" value="' . e($cid) . '"><button class="textbtn">Dùng chat này</button></form></li>';
+            }
+            $h .= '</ul>';
+        } else {
+            $h .= '<p class="muted">Chưa thấy ai nhắn cho bot. Mở bot trong Telegram, bấm Start (hoặc nhắn một tin trong nhóm có bot), rồi bấm "Tìm chat id" lần nữa.</p>';
+        }
+        $h .= '</div>';
+    }
+    $h .= '<p class="hint pj-gap">' . (setting('tg_last') !== '' ? 'Lần gửi bản tóm tắt gần nhất: ngày ' . e(pj_d(setting('tg_last'))) . '. ' : '') . 'Mỗi dự án chỉ gửi khi có việc cần chú ý; dự án Tạm dừng hoặc Đã kết thúc không gửi.</p></section>';
+    $h .= '<section class="panel"><h2>Bản tóm tắt mỗi sáng gồm</h2><ul class="plain">';
+    foreach (TG_TYPES as $label) {
+        $h .= '<li>' . e($label) . '</li>';
+    }
+    $h .= '</ul><p class="hint">Bài chưa index, backlink hỏng và bài mới của đối thủ chỉ báo một lần (khi hết rồi bị lại thì báo lại). Bật / tắt từng loại cho từng dự án ở tab Thông tin của dự án.</p></section>';
+    render('Cài đặt Telegram', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'sub' => '<p class="sub">Bot riêng của công cụ gửi cảnh báo Dự án SEO mỗi sáng.</p>']);
+}
+
+function do_tg_settings(): never
+{
+    $user = require_login();
+    if (!$user['is_admin']) {
+        http_response_code(403);
+        exit('Chỉ quản trị viên được đổi cài đặt.');
+    }
+    $action = (string) ($_POST['action'] ?? 'save');
+    if ($action === 'save' || $action === 'test') {
+        if (!empty($_POST['clear'])) {
+            setting_save('tg_token', '');
+            flash('Đã xóa khóa bot. Cảnh báo Telegram đã tắt.');
+            redirect('/settings/telegram');
+        }
+        $tok = trim((string) ($_POST['tg_token'] ?? ''));
+        if ($tok !== '') {
+            if (!preg_match('/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/', $tok)) {
+                flash('Khóa bot không đúng dạng (số:chuỗi, ví dụ 123456789:AAH…). Hãy chép nguyên dòng BotFather gửi.', 'err');
+                redirect('/settings/telegram');
+            }
+            setting_save('tg_token', secret_box($tok));
+        }
+        $chat = trim((string) ($_POST['tg_chat'] ?? ''));
+        setting_save('tg_chat', preg_match('/^-?\d{3,20}$|^@[A-Za-z0-9_]{4,40}$/', $chat) ? $chat : '');
+        $time = (string) ($_POST['tg_time'] ?? '07:30');
+        setting_save('tg_time', preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '07:30');
+        if ($action === 'test') {
+            $err = tg_send(setting('tg_chat'), '<b>BacklinkAZ SEO Tool</b>' . "\nTin thử: bot đã kết nối. Bản tóm tắt Dự án SEO gửi lúc " . tg_e(setting('tg_time', '07:30')) . ' mỗi ngày.');
+            flash($err === '' ? 'Đã gửi tin thử. Kiểm tra Telegram.' : $err, $err === '' ? 'ok' : 'err');
+        } else {
+            flash($tok !== '' ? 'Đã lưu khóa bot. Mở bot trong Telegram, bấm Start, rồi bấm "Tìm chat id".' : 'Đã lưu.');
+        }
+    } elseif ($action === 'pick') {
+        $chat = (string) ($_POST['chat'] ?? '');
+        if (preg_match('/^-?\d{3,20}$/', $chat)) {
+            setting_save('tg_chat', $chat);
+            flash('Đã chọn chat ' . $chat . '. Bấm "Gửi tin thử" để kiểm tra.');
+        }
+    }
+    redirect('/settings/telegram');
+}
+
+/** Khung Telegram ở tab Thông tin của dự án. */
+function pj_tg_panel(array $p): string
+{
+    $id    = (int) $p['id'];
+    $types = array_flip(tg_types_for($p));
+    $box   = '';
+    foreach (TG_TYPES as $k => $label) {
+        $box .= '<label class="chk"><input type="checkbox" name="tg_types[]" value="' . $k . '"' . (isset($types[$k]) ? ' checked' : '') . '> ' . e($label) . '</label>';
+    }
+    $h = '<section class="panel" id="telegram"><h2>Cảnh báo Telegram</h2>';
+    if (!tg_enabled()) {
+        return $h . '<p class="muted">Chưa có bot Telegram. ' . (current_user()['is_admin'] ? '<a href="' . e(url('/settings/telegram')) . '">Cài đặt bot</a>' : 'Quản trị viên cài đặt ở Cài đặt Telegram') . '.</p></section>';
+    }
+    $preview = isset($_GET['tgpreview']) ? tg_digest($p, false) : null;
+    $h .= '<form method="post" action="' . e(pj_url($id, 'edit')) . '">' . csrf_field()
+        . '<label class="chk"><input type="checkbox" name="tg_on" value="1"' . ((int) ($p['tg_on'] ?? 1) ? ' checked' : '') . '> Gửi bản tóm tắt của dự án này lúc ' . e(setting('tg_time', '07:30')) . ' mỗi sáng</label>'
+        . '<fieldset class="radios pj-tpl"><legend>Gồm</legend>' . $box . '</fieldset>'
+        . '<div class="pj-grid2"><label>Chat id riêng cho dự án (không bắt buộc)<input name="tg_chat" value="' . e((string) ($p['tg_chat'] ?? '')) . '" placeholder="Để trống: dùng chat mặc định ' . e(setting('tg_chat')) . '" spellcheck="false"></label></div>'
+        . '<p class="lc-actions"><button class="btn quiet" name="act" value="tg_save">Lưu</button> <a class="btn quiet" href="' . e(pj_url($id, 'edit', ['tgpreview' => 1])) . '#telegram">Xem trước</a> <button class="btn quiet" name="act" value="tg_send">Gửi ngay</button></p></form>';
+    if ($preview !== null) {
+        $h .= '<div class="pj-editbox"><p class="paneltitle">Xem trước (chưa gửi)</p>' . ($preview === '' ? '<p class="muted">Hôm nay dự án không có gì cần báo.</p>' : '<pre class="pj-tgpre">' . e(strip_tags(str_replace(['<b>', '</b>'], ['', ''], $preview))) . '</pre>') . '</div>';
+    }
+    return $h . '</section>';
+}
+
+/** Lưu cài đặt Telegram của dự án, hoặc gửi ngay bản tóm tắt. */
+function do_pj_tg(array $p, string $act): never
+{
+    $id = (int) $p['id'];
+    if ($act === 'tg_save') {
+        $types = array_values(array_intersect((array) ($_POST['tg_types'] ?? []), array_keys(TG_TYPES)));
+        $chat  = trim((string) ($_POST['tg_chat'] ?? ''));
+        q('UPDATE pj_projects SET tg_on = ?, tg_types = ?, tg_chat = ? WHERE id = ?', [!empty($_POST['tg_on']) ? 1 : 0, implode(',', $types), preg_match('/^-?\d{3,20}$|^@[A-Za-z0-9_]{4,40}$/', $chat) ? $chat : null, $id]);
+        flash('Đã lưu cài đặt Telegram của dự án.');
+    } else {
+        $msg = tg_digest($p, false);
+        $err = $msg === '' ? '' : tg_send(tg_chat_for($p), $msg);
+        flash($msg === '' ? 'Hôm nay dự án không có gì cần báo, chưa gửi tin nào.' : ($err === '' ? 'Đã gửi bản tóm tắt qua Telegram.' : $err), $msg !== '' && $err !== '' ? 'err' : 'ok');
+    }
+    redirect('/projects/' . $id . '/edit#telegram');
+}

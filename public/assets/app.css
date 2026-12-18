@@ -1128,3 +1128,4 @@ tbody tr.pj-editrow:hover td{background:#f8f9fc}
 @media print{.pj-repnav{display:none}}
 .pj-phtargets{font-size:14px;margin:2px 0 0}
 .pj-acts{white-space:nowrap;width:1%}.pj-acts form+form{margin-left:8px}
+.pj-tgpre{white-space:pre-wrap;font:13px/1.5 var(--font);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0}

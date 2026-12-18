@@ -1209,7 +1209,7 @@ function page_pj_edit(int $id): void
         . '<label>Mục tiêu<textarea name="goal" rows="3" maxlength="2000">' . e((string) $p['goal']) . '</textarea></label>'
         . '<label>Ghi chú<textarea name="note" rows="3" maxlength="4000" placeholder="Thông tin truy cập không ghi ở đây: mật khẩu, khóa API.">' . e((string) $p['note']) . '</textarea></label>'
         . '<p class="lc-actions"><button class="btn">Lưu</button></p></form></section>';
-    $h .= pj_report_panel($p);
+    $h .= pj_report_panel($p) . pj_tg_panel($p);
     $h .= '<section class="panel"><h2>Xóa dự án</h2><p class="hint">Xóa dự án cùng việc cần làm, danh sách content, từ khóa và lịch sử thứ hạng của nó. Website và số liệu audit, Search Console của website vẫn giữ nguyên. Không khôi phục được.</p>'
         . '<form method="post" action="' . e(pj_url($id, 'edit')) . '" data-confirm="Xóa dự án “' . e($p['name']) . '”? Không khôi phục được.">' . csrf_field() . '<input type="hidden" name="act" value="delete"><p class="lc-actions"><button class="btn quiet pj-danger">Xóa dự án</button></p></form></section>';
     pj_render('Thông tin dự án', $h, $p, 'edit');
@@ -1220,6 +1220,9 @@ function do_pj_edit(int $id): never
     $p    = own_project($id);
     $user = require_login();
     $act = (string) ($_POST['act'] ?? '');
+    if ($act === 'tg_save' || $act === 'tg_send') {
+        do_pj_tg($p, $act);
+    }
     if ($act === 'report_new' || $act === 'report_off') {
         q('UPDATE pj_projects SET report_token = ? WHERE id = ?', [$act === 'report_new' ? bin2hex(random_bytes(16)) : null, $id]);
         flash($act === 'report_new' ? 'Đã tạo link báo cáo mới. Link cũ (nếu có) không mở được nữa.' : 'Đã tắt link báo cáo.');

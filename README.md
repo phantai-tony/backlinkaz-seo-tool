@@ -64,6 +64,7 @@ app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, g
 app/views_maps.php   giao diện Quét Google Maps
 app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (ref domain, backlink, điểm uy tín, traffic), hàng đợi, giãn cách, dùng lại kết quả 30 ngày
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
+app/Telegram.php     cảnh báo Dự án SEO qua bot Telegram (sendMessage, getUpdates), bản tóm tắt mỗi sáng
 app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
 app/views_projects3.php giao diện Dự án SEO giai đoạn 3: Đối thủ
@@ -127,6 +128,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.33.0
+
+Merge các pull request theo thứ tự (hoặc chỉ bản này). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 35.
+
+Thiết lập bot: Telegram → @BotFather → `/newbot` → chép khóa bot → tool: Cài đặt → Cài đặt Telegram → dán khóa, Lưu → mở bot trong Telegram, bấm Start → "Tìm chat id" → "Dùng chat này" → "Gửi tin thử". VPS cần gọi ra được `api.telegram.org` cổng 443 (bot VPS Agent trên cùng máy đã làm được việc này).
 
 ## Nâng cấp lên v0.32.0
 
