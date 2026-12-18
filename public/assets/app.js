@@ -24,6 +24,20 @@
       if (!row.hidden) { var f = row.querySelector('input:not([type=hidden])'); if (f) { f.focus(); } }
     });
   });
+  // v0.30.1: kết nối Google cho từng website trong cửa sổ nhỏ; xong thì trang này tải lại để hiện kết quả.
+  // Trình duyệt chặn cửa sổ nhỏ thì đi theo link như bình thường (chuyển cả trang sang Google rồi quay về).
+  var gReload = function () { window.location.reload(); };
+  try { new BroadcastChannel('bazseo-google').onmessage = gReload; } catch (e) { /* trình duyệt cũ: dùng sự kiện storage */ }
+  window.addEventListener('storage', function (ev) { if (ev.key === 'bazseo-google') { gReload(); } });
+  document.querySelectorAll('a[data-gpopup]').forEach(function (a) {
+    a.addEventListener('click', function (ev) {
+      var w = 520, h = 680;
+      var left = Math.max(0, (window.screenX || 0) + (window.outerWidth - w) / 2);
+      var top = Math.max(0, (window.screenY || 0) + (window.outerHeight - h) / 2);
+      var pop = window.open(a.href + (a.href.indexOf('?') < 0 ? '?' : '&') + 'popup=1', 'bazseo-google', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top);
+      if (pop) { ev.preventDefault(); pop.focus(); }
+    });
+  });
   // Tới một khung gập (#new): mở khung đó
   var openHash = function () {
     if (!/^#[a-z0-9_-]+$/i.test(window.location.hash)) { return; }

@@ -402,6 +402,20 @@ function page_keywords(int $id): void
 /* ---------- Search Console and settings ---------- */
 
 /** Connecting Search Console is three steps in a fixed order, so the screen shows them as a sequence. */
+/**
+ * Nút kết nối Search Console cho một website (v0.30.1): mở cửa sổ đăng nhập Google nhỏ, luôn hiện bảng chọn tài khoản
+ * (mỗi website có thể nằm ở một email khác); xong thì tool tự chọn property của website và trang gốc tải lại.
+ * $ret: trang quay lại khi trình duyệt chặn cửa sổ nhỏ.
+ */
+function gsc_connect_button(array $site, string $ret, string $label = '', string $cls = 'btn quiet'): string
+{
+    if (!Gsc::enabled()) {
+        return '';
+    }
+    $href = url('/google/connect', ['for' => (int) $site['id'], 'ret' => $ret]);
+    return '<a class="' . e($cls) . '" href="' . e($href) . '" data-gpopup>' . ($cls === 'textbtn' ? '' : icon('link')) . e($label !== '' ? $label : 'Kết nối Google cho ' . $site['domain']) . '</a>';
+}
+
 function page_google(): void
 {
     $user  = require_login();
@@ -420,10 +434,16 @@ function page_google(): void
         $b2  .= '<div class="gacc"><span class="chip ok">' . icon('check') . e($a['email']) . '</span><span class="hint">' . ($used ? 'Đang dùng cho ' . count($used) . ' website' : 'Chưa gắn website nào') . ' · kết nối ' . e(lc_dt($a['created_at'], 'd/m/Y')) . '</span>'
             . '<form method="post" action="' . e(url('/google/' . $a['id'] . '/disconnect')) . '" data-confirm="Ngắt kết nối ' . e($a['email']) . '?' . ($used ? ' ' . count($used) . ' website đang dùng tài khoản này sẽ bị gỡ Search Console.' : '') . ' Dữ liệu đã lấy về vẫn giữ.">' . csrf_field() . '<button class="textbtn danger">Ngắt kết nối</button></form></div>';
     }
-    $b2 .= $on ? '<p>' . ($accs ? 'Thêm tài khoản khác nếu website nằm ở tài khoản Google khác.' : 'Đăng nhập bằng tài khoản Google có quyền xem Search Console của website. Công cụ chỉ xin quyền đọc.') . '</p><p><a class="btn' . ($accs ? ' quiet' : '') . '" href="' . e(url('/google/connect')) . '">' . icon('link') . 'Kết nối tài khoản Google</a></p><p class="hint">Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console, không cần xác minh lại.</p>' : '<p class="muted">Làm được sau khi xong bước 1.</p>';
+    $b2 .= $on ? '<p>' . ($accs ? 'Thêm tài khoản khác nếu website nằm ở tài khoản Google khác.' : 'Đăng nhập bằng tài khoản Google có quyền xem Search Console của website. Công cụ chỉ xin quyền đọc.') . '</p><p><a class="btn' . ($accs ? ' quiet' : '') . '" href="' . e(url('/google/connect')) . '">' . icon('link') . 'Kết nối tài khoản Google</a></p><p class="hint">Mỗi website nằm ở một email Google khác: không cần kết nối ở đây, bấm “Đăng nhập email quản lý website này” ở từng website trong bước 3. Cửa sổ đăng nhập Google hiện danh sách tài khoản đang đăng nhập trong Chrome để chọn, tool tự chọn property của đúng website đó.</p><p class="hint">Website của khách: chủ site thêm email Google của bạn làm người dùng “Restricted” trong Search Console, không cần xác minh lại.</p>' : '<p class="muted">Làm được sau khi xong bước 1.</p>';
 
     $b3 = '';
-    if (!$accs) {
+    if (!$accs && $on && $sites) {
+        $b3 = '<table class="proptable"><tbody>';
+        foreach ($sites as $s) {
+            $b3 .= '<tr><td><b>' . e($s['domain']) . '</b></td><td>' . gsc_connect_button($s, '/google', 'Đăng nhập email quản lý website này', 'btn quiet gsc-one') . '</td><td></td></tr>';
+        }
+        $b3 .= '</tbody></table>';
+    } elseif (!$accs) {
         $b3 = '<p class="muted">Làm được sau khi xong bước 2.</p>';
     } elseif (!$sites) {
         $b3 = '<p class="muted">Bạn chưa thêm website nào. <a href="' . e(url('/sites')) . '">Thêm website</a></p>';
@@ -445,13 +465,13 @@ function page_google(): void
                     }
                 }
             }
-            $b3 .= '<tr><td><b>' . e($s['domain']) . '</b></td><td>' . ($opts === '' ? '<span class="muted">Các tài khoản Google đã kết nối không có quyền xem website này.</span>' : '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="propform">' . csrf_field() . '<input type="hidden" name="back" value="google"><select name="pick" aria-label="Property cho ' . e($s['domain']) . '"><option value="">Không kết nối</option>' . $opts . '</select><button class="btn quiet">Lưu</button></form>') . '</td><td class="nowrap">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Đã nối</span>'
-                . '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="inline" data-confirm="Gỡ Search Console khỏi ' . e($s['domain']) . '? Dữ liệu đã lấy về vẫn giữ.">' . csrf_field() . '<input type="hidden" name="back" value="google"><input type="hidden" name="pick" value=""><button class="textbtn danger">Gỡ</button></form>' : '') . '</td></tr>';
+            $b3 .= '<tr><td><b>' . e($s['domain']) . '</b>' . ($s['gsc_property'] !== '' && ($s['gsc_email'] ?? '') !== '' ? '<small class="cellnote">' . e($s['gsc_email']) . '</small>' : '') . '</td><td>' . ($opts === '' ? '<span class="muted">Các tài khoản Google đã kết nối chưa có quyền xem website này.</span> ' . gsc_connect_button($s, '/google', 'Đăng nhập email quản lý website này', 'btn quiet gsc-one') : '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="propform">' . csrf_field() . '<input type="hidden" name="back" value="google"><select name="pick" aria-label="Property cho ' . e($s['domain']) . '"><option value="">Không kết nối</option>' . $opts . '</select><button class="btn quiet">Lưu</button></form>') . '</td><td class="nowrap">' . ($s['gsc_property'] !== '' ? '<span class="chip ok">' . icon('check') . 'Đã nối</span>'
+                . '<form method="post" action="' . e(url('/sites/' . $s['id'] . '/gsc')) . '" class="inline" data-confirm="Gỡ Search Console khỏi ' . e($s['domain']) . '? Dữ liệu đã lấy về vẫn giữ.">' . csrf_field() . '<input type="hidden" name="back" value="google"><input type="hidden" name="pick" value=""><button class="textbtn danger">Gỡ</button></form>' : '') . ($opts !== '' ? '<small class="cellnote">' . gsc_connect_button($s, '/google', 'Dùng email khác', 'textbtn') . '</small>' : '') . '</td></tr>';
         }
         $b3 .= '</tbody></table>';
     }
     $linked = (bool) array_filter($sites, fn($s) => $s['gsc_property'] !== '');
-    $h      = '<ol class="steps">' . $step(1, $on, 'Bật kết nối Google cho hệ thống', $b1) . $step(2, (bool) $accs, 'Kết nối tài khoản Google của bạn', $b2) . $step(3, $linked, 'Chọn property cho từng website', $b3) . '</ol>';
+    $h      = '<ol class="steps">' . $step(1, $on, 'Bật kết nối Google cho hệ thống', $b1) . $step(2, (bool) $accs, 'Kết nối tài khoản Google của bạn', $b2) . $step(3, $linked, 'Nối Search Console cho từng website', $b3) . '</ol>';
     $h     .= '<section class="panel"><h2>Kết nối xong thì có thêm gì</h2><ul class="plain"><li>Trạng thái index thật của từng URL do Google trả lời, tối đa 2.000 URL mỗi ngày cho mỗi website.</li><li>Từ khóa website đang hiển thị trong 28 ngày: lượt hiển thị, lượt nhấp, vị trí trung bình.</li><li>Hai mục này tự xuất hiện trong báo cáo gửi khách.</li></ul></section>';
     render('Search Console', $h, ['nav' => 'gsc', 'tool' => 'gsc', 'crumbs' => [['Website & audit', '/tools']], 'sub' => '<p class="sub">Ba bước, làm theo thứ tự. Quyền truy cập chỉ đọc.</p>']);
 }

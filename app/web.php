@@ -203,16 +203,25 @@ function do_google_connect(): never
     $_SESSION['g_state'] = bin2hex(random_bytes(16));
     // "write" adds the one permission that is not read-only: submitting a sitemap. "site" is where to return to.
     $_SESSION['g_back']  = (int) ($_GET['site'] ?? 0);
-    header('Location: ' . Gsc::authUrl($_SESSION['g_state'], !empty($_GET['write']), !empty($_GET['ga'])));
+    // v0.30.1: "for" = kết nối Search Console cho đúng một website (mỗi website một email Google); "popup" = mở trong cửa sổ nhỏ
+    $for                 = (int) ($_GET['for'] ?? 0);
+    $_SESSION['g_for']   = $for && val('SELECT id FROM sites WHERE id = ? AND user_id = ?', [$for, $_SESSION['uid'] ?? 0]) ? $for : 0;
+    $_SESSION['g_popup'] = !empty($_GET['popup']);
+    $_SESSION['g_ret']   = preg_match('#^/(projects|sites|google)(/[0-9a-z/_-]*)?$#', (string) ($_GET['ret'] ?? '')) ? (string) $_GET['ret'] : '';
+    header('Location: ' . Gsc::authUrl($_SESSION['g_state'], !empty($_GET['write']), !empty($_GET['ga']), $_SESSION['g_for'] > 0, $_SESSION['g_for'] ? google_hint((int) $_SESSION['g_for']) : ''));
     exit;
 }
 
 function do_google_callback(): never
 {
-    $user = require_login();
+    $user  = require_login();
+    $for   = (int) ($_SESSION['g_for'] ?? 0);
+    $popup = !empty($_SESSION['g_popup']);
+    $ret   = (string) ($_SESSION['g_ret'] ?? '');
+    unset($_SESSION['g_for'], $_SESSION['g_popup'], $_SESSION['g_ret']);
     if (!hash_equals((string) ($_SESSION['g_state'] ?? ''), (string) ($_GET['state'] ?? '')) || empty($_GET['code'])) {
         flash('Kết nối Google bị huỷ hoặc không hợp lệ.', 'err');
-        redirect('/google');
+        google_done($popup, $ret !== '' ? $ret : '/google');
     }
     unset($_SESSION['g_state']);
     $err  = Gsc::connect((int) $user['id'], (string) $_GET['code']);
@@ -221,12 +230,60 @@ function do_google_callback(): never
     }
     $back = (int) ($_SESSION['g_back'] ?? 0);
     unset($_SESSION['g_back']);
+    // v0.30.1: kết nối cho một website: tự chọn property của website đó trong tài khoản vừa đăng nhập
+    if ($for && !$err && Gsc::$lastId) {
+        $site  = row('SELECT * FROM sites WHERE id = ? AND user_id = ?', [$for, $user['id']]);
+        $acc   = row('SELECT email FROM google_accounts WHERE id = ?', [Gsc::$lastId]);
+        $props = Gsc::properties(Gsc::$lastId);
+        $match = $site ? Gsc::matchProperty($props, (string) $site['domain']) : '';
+        if ($site && $match !== '') {
+            if ($match !== $site['gsc_property']) {
+                gd_clear($for);
+            }
+            q('UPDATE sites SET google_account_id = ?, gsc_property = ?, gsc_email = ? WHERE id = ?', [Gsc::$lastId, short($match, 250), short((string) $acc['email'], 190), $for]);
+            Jobs::enqueue($for, 'gscdata');
+            Jobs::enqueue($for, 'gsc');
+            q('UPDATE pj_projects SET rank_at = NULL, rank_error = NULL WHERE site_id = ?', [$for]); // dự án của website lấy lại thứ hạng ngay ở lượt cron tới
+            flash('Đã nối Search Console cho ' . $site['domain'] . ' bằng ' . $acc['email'] . ' (property ' . $match . '). Tool đang lấy số liệu, vài phút sau sẽ có.');
+        } elseif ($site) {
+            // Email vừa thêm mới mà không xem được website nào: không giữ lại để danh sách tài khoản khỏi rối
+            $kept = !Gsc::$lastNew || $props;
+            if (!$kept) {
+                q('DELETE FROM google_accounts WHERE id = ? AND user_id = ?', [Gsc::$lastId, $user['id']]);
+            }
+            flash('Tài khoản ' . ($acc['email'] ?? '') . ' không có quyền xem Search Console của ' . $site['domain'] . '. Hãy kết nối lại và chọn đúng email quản lý website này, hoặc nhờ chủ website thêm email đó làm người dùng trong Search Console.' . ($kept ? '' : ' Tool không lưu email này.'), 'err');
+        }
+        google_done($popup, $ret !== '' ? $ret : '/google');
+    }
     if ($back && !$err && val('SELECT id FROM sites WHERE id = ? AND user_id = ?', [$back, $user['id']])) {
         flash('Đã cập nhật quyền của tài khoản Google.');
-        redirect('/sites/' . $back . '/indexing');
+        google_done($popup, '/sites/' . $back . '/indexing');
     }
     flash($err ?? 'Đã kết nối tài khoản Google. Chọn property cho từng website ở bước 3.', $err ? 'err' : 'ok');
-    redirect('/google');
+    google_done($popup, $ret !== '' ? $ret : '/google');
+}
+
+/** Email Google gợi ý khi kết nối Search Console cho một website: email lần trước dùng cho website đó. */
+function google_hint(int $siteId): string
+{
+    $e = (string) val('SELECT gsc_email FROM sites WHERE id = ?', [$siteId]);
+    return filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : '';
+}
+
+/**
+ * Xong việc kết nối Google. Mở trong cửa sổ nhỏ (popup) thì báo trang gốc tải lại rồi đóng cửa sổ;
+ * không thì chuyển về trang $path như cũ. Thông báo kết quả nằm trong phiên, trang gốc hiện ra khi tải lại.
+ */
+function google_done(bool $popup, string $path): never
+{
+    if (!$popup) {
+        redirect($path);
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Kết nối Google</title></head><body style="font:15px/1.5 system-ui,sans-serif;padding:32px;color:#0f1e3d">'
+        . '<p>Đã xong. Cửa sổ này tự đóng; nếu không, bạn đóng nó và tải lại trang công cụ.</p><p><a href="' . e(url($path)) . '">Mở lại trang công cụ</a></p>'
+        . '<script>try{new BroadcastChannel("bazseo-google").postMessage("done")}catch(e){}try{localStorage.setItem("bazseo-google",String(Date.now()))}catch(e){}setTimeout(function(){window.close()},150);</script></body></html>';
+    exit;
 }
 
 /** Ngắt một tài khoản Google đã kết nối. */
@@ -385,7 +442,7 @@ function do_site_action(int $id, string $action): never
             if ($prop !== $site['gsc_property']) {
                 gd_clear($id);
             }
-            q('UPDATE sites SET google_account_id = ?, gsc_property = ? WHERE id = ?', [$acc, short($prop, 250), $id]);
+            q('UPDATE sites SET google_account_id = ?, gsc_property = ?, gsc_email = ? WHERE id = ?', [$acc, short($prop, 250), short((string) val('SELECT email FROM google_accounts WHERE id = ?', [$acc]), 190), $id]);
             Jobs::enqueue($id, 'gscdata');
             Jobs::enqueue($id, 'gsc');
             flash('Đã gắn Search Console cho website này.');

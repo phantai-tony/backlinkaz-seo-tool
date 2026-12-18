@@ -1101,3 +1101,7 @@ tbody tr.pj-editrow:hover td{background:#f8f9fc}
 .pj-ktable th{vertical-align:bottom}
 .pj-sughead{flex-wrap:wrap}
 .pj-wrap{flex-wrap:wrap}
+/* v0.30.1: kết nối Search Console cho từng website */
+.pj-gsc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.pj-gsc .btn{background:var(--surface)}
+.proptable .gsc-one{margin-left:6px;padding:6px 12px;font-size:13px}

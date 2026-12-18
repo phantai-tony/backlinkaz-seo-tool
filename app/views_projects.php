@@ -421,7 +421,7 @@ function page_project(int $id): void
     if (!$site) {
         $h .= '<div class="flash err" role="status">Dự án chưa gắn website, nên chưa có chỉ số. Chọn website ở tab <a href="' . e(pj_url($id, 'edit')) . '">Thông tin dự án</a>.</div>';
     } elseif (!pj_has_gsc($site)) {
-        $h .= '<div class="flash err" role="status">Website ' . e($site['domain']) . ' chưa nối Search Console, nên chưa có lượt nhấp, hiển thị và thứ hạng từ khóa. <a href="' . e(url('/google')) . '">Nối Search Console</a> (miễn phí, cần quyền xem property của website).</div>';
+        $h .= '<div class="flash err pj-gsc" role="status"><span>Website ' . e($site['domain']) . ' chưa nối Search Console, nên chưa có lượt nhấp, hiển thị và thứ hạng từ khóa.</span> ' . gsc_connect_button($site, '/projects/' . $id, 'Đăng nhập email quản lý ' . $site['domain']) . '</div>';
     }
 
     // KPI
@@ -910,7 +910,7 @@ function page_pj_keywords(int $id): void
     if (!$site) {
         $h = '<div class="flash err" role="status">Dự án chưa gắn website. Chọn website ở tab <a href="' . e(pj_url($id, 'edit')) . '">Thông tin dự án</a> để lấy thứ hạng.</div>';
     } elseif (!$gsc) {
-        $h = '<div class="flash err" role="status">Website ' . e($site['domain']) . ' chưa nối Search Console, nên chưa lấy được thứ hạng. <a href="' . e(url('/google')) . '">Nối Search Console</a>.</div>';
+        $h = '<div class="flash err pj-gsc" role="status"><span>Website ' . e($site['domain']) . ' chưa nối Search Console, nên chưa lấy được thứ hạng.</span> ' . gsc_connect_button($site, '/projects/' . $id . '/keywords', 'Đăng nhập email quản lý ' . $site['domain']) . '</div>';
     } else {
         $h = '';
     }

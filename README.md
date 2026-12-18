@@ -126,6 +126,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.30.1
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.30.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Cơ sở dữ liệu tự thêm cột `sites.gsc_email`.
+
+Dùng: Search Console → bước 3 → "Đăng nhập email quản lý website này" ở từng website. Không cần sửa gì trong Google Cloud: địa chỉ chuyển về (redirect URI) vẫn là `/google/callback`.
+
 ## Nâng cấp lên v0.30.0
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.30.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Cơ sở dữ liệu tự nâng lên schema 31 ở lần mở trang đầu tiên: chỉ thêm 5 bảng `pj_*`, không sửa bảng cũ.
