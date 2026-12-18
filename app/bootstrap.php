@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.30.0';
-const APP_SCHEMA  = 31;
+const APP_VERSION = '0.30.1';
+const APP_SCHEMA  = 32;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -230,6 +230,8 @@ function db_migrate(PDO $pdo): void
         ...gm_columns(),
         // v0.29.0: loại gốc của lô trước khi Check index và Check link gộp làm một (index | index:0 | link; lô tạo sau khi gộp để trống)
         'ALTER TABLE lc_batches ADD COLUMN origin VARCHAR(8) NULL',
+        // v0.30.1: email Google dùng để nối Search Console cho website (gợi ý sẵn khi kết nối lại)
+        "ALTER TABLE sites ADD COLUMN gsc_email VARCHAR(190) NOT NULL DEFAULT ''",
     ];
     foreach ($columns as $sql) {
         try {

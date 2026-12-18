@@ -31,7 +31,13 @@ final class Gsc
         return url('/google/callback');
     }
 
-    public static function authUrl(string $state, bool $write = false, bool $ga = false): string
+    /** Id của tài khoản Google vừa kết nối ở lần gọi connect() gần nhất (v0.30.1: gắn ngay vào website đang kết nối). */
+    public static ?int $lastId = null;
+    /** Tài khoản đó vừa được thêm mới ở lần connect() gần nhất (chưa từng kết nối trước). */
+    public static bool $lastNew = false;
+
+    /** $pick: v0.30.1, luôn hiện bảng chọn tài khoản Google (mỗi website có thể nằm ở một email khác). $hint: email gợi ý sẵn. */
+    public static function authUrl(string $state, bool $write = false, bool $ga = false, bool $pick = false, string $hint = ''): string
     {
         return self::AUTH . '?' . http_build_query([
             'client_id'     => google_client_id(),
@@ -41,15 +47,15 @@ final class Gsc
             'scope'         => ($write ? self::SCOPE_WRITE : self::SCOPE) . ($ga ? ' https://www.googleapis.com/auth/analytics.readonly' : ''),
             'include_granted_scopes' => 'true',
             'access_type'   => 'offline',
-            'prompt'        => 'consent',
+            'prompt'        => $pick ? 'select_account consent' : 'consent',
             'state'         => $state,
-        ]);
+        ] + ($hint !== '' ? ['login_hint' => $hint] : []));
     }
 
     /** Exchange the code from Google for tokens and store the account for this user. */
     public static function connect(int $userId, string $code): ?string
     {
-        [$status, $tok] = Http::api('POST', self::TOKEN, ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
+        [$status, $tok] = Http::api('POST', (string) cfg('google_token_url', self::TOKEN), ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
             'code'          => $code,
             'client_id'     => google_client_id(),
             'client_secret' => google_client_secret(),
@@ -73,8 +79,12 @@ final class Gsc
         $scope = short((string) ($tok['scope'] ?? ''), 480);
         if ($existing) {
             q('UPDATE google_accounts SET refresh_token = ?, access_token = ?, expires_at = ?, scope = ? WHERE id = ?', [secret_box($tok['refresh_token']), secret_box($tok['access_token']), $expires, $scope, $existing['id']]);
+            self::$lastId = (int) $existing['id'];
+            self::$lastNew = false;
         } else {
             q('INSERT INTO google_accounts (user_id, email, refresh_token, access_token, expires_at, scope, created_at) VALUES (?,?,?,?,?,?,?)', [$userId, $email, secret_box($tok['refresh_token']), secret_box($tok['access_token']), $expires, $scope, now()]);
+            self::$lastId = (int) db()->lastInsertId();
+            self::$lastNew = true;
         }
         return null;
     }
@@ -119,7 +129,7 @@ final class Gsc
         if ($acc['access_token'] && $acc['expires_at'] && strtotime($acc['expires_at'] . ' UTC') > time() + 120) {
             return secret_open($acc['access_token']);
         }
-        [$status, $tok] = Http::api('POST', self::TOKEN, ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
+        [$status, $tok] = Http::api('POST', (string) cfg('google_token_url', self::TOKEN), ['Content-Type: application/x-www-form-urlencoded'], http_build_query([
             'refresh_token' => secret_open($acc['refresh_token']),
             'client_id'     => google_client_id(),
             'client_secret' => google_client_secret(),

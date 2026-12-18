@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.30.1 (18/12/2026)
+
+**Nối Search Console cho từng website bằng email riêng của website đó.**
+
+- Trang Search Console, bước 3 (đổi tên thành "Nối Search Console cho từng website"): website chưa có tài khoản Google nào xem được có nút **"Đăng nhập email quản lý website này"**; website đã nối có thêm link **"Dùng email khác"** và hiện email đang dùng.
+- Bấm nút thì mở **cửa sổ đăng nhập Google nhỏ**, luôn hiện bảng chọn tài khoản (các tài khoản đang đăng nhập trong Chrome, hoặc "Dùng tài khoản khác"). Lần sau email đã dùng cho website được gợi ý sẵn.
+- Đăng nhập xong, tool **tự chọn property của đúng website đó** (property tên miền trước, rồi property URL), bắt đầu lấy số liệu Search Console, cho các dự án của website lấy lại thứ hạng ở lượt cron tới; cửa sổ tự đóng và trang đang mở tải lại, hiện kết quả.
+- Email chọn không có quyền xem website: báo rõ email nào và website nào; email đó vừa thêm mới mà không xem được website nào thì tool không lưu lại.
+- Trình duyệt chặn cửa sổ nhỏ thì nút chuyển cả trang sang Google rồi quay về đúng trang cũ.
+- Trang Tổng quan và tab Từ khóa của dự án: website chưa nối Search Console có sẵn nút đăng nhập email cho website đó.
+- Nút "Kết nối tài khoản Google" ở bước 2 và cách chọn property ở bước 3 vẫn như cũ.
+- Cơ sở dữ liệu: APP_SCHEMA 32, thêm cột `sites.gsc_email`.
+
 ## v0.30.0 (18/12/2026)
 
 Công cụ mới **Dự án SEO** (nhóm menu mới "Quản lý dự án", đường dẫn `/projects`): mỗi dự án gắn một website đã có trong tool và gom việc cần làm, danh sách content, từ khóa theo dõi và chỉ số của website vào một chỗ. Giai đoạn 1, chỉ dùng nguồn miễn phí (Search Console mà tool đã kết nối).
