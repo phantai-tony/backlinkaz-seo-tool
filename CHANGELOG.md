@@ -2,6 +2,73 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.35.0 (18/12/2026)
+
+**Trợ lý AI cho Dự án SEO** (Claude, Messages API của Anthropic). Chỉ chạy khi bấm, có trần token mỗi tháng.
+
+- **Cài đặt AI** (`/settings/ai`, quản trị viên): API key của Claude (mã hóa khi lưu, không hiển thị lại), mô hình (Claude Sonnet 5.5 mặc định, Haiku 5.5, Opus 5.5), **trần token mỗi tháng** (mặc định 2.000.000, tính cả token gửi đi và trả về), số token đã dùng trong tháng, nút **Thử kết nối**. Trang Cài đặt chung có khung Trợ lý AI.
+- **Dự án → tab AI (mới):**
+  - **Việc nên làm tiếp:** Claude đọc số liệu của dự án và đề xuất tối đa 8 việc kèm lý do dựa trên số liệu, nhóm việc và mức ưu tiên; tích chọn rồi **thêm thẳng vào Việc cần làm** (hạn 7 ngày sau, gắn giai đoạn đang chạy, ghi chú "Gợi ý của AI").
+  - **Nhận xét kết quả giai đoạn:** khoảng 150–250 chữ để gửi khách (kết quả so với mục tiêu, điểm tốt, điểm chưa đạt, việc giai đoạn sau). Nút **Đưa vào báo cáo khách**: nhận xét hiện trong báo cáo `/pr/…` của giai đoạn đó (mỗi giai đoạn một nhận xét). Tab Giai đoạn hiện nhận xét gần nhất của từng giai đoạn.
+  - **Dàn ý bài** cho bài ở trạng thái Ý tưởng, Dàn ý, Đang viết, Cần tối ưu lại: title, meta description, H1, các H2/H3, ý chính, câu hỏi thường gặp, gợi ý link nội bộ; có xem các bài cùng chủ đề của đối thủ. Nút **Chép dàn ý vào ghi chú của bài** (bài Ý tưởng chuyển sang Dàn ý). Tab Content có link "Dàn ý AI" ở từng bài.
+- **Dữ liệu gửi cho Claude:** chỉ số Search Console đã tổng hợp, từ khóa và vị trí, tiêu đề và trạng thái content, tên việc, số backlink, khoảng trống so với đối thủ. Không gửi API key, mật khẩu hay ghi chú của mục Tài sản. Lời dặn hệ thống yêu cầu chỉ dựa trên số liệu được đưa, không bịa số.
+- Tới trần token thì Trợ lý AI dừng tới tháng sau và báo rõ.
+- Thanh tab của dự án thêm "AI".
+- Cơ sở dữ liệu: APP_SCHEMA 37, bảng `pj_ai`.
+- **Đã kiểm tra** với Messages API giả lập (khóa sai, thử kết nối, gợi ý việc dạng JSON, nhận xét, dàn ý, trần token, báo cáo khách). **Chưa kiểm tra được:** gọi Claude API thật.
+
+## v0.34.0 (18/12/2026)
+
+**Thứ hạng thật trên Google qua Serper** cho từ khóa quan trọng của Dự án SEO (tùy chọn, mặc định tắt, có trần credit).
+
+- **Từ khóa ★ (quan trọng):** tab Từ khóa có nút "★ Quan trọng" / "Bỏ ★" cho các từ khóa đã chọn và bộ lọc "★ Quan trọng". Chỉ từ khóa ★ được check thứ hạng thật.
+- **Khung "Thứ hạng thật trên Google (Serper)"** ở tab Từ khóa: bật tự check mỗi tuần, độ sâu Top 10 (1 credit mỗi từ khóa) hoặc Top 20 (hỏi thêm trang 2, thêm 1 credit, khi không thấy website ở trang 1), **trần credit mỗi tháng của dự án** (mặc định 400), số credit đã dùng trong tháng, ước tính credit mỗi tháng, nút "Check ngay các từ khóa ★" (bỏ qua từ khóa vừa check trong 1 giờ).
+- Dùng chung API key ở Cài đặt Serper (Check link & index), theo quốc gia / ngôn ngữ đã đặt ở đó; key hết credit thì tự chuyển key kế tiếp như Check link & index. Chỉ tài khoản được dùng Serper mới thấy phần này.
+- **Bảng từ khóa có cột "Google":** vị trí thật lần check gần nhất (#3, hoặc >10 / >20 khi không có trong độ sâu đã check), thay đổi so với lần trước, ngày check.
+- **Trang một từ khóa:** top 10 Google lần check gần nhất (tên miền, tiêu đề, link; dòng của website được tô), lịch sử các lần check.
+- **Tab Đối thủ, khung "Ai đang ở top 10 các từ khóa ★":** tên miền có mặt ở top 10 nhiều từ khóa ★ nhất, vị trí trung bình, các từ khóa; nút "+ Theo dõi" để thêm thành đối thủ. Bỏ website của dự án và các nền tảng lớn (Facebook, YouTube, TikTok, Wikipedia, Shopee…).
+- Cron check từ khóa ★ quá 7 ngày, tối đa 15 giây mỗi phút, dừng khi tới trần credit của tháng.
+- Cơ sở dữ liệu: APP_SCHEMA 36, bảng `pj_serp`; cột `pj_keywords.important`, `serp_pos`, `serp_prev`, `serp_url`, `serp_at`, `serp_top`; `pj_projects.serp_on`, `serp_depth`, `serp_cap`.
+- Ghi chú về giá: theo các trang so sánh giá bên ngoài (Serper không công bố trên trang công khai), một lượt tìm tới 10 kết quả tốn 1 credit; tool luôn hỏi 10 kết quả mỗi trang.
+- **Đã kiểm tra** với Serper giả lập (độ sâu 10 / 20, trần credit, top 10). **Chưa kiểm tra được:** gọi Serper thật cho thứ hạng.
+
+## v0.33.0 (18/12/2026)
+
+**Cảnh báo Dự án SEO qua Telegram, bằng một bot riêng của công cụ.**
+
+- **Cài đặt Telegram** (`/settings/telegram`, quản trị viên): hướng dẫn tạo bot với @BotFather, dán khóa bot (mã hóa khi lưu, không hiển thị lại, kiểm tra đúng dạng), nút **Tìm chat id** (đọc tin nhắn gần đây của bot: người đã bấm Start, nhóm có bot) rồi chọn nơi nhận, giờ gửi mỗi ngày (mặc định 07:30 giờ Việt Nam), nút **Gửi tin thử**. Trang Cài đặt chung có khung Telegram.
+- **Bản tóm tắt mỗi sáng** cho từng dự án đang chạy, chỉ gửi khi có việc cần chú ý:
+  - việc quá hạn (số ngày quá hạn) và việc hạn hôm nay;
+  - từ khóa rơi khỏi top 10, tụt từ 5 bậc, mới vào top 10 (vị trí 7 ngày so với 7 ngày trước);
+  - bài đã đăng mà Google chưa index (theo lần hỏi Google gần nhất);
+  - backlink chết, chuyển hướng hoặc không còn link về website (theo lần Check link & index gần nhất);
+  - lượt nhấp 7 ngày giảm từ 30% so với 7 ngày trước (khi trước đó có từ 20 lượt);
+  - bài mới của đối thủ.
+  - Bài chưa index, backlink hỏng và bài mới của đối thủ chỉ báo một lần; hết rồi bị lại thì báo lại.
+- **Tab Thông tin của dự án, khung Cảnh báo Telegram:** bật / tắt, chọn loại cảnh báo, chat id riêng cho dự án (để trống thì dùng chat mặc định), **Xem trước** nội dung (không gửi), **Gửi ngay**.
+- Cron gửi mỗi ngày một lần sau giờ đã đặt; lỗi gửi hiện ở trang Cài đặt Telegram. Không dùng webhook, không mở thêm cổng trên VPS.
+- Trang Cài đặt chung: khung SE Ranking ghi số tài khoản còn dùng được.
+- Cơ sở dữ liệu: APP_SCHEMA 35, cột `pj_projects.tg_on`, `tg_chat`, `tg_types`.
+- **Đã kiểm tra** với Bot API giả lập (lưu khóa, tìm chat id, gửi thử, chat sai, cron một lần mỗi ngày). **Chưa kiểm tra được:** gửi qua Telegram thật.
+
+## v0.32.0 (18/12/2026)
+
+**Nhiều tài khoản SE Ranking (tự đổi khi hết credit)** và **Đối thủ** trong Dự án SEO.
+
+- **Cài đặt SE Ranking: nhiều tài khoản.**
+  - Thêm bao nhiêu tài khoản (API key Data API) cũng được, mỗi tài khoản có tên gợi nhớ. Bảng tài khoản: tình trạng (Đang dùng, Dự phòng, Hết credit, Khóa sai, Chưa có quyền Data API), số credit còn, số credit công cụ đã dùng bằng tài khoản đó.
+  - Công cụ dùng tài khoản đầu tiên còn dùng được. **Hết credit, sai khóa hay không có quyền thì tự chuyển sang tài khoản kế tiếp và chạy tiếp ngay** trong cùng lượt; chỉ khi không còn tài khoản nào thì các lô mới dừng.
+  - Mỗi ngày công cụ hỏi lại số dư (0 credit) của tài khoản đã hết credit; có credit trở lại (gói tháng mới) thì tự dùng lại.
+  - Nút Kiểm tra, Dùng lại, Lên trên (đổi thứ tự ưu tiên), Xóa. Khóa trùng bị từ chối. Số credit còn hiện ở trang tạo lô là tổng của các tài khoản còn dùng được.
+  - Khóa đơn của bản trước tự thành "Tài khoản 1", giữ nguyên tình trạng và số dư đã lưu.
+- **Dự án SEO, tab Đối thủ (mới):** tối đa 10 đối thủ mỗi dự án.
+  - **Bài mới và bài đã gỡ (miễn phí):** mỗi tuần đọc sitemap của từng đối thủ (robots.txt, /sitemap.xml, /sitemap_index.xml, /wp-sitemap.xml, có thử www), tối đa 5.000 URL; bỏ trang chuyên mục, thẻ, tác giả, phân trang. Lần đọc đầu chỉ ghi nhận các trang đang có; từ lần sau, trang mới và trang bị gỡ hiện trong danh sách. Cron mở trang mới để lấy tiêu đề (mỗi trang cách 1 giây), sau đó mở dần tối đa 400 trang cũ mỗi đối thủ. Nút "Đọc lại" sitemap ngay.
+  - **Khoảng trống nội dung (miễn phí):** chủ đề đối thủ đã viết mà website chưa có, so từ có nghĩa (bỏ dấu, bỏ từ nối và từ quảng cáo như "uy tín", "giá rẻ") của tiêu đề hoặc đường dẫn với tiêu đề và đường dẫn các trang của website, danh sách content và từ khóa của dự án. Chủ đề nhiều đối thủ cùng viết đứng trước. Tích chọn để đưa vào tab Content ở trạng thái Ý tưởng (ghi chú kèm link bài của đối thủ).
+  - **Số liệu SE Ranking hằng tháng:** đầu mỗi tháng cron tạo một lô Phân tích tên miền cho website của dự án và các đối thủ (ref domain, backlink, điểm uy tín, traffic, số từ khóa; dùng lại kết quả trong 30 ngày), có kiểm tra mức credit tối đa một lô và số dư. Xong lô thì số liệu được lưu theo tháng: bảng so với tháng trước và bảng 6 tháng gần nhất. Nút "Lấy số liệu ngay".
+- Thanh tab của dự án gọn lại (Giai đoạn, Việc, Content, Từ khóa, Đối thủ, Backlink, Chi phí, Thông tin) để vừa một dòng.
+- Cơ sở dữ liệu: APP_SCHEMA 34, thêm bảng `pj_comps`, `pj_comp_pages`, `pj_comp_snaps`; cột `pj_projects.comp_month`, `pj_projects.comp_batch`. Cài đặt SE Ranking chuyển từ `set:sr_key` sang `set:sr_keys` (tự chuyển).
+- **Đã kiểm tra** trên MariaDB 10.11 với SE Ranking giả lập (3 tài khoản: hết credit, còn credit, sai khóa; tự chuyển trong cùng lượt) và 2 website đối thủ giả lập. **Chưa kiểm tra được:** gọi API thật của SE Ranking với nhiều tài khoản.
+
 ## v0.31.0 (18/12/2026)
 
 **Dự án SEO, giai đoạn 2:** giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo gửi khách. Không nối CRM. Mọi số liệu lấy từ Search Console đã kết nối và từ phần bạn nhập, không tốn phí.

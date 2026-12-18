@@ -64,8 +64,11 @@ app/Maps.php         Quét Google Maps: ranh giới OpenStreetMap, lưới ô, g
 app/views_maps.php   giao diện Quét Google Maps
 app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (ref domain, backlink, điểm uy tín, traffic), hàng đợi, giãn cách, dùng lại kết quả 30 ngày
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
+app/Ai.php           Trợ lý AI của Dự án SEO: gọi Claude (Messages API), nhận xét giai đoạn, gợi ý việc, dàn ý bài, trần token
+app/Telegram.php     cảnh báo Dự án SEO qua bot Telegram (sendMessage, getUpdates), bản tóm tắt mỗi sáng
 app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
+app/views_projects3.php giao diện Dự án SEO giai đoạn 3: Đối thủ
 app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo /pr/…)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
@@ -126,6 +129,30 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.35.0
+
+Merge các pull request theo thứ tự (#51 tới bản này; hoặc chỉ merge bản này vì đã chứa các bản trước). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 37.
+
+Dùng: Cài đặt → Cài đặt AI → dán API key Claude (console.anthropic.com), chọn mô hình, đặt trần token, "Thử kết nối". Dự án → tab **AI**. VPS cần gọi ra được `api.anthropic.com` cổng 443.
+
+## Nâng cấp lên v0.34.0
+
+Merge các pull request theo thứ tự (hoặc chỉ bản này). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 36.
+
+Dùng: Dự án → tab Từ khóa → tích các từ khóa chính → "★ Quan trọng" → khung "Thứ hạng thật trên Google (Serper)": bật, chọn độ sâu, đặt trần credit, Lưu, rồi "Check ngay" để thử.
+
+## Nâng cấp lên v0.33.0
+
+Merge các pull request theo thứ tự (hoặc chỉ bản này). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 35.
+
+Thiết lập bot: Telegram → @BotFather → `/newbot` → chép khóa bot → tool: Cài đặt → Cài đặt Telegram → dán khóa, Lưu → mở bot trong Telegram, bấm Start → "Tìm chat id" → "Dùng chat này" → "Gửi tin thử". VPS cần gọi ra được `api.telegram.org` cổng 443 (bot VPS Agent trên cùng máy đã làm được việc này).
+
+## Nâng cấp lên v0.32.0
+
+Merge pull request theo thứ tự (#51, #52, rồi bản này; hoặc chỉ merge bản này vì đã chứa các bản trước). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 34.
+
+Sau khi cài: Cài đặt → Cài đặt SE Ranking → khóa cũ thành "Tài khoản 1"; thêm các tài khoản khác ở ô "Thêm tài khoản". Kiểm tra số dư từng tài khoản không tốn credit. Dự án → tab **Đối thủ** → thêm tên miền đối thủ.
 
 ## Nâng cấp lên v0.31.0
 

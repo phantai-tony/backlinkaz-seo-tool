@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.31.0';
-const APP_SCHEMA  = 33;
+const APP_VERSION = '0.35.0';
+const APP_SCHEMA  = 37;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'Ai', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -167,6 +167,12 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, pj_schema($pk, $tail));
     // Schema 33: Dự án SEO giai đoạn 2 (giai đoạn, chi phí, backlink, tài sản, kho site đặt link)
     $tables = array_merge($tables, pj2_schema($pk, $tail));
+    // Schema 34: đối thủ của dự án
+    $tables = array_merge($tables, pj3_schema($pk, $tail));
+    // Schema 36: thứ hạng thật qua Serper
+    $tables = array_merge($tables, pj4_schema($pk, $tail));
+    // Schema 37: Trợ lý AI
+    $tables = array_merge($tables, ai_schema($pk, $tail));
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
@@ -236,6 +242,11 @@ function db_migrate(PDO $pdo): void
         "ALTER TABLE sites ADD COLUMN gsc_email VARCHAR(190) NOT NULL DEFAULT ''",
         // v0.31.0: Dự án SEO giai đoạn 2
         ...pj2_columns(),
+        ...pj3_columns(),
+        // v0.33.0: cảnh báo Telegram của dự án
+        ...tg_columns(),
+        // v0.34.0: thứ hạng thật qua Serper
+        ...pj4_columns($mysql),
     ];
     foreach ($columns as $sql) {
         try {
@@ -270,7 +281,7 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
-    ] + pj_indexes() + pj2_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+    ] + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

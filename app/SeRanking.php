@@ -51,15 +51,105 @@ function sr_base(): string
     return rtrim((string) cfg('seranking_base', 'https://api.seranking.com'), '/');
 }
 
+/* ---------- Nhiều tài khoản (v0.32.0) ----------
+ * Danh sách khóa lưu ở cài đặt 'sr_keys' (JSON), mỗi khóa: id, label, box (khóa đã mã hóa), dead ('' | 'funds' | 'key' | 'access'),
+ * dead_msg, dead_at, spent (credit công cụ đã dùng bằng khóa này), added_at. Công cụ dùng khóa đầu tiên còn dùng được;
+ * khóa nào hết credit, sai khóa hay không có quyền Data API thì được đánh dấu và công cụ tự chuyển sang khóa kế tiếp.
+ * Số dư của từng khóa lưu ở meta 'sr:account:<id>'.
+ */
+
+function sr_keys(): array
+{
+    $j    = json_decode(setting('sr_keys'), true);
+    $keys = is_array($j) ? $j : [];
+    if (!$keys && setting('sr_key') !== '') {
+        // Khóa đơn của bản trước v0.32.0 thành tài khoản đầu tiên của danh sách
+        $id   = 'k' . bin2hex(random_bytes(4));
+        $keys = [['id' => $id, 'label' => 'Tài khoản 1', 'box' => setting('sr_key'), 'dead' => '', 'dead_msg' => '', 'dead_at' => null, 'spent' => (int) gm_meta('sr:spent'), 'added_at' => now()]];
+        $st   = json_decode((string) gm_meta('sr:state'), true);
+        if (is_array($st) && in_array($st['why'] ?? '', ['key', 'funds', 'access'], true)) {
+            $keys[0]['dead']     = (string) $st['why'];
+            $keys[0]['dead_msg'] = (string) ($st['msg'] ?? '');
+            $keys[0]['dead_at']  = (string) ($st['at'] ?? now());
+            gm_meta_set('sr:state', null);
+        }
+        if (gm_meta('sr:account') !== null) {
+            gm_meta_set('sr:account:' . $id, gm_meta('sr:account'));
+        }
+        sr_keys_save($keys);
+        setting_save('sr_key', '');
+    }
+    return $keys;
+}
+
+function sr_keys_save(array $keys): void
+{
+    setting_save('sr_keys', json_encode(array_values($keys), JSON_UNESCAPED_UNICODE));
+}
+
+/** Khóa đang dùng: khóa được chỉ định tạm (kiểm tra một khóa), hoặc khóa đầu tiên còn dùng được. */
+function sr_active(): ?array
+{
+    $force = $GLOBALS['sr_force'] ?? null;
+    foreach (sr_keys() as $k) {
+        if ($force !== null ? $k['id'] === $force : (string) ($k['dead'] ?? '') === '') {
+            return $k;
+        }
+    }
+    return null;
+}
+
 function sr_key(): string
 {
-    $v = setting('sr_key');
-    return $v !== '' ? secret_open($v) : '';
+    $k = sr_active();
+    return $k ? secret_open((string) $k['box']) : '';
+}
+
+function sr_max_credits(): int
+{
+    return max(100, min(5_000_000, (int) setting('sr_max_credits', '30000')));
 }
 
 function sr_enabled(): bool
 {
-    return sr_key() !== '';
+    return (bool) sr_keys();
+}
+
+/** Đổi một khóa trong danh sách. */
+function sr_key_update(string $id, array $patch): void
+{
+    $keys = sr_keys();
+    foreach ($keys as &$k) {
+        if ($k['id'] === $id) {
+            $k = $patch + $k;
+        }
+    }
+    unset($k);
+    sr_keys_save($keys);
+}
+
+/** Khóa còn dùng được. */
+function sr_keys_alive(): array
+{
+    return array_values(array_filter(sr_keys(), fn($k) => (string) ($k['dead'] ?? '') === ''));
+}
+
+/** Gọi $fn với một khóa cụ thể (kiểm tra số dư của khóa đó), rồi trả lại khóa đang dùng. */
+function sr_with_key(string $id, callable $fn): mixed
+{
+    $old               = $GLOBALS['sr_force'] ?? null;
+    $GLOBALS['sr_force'] = $id;
+    try {
+        return $fn();
+    } finally {
+        $GLOBALS['sr_force'] = $old;
+    }
+}
+
+function sr_key_mask(array $k): string
+{
+    $p = secret_open((string) $k['box']);
+    return $p === '' ? '(không giải mã được)' : '••••' . substr($p, -4);
 }
 
 /** Tình trạng chung: ['why' => 'key'|'funds'|'access'|'rate'|'down', 'msg' => chữ, 'at' => giờ UTC, 'until' => giây] hoặc mảng rỗng. */
@@ -79,6 +169,12 @@ function sr_hold(): string
 {
     if (!sr_enabled()) {
         return 'nokey';
+    }
+    if (!sr_keys_alive()) {
+        // Mọi tài khoản đều không dùng được: lý do của khóa hỏng gần nhất
+        $keys = sr_keys();
+        usort($keys, fn($a, $b) => strcmp((string) ($b['dead_at'] ?? ''), (string) ($a['dead_at'] ?? '')));
+        return (string) ($keys[0]['dead'] ?: 'key');
     }
     $st = sr_state();
     if (!$st) {
@@ -226,7 +322,11 @@ function sr_note_failure(array $res): bool
         return true;
     }
     if (in_array($kind, ['key', 'funds', 'access'], true)) {
-        sr_state_set($kind, $txt);
+        // v0.32.0: đánh dấu riêng khóa đang dùng; còn khóa khác thì lượt chạy kế tiếp dùng khóa đó
+        $k = sr_active();
+        if ($k) {
+            sr_key_update((string) $k['id'], ['dead' => $kind, 'dead_msg' => $txt, 'dead_at' => now()]);
+        }
         return true;
     }
     if ($kind === 'retry') {
@@ -338,13 +438,22 @@ function sr_cols(int $bits): array
 /** Thông tin tài khoản (0 credit), có giãn cách như mọi yêu cầu khác. Ghi lại để trang Cài đặt hiện số dư. Trả về câu trả lời của sr_http(). */
 function sr_account(): array
 {
+    $k = sr_active();
     sr_pace();
     $res = sr_http('/v1/account/subscription');
-    if ($res['status'] >= 200 && $res['status'] < 300) {
+    if ($k && $res['status'] >= 200 && $res['status'] < 300) {
         // Chỉ giữ các trường đã trải phẳng và đã bỏ trường có vẻ là khóa, để khóa không bao giờ nằm trong bảng meta ở dạng chữ thường
-        gm_meta_set('sr:account', json_encode(['at' => now(), 'data' => array_slice(sr_flat($res['json']), 0, 40, true)], JSON_UNESCAPED_UNICODE));
+        gm_meta_set('sr:account:' . $k['id'], json_encode(['at' => now(), 'data' => array_slice(sr_flat($res['json']), 0, 40, true)], JSON_UNESCAPED_UNICODE));
     }
     return $res;
+}
+
+/** Thông tin tài khoản đã lưu của một khóa: ['at' => …, 'data' => […]] hoặc null. */
+function sr_account_info(?string $id = null): ?array
+{
+    $id ??= (string) (sr_active()['id'] ?? '');
+    $j    = $id !== '' ? json_decode((string) gm_meta('sr:account:' . $id), true) : null;
+    return is_array($j) ? $j : null;
 }
 
 /** Hỏi lại số dư khi lần hỏi gần nhất đã cũ hơn $maxAge giây. Không làm gì khi chưa có khóa hoặc đang phải dừng. */
@@ -353,16 +462,16 @@ function sr_account_refresh(int $maxAge = 600): void
     if (sr_hold() !== '') {
         return;
     }
-    $j = json_decode((string) gm_meta('sr:account'), true);
+    $j = sr_account_info();
     if (!is_array($j) || empty($j['at']) || strtotime($j['at'] . ' UTC') < time() - $maxAge) {
         sr_account();
     }
 }
 
-/** Số credit còn lại theo lần hỏi tài khoản gần nhất, hoặc null khi chưa hỏi hay không nhận ra trường số dư. */
-function sr_credits_left(): ?int
+/** Số credit còn lại của một khóa theo lần hỏi gần nhất (null khi chưa hỏi hay không nhận ra trường số dư). */
+function sr_credits_left_key(string $id): ?int
 {
-    $j = json_decode((string) gm_meta('sr:account'), true);
+    $j = sr_account_info($id);
     if (!is_array($j['data'] ?? null)) {
         return null;
     }
@@ -379,6 +488,38 @@ function sr_credits_left(): ?int
     };
     $walk($j['data'], '');
     return $best;
+}
+
+/** Tổng credit còn lại của các khóa còn dùng được (null khi chưa biết số dư của khóa nào). */
+function sr_credits_left(): ?int
+{
+    $sum  = null;
+    foreach (sr_keys_alive() as $k) {
+        $l = sr_credits_left_key((string) $k['id']);
+        if ($l !== null) {
+            $sum = ($sum ?? 0) + $l;
+        }
+    }
+    return $sum;
+}
+
+/** Mỗi ngày một lần: hỏi lại số dư (0 credit) của khóa đã hết credit; có credit trở lại (gói tháng mới) thì dùng lại khóa đó. */
+function sr_revive_daily(): void
+{
+    if ((int) gm_meta('sr:revive_at') > time() - 86400) {
+        return;
+    }
+    gm_meta_set('sr:revive_at', (string) time());
+    foreach (sr_keys() as $k) {
+        if (($k['dead'] ?? '') !== 'funds') {
+            continue;
+        }
+        $res = sr_with_key((string) $k['id'], fn() => sr_account());
+        $l   = sr_credits_left_key((string) $k['id']);
+        if ($res['status'] >= 200 && $res['status'] < 300 && $l !== null && $l > 0) {
+            sr_key_update((string) $k['id'], ['dead' => '', 'dead_msg' => '', 'dead_at' => null]);
+        }
+    }
 }
 
 /** Các trường của câu trả lời tài khoản, trải phẳng để hiện; bỏ trường có vẻ là khóa. */
@@ -517,6 +658,10 @@ function sr_spend(array $perBatch): void
         q('UPDATE sr_batches SET credits = credits + ? WHERE id = ?', [(int) $credits, (int) $batchId]);
     }
     gm_meta_set('sr:spent', (string) ((int) gm_meta('sr:spent') + array_sum($perBatch)));
+    $k = sr_active();
+    if ($k && array_sum($perBatch)) {
+        sr_key_update((string) $k['id'], ['spent' => (int) ($k['spent'] ?? 0) + array_sum($perBatch)]);
+    }
 }
 
 /**
@@ -606,15 +751,23 @@ function sr_run_queue(float $seconds): int
 {
     $end = microtime(true) + $seconds;
     $n   = 0;
+    $switch = 0;
     while (microtime(true) < $end) {
-        if (sr_step() !== 'did') {
-            break;
+        $r = sr_step();
+        if ($r === 'did') {
+            $n++;
+            continue;
         }
-        $n++;
+        // Khóa vừa hết credit / bị từ chối mà còn khóa khác: chạy tiếp ngay bằng khóa kế tiếp
+        if ($r === 'hold' && sr_hold() === '' && $switch++ < 5) {
+            continue;
+        }
+        break;
     }
     if ($n) {
         sr_account_refresh(600); // số dư mới cho trang tạo lô (0 credit)
     }
+    sr_revive_daily();
     return $n;
 }
 

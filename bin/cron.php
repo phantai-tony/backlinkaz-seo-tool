@@ -149,6 +149,21 @@ $pj = pj_rank_run(min(15, max(0, $budget - (time() - $started) - 20)));
 if ($pj) {
     echo 'project ranks: ' . $pj . "\n";
 }
+// v0.34.0: thứ hạng thật qua Serper cho từ khóa ★ (mỗi tuần, trong trần credit tháng của từng dự án)
+$ps = pj_serp_run(min(15, max(0, $budget - (time() - $started) - 25)));
+if ($ps) {
+    echo 'project serp: ' . $ps . "\n";
+}
+// v0.33.0: bản tóm tắt Dự án SEO qua Telegram, mỗi ngày một lần sau giờ đã đặt
+$tg = tg_run();
+if ($tg) {
+    echo 'telegram digests: ' . $tg . "\n";
+}
+// v0.32.0: đối thủ của dự án (đọc sitemap mỗi tuần, lấy tiêu đề trang mới, lô SE Ranking hằng tháng)
+$pc = pj_comp_run(min(12, max(0, $budget - (time() - $started) - 20)));
+if ($pc) {
+    echo 'project competitors: ' . $pc . "\n";
+}
 echo 'batches: ' . Jobs::run(max(10, $budget - (time() - $started))) . "\n";
 q("DELETE FROM jobs WHERE status IN ('done','failed') AND finished_at < ?", [gmdate('Y-m-d H:i:s', time() - 14 * 86400)]);
 

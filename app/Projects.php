@@ -132,7 +132,10 @@ function pj_delete(int $id): void
     foreach (array_chunk($kw, 500) as $chunk) {
         q('DELETE FROM pj_rank WHERE kw_id IN (' . implode(',', $chunk) . ')');
     }
-    foreach (['pj_keywords', 'pj_tasks', 'pj_content', 'pj_phases', 'pj_costs', 'pj_links', 'pj_assets'] as $t) {
+    foreach (rows('SELECT id FROM pj_comps WHERE project_id = ?', [$id]) as $c) {
+        q('DELETE FROM pj_comp_pages WHERE comp_id = ?', [$c['id']]);
+    }
+    foreach (['pj_keywords', 'pj_tasks', 'pj_content', 'pj_phases', 'pj_costs', 'pj_links', 'pj_assets', 'pj_comps', 'pj_comp_snaps', 'pj_ai'] as $t) {
         q("DELETE FROM $t WHERE project_id = ?", [$id]);
     }
     q('DELETE FROM pj_projects WHERE id = ?', [$id]);
@@ -861,5 +864,538 @@ function pj_link_checks(int $userId, array $urls): array
             $out[$hash[$r['url_hash']]] = $r; // lần check sau ghi đè lần trước
         }
     }
+    return $out;
+}
+
+/* =====================================================================================================
+ * v0.32.0: đối thủ của dự án. Theo dõi sitemap (bài mới, bài bị gỡ) mỗi tuần, khoảng trống nội dung,
+ * số liệu SE Ranking mỗi tháng (ref domain, backlink, điểm uy tín, traffic) của website và đối thủ.
+ * Bảng (APP_SCHEMA 34): pj_comps, pj_comp_pages, pj_comp_snaps; cột pj_projects.comp_month, pj_projects.comp_batch.
+ * ===================================================================================================== */
+
+const PJ_MAX_COMPS      = 10;    // đối thủ tối đa mỗi dự án
+const PJ_COMP_PAGES     = 5000;  // URL tối đa đọc từ sitemap của một đối thủ
+const PJ_COMP_DAYS      = 7;     // đọc lại sitemap sau số ngày này
+const PJ_TITLE_BASELINE = 400;   // số trang cũ tối đa mỗi đối thủ được mở để lấy tiêu đề (trang mới luôn được mở)
+const PJ_SR_WANT        = 7;     // SR_LINKS | SR_TRAFFIC | SR_AUTH
+
+function pj3_schema(string $pk, string $tail): array
+{
+    return [
+        "CREATE TABLE IF NOT EXISTS pj_comps (
+            id $pk, project_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, note VARCHAR(250) NOT NULL DEFAULT '',
+            sm_at DATETIME NULL, sm_error VARCHAR(250) NULL, sm_pages INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_comp_pages (
+            id $pk, comp_id BIGINT NOT NULL, url VARCHAR(700) NOT NULL, url_hash CHAR(40) NOT NULL, topic VARCHAR(300) NOT NULL DEFAULT '',
+            title VARCHAR(300) NULL, title_at DATETIME NULL, first_seen DATETIME NOT NULL, last_seen DATETIME NOT NULL,
+            baseline TINYINT NOT NULL DEFAULT 0, gone TINYINT NOT NULL DEFAULT 0, picked TINYINT NOT NULL DEFAULT 0)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_comp_snaps (
+            id $pk, project_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, month CHAR(7) NOT NULL,
+            refdomains BIGINT NULL, backlinks BIGINT NULL, da INT NULL, traffic BIGINT NULL, keywords BIGINT NULL, taken_at DATETIME NOT NULL)$tail",
+    ];
+}
+
+function pj3_columns(): array
+{
+    return [
+        'ALTER TABLE pj_projects ADD COLUMN comp_month CHAR(7) NULL',
+        'ALTER TABLE pj_projects ADD COLUMN comp_batch BIGINT NULL',
+    ];
+}
+
+function pj3_indexes(): array
+{
+    return [
+        'pj_comps_proj'      => 'CREATE UNIQUE INDEX pj_comps_proj ON pj_comps (project_id, domain)',
+        'pj_comp_pages_key'  => 'CREATE UNIQUE INDEX pj_comp_pages_key ON pj_comp_pages (comp_id, url_hash)',
+        'pj_comp_pages_new'  => 'CREATE INDEX pj_comp_pages_new ON pj_comp_pages (comp_id, first_seen)',
+        'pj_comp_snaps_key'  => 'CREATE UNIQUE INDEX pj_comp_snaps_key ON pj_comp_snaps (project_id, domain, month)',
+    ];
+}
+
+/* ---------- Chủ đề của một trang ---------- */
+
+const PJ_STOP = ['va', 'cua', 'cho', 'la', 'cac', 'nhung', 'voi', 'tai', 'o', 'de', 'khi', 'co', 'khong', 'the', 'nao', 'gi', 'bao', 'nhieu', 'mot', 'nhu', 'trong', 've', 'tu', 'den', 'duoc',
+    'nay', 'do', 'thi', 'se', 'da', 'dang', 'rat', 'hay', 'hoac', 'cung', 'chi', 'nen', 'neu', 'vi', 'sao', 'lam', 'tren', 'duoi', 'sau', 'truoc', 'cach', 'top', 'tot', 'nhat', 'moi', 'nam',
+    'bi', 'uy', 'tin', 're', 'nhanh', 'chong', 'chuyen', 'nghiep', 'chat', 'luong', 'dich', 'vu', 'html', 'htm', 'php', 'amp', 'www', 'com', 'vn', 'and', 'the', 'for', 'with', 'how', 'what', 'why', 'best', 'your', 'you', 'are', 'from', 'that', 'this', 'to', 'of', 'in', 'on', 'a', 'an', 'is', 'by', 'or'];
+
+/** Các từ có nghĩa của một chuỗi (bỏ dấu, chữ thường, bỏ từ nối và số). */
+function pj_tokens(string $s): array
+{
+    static $stop = null;
+    $stop ??= array_flip(PJ_STOP);
+    $out = [];
+    foreach (explode(' ', gd_fold($s)) as $w) {
+        if (strlen($w) >= 2 && !isset($stop[$w]) && !ctype_digit($w)) {
+            $out[$w] = true;
+        }
+    }
+    return array_keys($out);
+}
+
+/** Chủ đề đọc từ đường dẫn: đoạn cuối của đường dẫn, gạch nối thành khoảng trắng. */
+function pj_slug_topic(string $url): string
+{
+    $path = trim((string) parse_url($url, PHP_URL_PATH), '/');
+    $last = $path === '' ? '' : (string) preg_replace('/\.(html?|php|aspx?)$/i', '', basename($path));
+    $last = rawurldecode($last);
+    $last = (string) preg_replace('/[-_+]+/', ' ', $last);
+    $last = (string) preg_replace('/\b\d{4,}\b|\bp?\d+$/', ' ', $last); // mã số cuối đường dẫn (bai-viet-12345)
+    return trim((string) preg_replace('/\s+/', ' ', $last));
+}
+
+/** Tiêu đề trang bỏ phần tên website ở cuối ("Bài viết | Tên web", "Bài viết - Tên web"). */
+function pj_clean_title(string $t): string
+{
+    $t = trim(html_entity_decode($t, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    $p = preg_split('/\s+[|–—-]\s+/u', $t) ?: [$t];
+    return trim(count($p) > 1 && mb_strlen($p[0]) >= 12 ? $p[0] : $t);
+}
+
+/** Đường dẫn không phải bài viết (chuyên mục, thẻ, trang phân trang, tác giả, tệp). */
+function pj_skip_url(string $url): bool
+{
+    return (bool) preg_match('#/(tag|tags|category|categories|chuyen-muc|danh-muc|author|tac-gia|page|wp-content|feed|search|cart|checkout|my-account|lien-he|contact|gioi-thieu|about)(/|$)|\?|\.(jpe?g|png|gif|webp|pdf|zip)$#i', $url)
+        || trim((string) parse_url($url, PHP_URL_PATH), '/') === '';
+}
+
+/* ---------- Đọc sitemap của đối thủ ---------- */
+
+/** Đọc sitemap của một đối thủ: thêm URL mới, đánh dấu URL đã gỡ. Trả về [số URL mới, lỗi]. */
+function pj_comp_scan(array $c): array
+{
+    $scheme = (string) cfg('pj_comp_scheme', 'https'); // chỉ đổi khi chạy thử với website giả lập
+    $home   = $scheme . '://' . $c['domain'] . '/';
+    $robots = Crawler::robots($home);
+    $urls   = Crawler::sitemapUrls($home, $robots, PJ_COMP_PAGES);
+    if (!$urls) {
+        // Thử bản có www (một số website chỉ trả sitemap ở www.)
+        $home2  = $scheme . '://www.' . $c['domain'] . '/';
+        $robots = Crawler::robots($home2);
+        $urls   = Crawler::sitemapUrls($home2, $robots, PJ_COMP_PAGES);
+    }
+    if (!$urls) {
+        q('UPDATE pj_comps SET sm_at = ?, sm_error = ? WHERE id = ?', [now(), 'Không đọc được sitemap (đã thử robots.txt, /sitemap.xml, /sitemap_index.xml, /wp-sitemap.xml)', $c['id']]);
+        return [0, 'nosm'];
+    }
+    $first = !$c['sm_at'] || !val('SELECT id FROM pj_comp_pages WHERE comp_id = ? LIMIT 1', [$c['id']]);
+    $have  = [];
+    foreach (rows('SELECT id, url_hash, gone FROM pj_comp_pages WHERE comp_id = ?', [$c['id']]) as $r) {
+        $have[$r['url_hash']] = $r;
+    }
+    $seen = [];
+    $new  = 0;
+    $now  = now();
+    db()->beginTransaction();
+    foreach ($urls as $u) {
+        if (pj_skip_url($u)) {
+            continue;
+        }
+        $h        = sha1($u);
+        $seen[$h] = true;
+        if (isset($have[$h])) {
+            if ((int) $have[$h]['gone']) {
+                q('UPDATE pj_comp_pages SET gone = 0, last_seen = ? WHERE id = ?', [$now, $have[$h]['id']]);
+            }
+            continue;
+        }
+        q('INSERT INTO pj_comp_pages (comp_id, url, url_hash, topic, first_seen, last_seen, baseline) VALUES (?,?,?,?,?,?,?)', [$c['id'], short($u, 690), $h, short(pj_slug_topic($u), 290), $now, $now, $first ? 1 : 0]);
+        $new++;
+    }
+    // URL không còn trong sitemap
+    $gone = array_diff_key($have, $seen);
+    foreach (array_chunk(array_map(fn($r) => (int) $r['id'], array_filter($gone, fn($r) => !(int) $r['gone'])), 500) as $chunk) {
+        q('UPDATE pj_comp_pages SET gone = 1 WHERE id IN (' . implode(',', $chunk) . ')');
+    }
+    q('UPDATE pj_comp_pages SET last_seen = ? WHERE comp_id = ? AND gone = 0', [$now, $c['id']]);
+    q('UPDATE pj_comps SET sm_at = ?, sm_error = NULL, sm_pages = ? WHERE id = ?', [$now, count($seen), $c['id']]);
+    db()->commit();
+    return [$first ? 0 : $new, ''];
+}
+
+/** Mở một trang của đối thủ để lấy tiêu đề (một trang mỗi lần gọi). */
+function pj_comp_title(array $pg): void
+{
+    $res   = Http::get((string) $pg['url'], 400_000, 12);
+    $title = '';
+    if ($res['status'] === 200 && preg_match('#<title[^>]*>(.*?)</title>#is', (string) $res['body'], $m)) {
+        $title = pj_clean_title(strip_tags($m[1]));
+    }
+    q('UPDATE pj_comp_pages SET title = ?, title_at = ? WHERE id = ?', [short($title, 290), now(), $pg['id']]);
+}
+
+/**
+ * Cron: đọc sitemap đối thủ tới lượt (mỗi tuần), mở trang để lấy tiêu đề (trang mới trước, rồi tới trang cũ, tối đa
+ * PJ_TITLE_BASELINE trang cũ mỗi đối thủ; mỗi trang cách nhau 1 giây), và tạo lô SE Ranking hằng tháng. Trả về số việc đã làm.
+ */
+function pj_comp_run(int $seconds): int
+{
+    if ($seconds < 3) {
+        return 0;
+    }
+    $end = time() + $seconds;
+    $n   = 0;
+    $old = gmdate('Y-m-d H:i:s', time() - PJ_COMP_DAYS * 86400);
+    foreach (rows("SELECT c.* FROM pj_comps c JOIN pj_projects p ON p.id = c.project_id WHERE p.status <> 'done' AND (c.sm_at IS NULL OR c.sm_at < ?) ORDER BY c.sm_at IS NOT NULL, c.sm_at LIMIT 3", [$old]) as $c) {
+        if (time() >= $end - 2) {
+            break;
+        }
+        pj_comp_scan($c);
+        $n++;
+    }
+    while (time() < $end - 2) {
+        $pg = row('SELECT g.id, g.url FROM pj_comp_pages g JOIN pj_comps c ON c.id = g.comp_id JOIN pj_projects p ON p.id = c.project_id
+            WHERE p.status <> \'done\' AND g.title_at IS NULL AND g.gone = 0 AND (g.baseline = 0 OR (SELECT COUNT(*) FROM pj_comp_pages x WHERE x.comp_id = g.comp_id AND x.title_at IS NOT NULL) < ?)
+            ORDER BY g.baseline, g.id DESC LIMIT 1', [PJ_TITLE_BASELINE]);
+        if (!$pg) {
+            break;
+        }
+        pj_comp_title($pg);
+        $n++;
+        usleep(1_000_000);
+    }
+    foreach (rows("SELECT * FROM pj_projects WHERE status <> 'done' AND id IN (SELECT project_id FROM pj_comps)") as $p) {
+        pj_comp_month($p);
+    }
+    return $n;
+}
+
+/* ---------- Số liệu SE Ranking hằng tháng ---------- */
+
+/** Tên miền đưa vào lô SE Ranking của dự án: website của dự án rồi các đối thủ. */
+function pj_comp_domains(array $p): array
+{
+    $site = pj_site($p);
+    $list = $site ? [(string) $site['domain']] : [];
+    foreach (rows('SELECT domain FROM pj_comps WHERE project_id = ? ORDER BY id', [$p['id']]) as $c) {
+        $list[] = (string) $c['domain'];
+    }
+    return array_values(array_unique($list));
+}
+
+/**
+ * Mỗi tháng một lô SE Ranking cho website và đối thủ (dùng lại kết quả trong 30 ngày, không tốn credit lần nữa);
+ * khi lô đã lấy xong thì chép số liệu vào pj_comp_snaps của tháng. $force: tạo ngay cả khi tháng này đã có lô.
+ * Trả về câu báo lỗi, hoặc chuỗi rỗng.
+ */
+function pj_comp_month(array $p, bool $force = false, bool $create = true): string
+{
+    $month = substr(pj_today(), 0, 7);
+    // Lô của tháng đã lấy xong: chép số liệu
+    if ($p['comp_batch']) {
+        $left = (int) val('SELECT COUNT(*) FROM sr_items WHERE batch_id = ? AND todo <> 0 AND error IS NULL', [$p['comp_batch']]);
+        if ($left === 0) {
+            $bm = (string) $p['comp_month'];
+            foreach (rows('SELECT * FROM sr_items WHERE batch_id = ?', [$p['comp_batch']]) as $it) {
+                if ($it['refdomains'] === null && $it['traffic'] === null && $it['da'] === null) {
+                    continue;
+                }
+                q('DELETE FROM pj_comp_snaps WHERE project_id = ? AND domain = ? AND month = ?', [$p['id'], $it['domain'], $bm]);
+                q('INSERT INTO pj_comp_snaps (project_id, domain, month, refdomains, backlinks, da, traffic, keywords, taken_at) VALUES (?,?,?,?,?,?,?,?,?)',
+                    [$p['id'], $it['domain'], $bm, $it['refdomains'], $it['backlinks'], $it['da'], $it['traffic'], $it['keywords'], now()]);
+            }
+        }
+    }
+    if (!$create || (!$force && $p['comp_month'] === $month) || !sr_enabled()) {
+        return sr_enabled() ? '' : 'Chưa có tài khoản SE Ranking (Cài đặt SE Ranking).';
+    }
+    $domains = pj_comp_domains($p);
+    if (!$domains) {
+        return 'Dự án chưa có đối thủ.';
+    }
+    // Kiểm tra credit như khi tạo lô bằng tay (hàm này cũng chạy trong cron, nơi không nạp giao diện)
+    $cost = 0;
+    foreach ($domains as $d) {
+        $cost += sr_cost(PJ_SR_WANT & ~sr_cached($d)[0]);
+    }
+    $left = sr_credits_left();
+    $err  = $cost > sr_max_credits() ? 'Cần khoảng ' . lc_n($cost) . ' credit, vượt mức ' . lc_n(sr_max_credits()) . ' credit cho một lô (Cài đặt SE Ranking).'
+        : ($left !== null && $cost > $left ? 'Cần khoảng ' . lc_n($cost) . ' credit nhưng các tài khoản SE Ranking chỉ còn ' . lc_n($left) . ' credit.' : '');
+    if ($err !== '') {
+        q('UPDATE pj_projects SET comp_month = ? WHERE id = ?', [$month, $p['id']]); // không thử lại cả tháng; bấm "Lấy số liệu ngay" sau khi xử lý
+        return $err;
+    }
+    db()->beginTransaction();
+    q('INSERT INTO sr_batches (user_id, name, note, want, created_at) VALUES (?,?,?,?,?)', [$p['user_id'], short('Đối thủ: ' . $p['name'] . ' · ' . pj_d($month . '-01', 'm/Y'), 150), 'Tạo tự động từ Dự án SEO', PJ_SR_WANT, now()]);
+    $bid = (int) db()->lastInsertId();
+    sr_add($bid, $domains, PJ_SR_WANT);
+    q('UPDATE pj_projects SET comp_month = ?, comp_batch = ? WHERE id = ?', [$month, $bid, $p['id']]);
+    db()->commit();
+    return '';
+}
+
+/* ---------- Khoảng trống nội dung ---------- */
+
+/**
+ * Chủ đề đối thủ có mà website chưa có. So từ có nghĩa của tiêu đề (hoặc đường dẫn) từng trang đối thủ với tiêu đề,
+ * đường dẫn các trang của website, danh sách content và từ khóa của dự án: một chủ đề coi là đã có khi có từ 60% số từ
+ * của nó nằm trong một mục của website và thiếu không quá 1 từ. Chủ đề gần giống nhau ở nhiều đối thủ được gom lại.
+ * Trả về [[chủ đề, số đối thủ, [trang…], ngày thấy đầu tiên], …], nhiều đối thủ trước.
+ */
+function pj_content_gap(array $p, int $limit = 150): array
+{
+    $site = pj_site($p);
+    $ours = [];
+    if ($site) {
+        foreach (rows('SELECT url, title FROM urls WHERE site_id = ? LIMIT 20000', [$site['id']]) as $u) {
+            $ours[] = pj_tokens((string) ($u['title'] ?? '') . ' ' . pj_slug_topic((string) $u['url']));
+        }
+    }
+    foreach (rows('SELECT title, keyword FROM pj_content WHERE project_id = ?', [$p['id']]) as $c) {
+        $ours[] = pj_tokens($c['title'] . ' ' . $c['keyword']);
+    }
+    foreach (rows('SELECT keyword FROM pj_keywords WHERE project_id = ?', [$p['id']]) as $k) {
+        $ours[] = pj_tokens((string) $k['keyword']);
+    }
+    $index = [];
+    foreach ($ours as $i => $toks) {
+        foreach ($toks as $t) {
+            $index[$t][] = $i;
+        }
+    }
+    $groups = [];
+    $comps  = array_column(rows('SELECT id, domain FROM pj_comps WHERE project_id = ?', [$p['id']]), 'domain', 'id');
+    if (!$comps) {
+        return [];
+    }
+    foreach (rows('SELECT * FROM pj_comp_pages WHERE comp_id IN (' . implode(',', array_map('intval', array_keys($comps))) . ') AND gone = 0 AND picked = 0', []) as $pg) {
+        $text = (string) ($pg['title'] ?: $pg['topic']);
+        $toks = pj_tokens($text);
+        if (count($toks) < 2) {
+            continue;
+        }
+        // Mục của website có nhiều từ chung nhất
+        $hit = [];
+        foreach ($toks as $t) {
+            foreach ($index[$t] ?? [] as $i) {
+                $hit[$i] = ($hit[$i] ?? 0) + 1;
+            }
+        }
+        // Đã có khi một mục của website chứa từ 60% số từ của chủ đề và thiếu không quá 1 từ
+        // (thiếu 2 từ trở lên thường là một địa danh, một loại dịch vụ khác: "hút bể phốt Hưng Nguyên")
+        if ($hit && max($hit) / count($toks) >= 0.6 && count($toks) - max($hit) <= 1) {
+            continue;
+        }
+        sort($toks);
+        $gk = implode(' ', array_slice($toks, 0, 5));
+        $groups[$gk] ??= ['topic' => $text, 'comps' => [], 'pages' => [], 'first' => $pg['first_seen']];
+        $groups[$gk]['comps'][$comps[$pg['comp_id']]] = true;
+        if (count($groups[$gk]['pages']) < 5) {
+            $groups[$gk]['pages'][] = $pg;
+        }
+        $groups[$gk]['first'] = max($groups[$gk]['first'], $pg['first_seen']);
+    }
+    uasort($groups, fn($a, $b) => [count($b['comps']), $b['first']] <=> [count($a['comps']), $a['first']]);
+    return array_slice(array_values($groups), 0, $limit);
+}
+
+/* =====================================================================================================
+ * v0.34.0: thứ hạng thật từ Google qua Serper (dùng chung API key ở Cài đặt Serper của Check link & index).
+ * Chỉ check từ khóa đánh dấu "quan trọng", mỗi tuần một lần, có trần credit mỗi tháng cho từng dự án.
+ * Một lượt check trang 1 (10 kết quả) tốn 1 credit; độ sâu 20 hỏi thêm trang 2 khi không thấy website ở trang 1.
+ * Bảng (APP_SCHEMA 36): pj_serp; cột pj_keywords.important, serp_pos, serp_prev, serp_url, serp_at, serp_top;
+ * pj_projects.serp_on, serp_depth, serp_cap.
+ * ===================================================================================================== */
+
+const PJ_SERP_DAYS = 7; // check lại sau số ngày này
+
+function pj4_schema(string $pk, string $tail): array
+{
+    return ["CREATE TABLE IF NOT EXISTS pj_serp (kw_id BIGINT NOT NULL, day DATE NOT NULL, pos INT NULL, url VARCHAR(700) NOT NULL DEFAULT '')$tail"];
+}
+
+function pj4_columns(bool $mysql): array
+{
+    return [
+        'ALTER TABLE pj_keywords ADD COLUMN important TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_pos INT NULL',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_prev INT NULL',
+        "ALTER TABLE pj_keywords ADD COLUMN serp_url VARCHAR(700) NOT NULL DEFAULT ''",
+        'ALTER TABLE pj_keywords ADD COLUMN serp_at DATETIME NULL',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_top ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NULL',
+        'ALTER TABLE pj_projects ADD COLUMN serp_on TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE pj_projects ADD COLUMN serp_depth TINYINT NOT NULL DEFAULT 10',
+        'ALTER TABLE pj_projects ADD COLUMN serp_cap INT NOT NULL DEFAULT 400',
+    ];
+}
+
+function pj4_indexes(): array
+{
+    return ['pj_serp_key' => 'CREATE UNIQUE INDEX pj_serp_key ON pj_serp (kw_id, day)'];
+}
+
+/** Credit Serper dự án đã dùng trong tháng (giờ Việt Nam). */
+function pj_serp_used(int $projectId): int
+{
+    return (int) gm_meta('serp:' . $projectId . ':' . substr(pj_today(), 0, 7));
+}
+
+function pj_serp_spend(int $projectId, int $credits): void
+{
+    $k = 'serp:' . $projectId . ':' . substr(pj_today(), 0, 7);
+    gm_meta_set($k, (string) ((int) gm_meta($k) + $credits));
+    lc_key_spend($credits);
+}
+
+/** Tên miền gốc gọn của một link (bỏ www). */
+function pj_dom(string $url): string
+{
+    return (string) preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
+}
+
+/** Link thuộc website (cùng tên miền hoặc tên miền con của nó). */
+function pj_is_site(string $url, string $domain): bool
+{
+    $h = pj_dom($url);
+    return $h === $domain || str_ends_with($h, '.' . $domain);
+}
+
+/** Một trang kết quả Google qua Serper. Trả về [kết quả [[vị trí, link, tiêu đề], …], credit, lỗi, lỗi tài khoản]. */
+function pj_serp_query(string $q, int $page): array
+{
+    $c = lc_cfg();
+    if ($c['api_key'] === '') {
+        return [[], 0, 'Chưa có API key Serper (Cài đặt Serper).', true];
+    }
+    $mock = (string) cfg('serper_mock_base', '');
+    $ch   = curl_init($mock !== '' ? rtrim($mock, '/') . '/serper/search' : LC_SERPER_URL);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER     => ['X-API-KEY: ' . $c['api_key'], 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS     => json_encode(['q' => $q, 'gl' => $c['gl'], 'hl' => $c['hl'], 'num' => 10, 'page' => $page], JSON_UNESCAPED_UNICODE),
+    ]);
+    $body = (string) curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $j = json_decode($body, true);
+    if ($code !== 200 || !is_array($j) || isset($j['error'])) {
+        $msg   = is_array($j) ? (string) ($j['message'] ?? (is_string($j['error'] ?? null) ? $j['error'] : '')) : '';
+        $err   = $code ? 'Serper trả HTTP ' . $code . ($msg !== '' ? ': ' . $msg : '') : 'Không kết nối được Serper';
+        $fatal = in_array($code, [401, 402, 403], true) || ($code === 400 && stripos($msg, 'credit') !== false);
+        return [[], 0, short($err, 200), $fatal];
+    }
+    $out = [];
+    foreach ((array) ($j['organic'] ?? []) as $i => $o) {
+        if (is_array($o) && !empty($o['link'])) {
+            $out[] = [($page - 1) * 10 + count($out) + 1, (string) $o['link'], short((string) ($o['title'] ?? ''), 200)]; // thứ tự trong trang kết quả
+        }
+    }
+    return [$out, max(1, (int) ($j['credits'] ?? 1)), '', false];
+}
+
+/**
+ * Check thứ hạng thật của một từ khóa: trang 1, và trang 2 khi độ sâu là 20 mà chưa thấy website.
+ * Ghi vị trí (null = không có trong độ sâu đã check), URL, top 10 và lịch sử. Trả về [credit, lỗi, lỗi tài khoản].
+ */
+function pj_serp_check(array $p, array $k, string $domain): array
+{
+    $credits = 0;
+    $pos     = null;
+    $url     = '';
+    $top     = [];
+    for ($page = 1; $page <= ((int) $p['serp_depth'] >= 20 ? 2 : 1); $page++) {
+        [$res, $cr, $err, $fatal] = pj_serp_query((string) $k['keyword'], $page);
+        $credits += $cr;
+        if ($err !== '') {
+            if ($fatal && lc_key_failover($err) !== '') {
+                [$res, $cr, $err, $fatal] = pj_serp_query((string) $k['keyword'], $page); // khóa Serper kế tiếp
+                $credits += $cr;
+            }
+            if ($err !== '') {
+                return [$credits, $err, $fatal];
+            }
+        }
+        foreach ($res as [$rp, $link, $title]) {
+            if ($page === 1) {
+                $top[] = [$rp, pj_dom($link), $title, $link];
+            }
+            if ($pos === null && pj_is_site($link, $domain)) {
+                [$pos, $url] = [$rp, $link];
+            }
+        }
+        if ($pos !== null) {
+            break;
+        }
+    }
+    q('UPDATE pj_keywords SET serp_prev = serp_pos, serp_pos = ?, serp_url = ?, serp_at = ?, serp_top = ? WHERE id = ?', [$pos, short($url, 690), now(), json_encode(array_slice($top, 0, 10), JSON_UNESCAPED_UNICODE), $k['id']]);
+    q('DELETE FROM pj_serp WHERE kw_id = ? AND day = ?', [$k['id'], pj_today()]);
+    q('INSERT INTO pj_serp (kw_id, day, pos, url) VALUES (?,?,?,?)', [$k['id'], pj_today(), $pos, short($url, 690)]);
+    return [$credits, '', false];
+}
+
+/** Check các từ khóa quan trọng tới lượt của một dự án, trong trần credit của tháng. Trả về [số từ khóa, credit, lỗi]. */
+function pj_serp_project(array $p, int $seconds, bool $all = false): array
+{
+    $site = pj_site($p);
+    if (!$site) {
+        return [0, 0, 'Dự án chưa gắn website.'];
+    }
+    $old  = gmdate('Y-m-d H:i:s', time() - PJ_SERP_DAYS * 86400 + 3600);
+    // $all (bấm "Check ngay"): mọi từ khóa quan trọng chưa check trong 1 giờ qua; cron: từ khóa quá PJ_SERP_DAYS ngày
+    $kws  = rows('SELECT * FROM pj_keywords WHERE project_id = ? AND important = 1 AND (serp_at IS NULL OR serp_at < ?) ORDER BY serp_at IS NOT NULL, serp_at, id', [$p['id'], $all ? gmdate('Y-m-d H:i:s', time() - 3600) : $old]);
+    $end  = time() + $seconds;
+    $n    = $spent = 0;
+    $per  = (int) $p['serp_depth'] >= 20 ? 2 : 1;
+    foreach ($kws as $k) {
+        if (time() >= $end) {
+            break;
+        }
+        if (pj_serp_used((int) $p['id']) + $per > (int) $p['serp_cap']) {
+            return [$n, $spent, 'Đã tới trần ' . lc_n((int) $p['serp_cap']) . ' credit Serper của tháng cho dự án này.'];
+        }
+        [$cr, $err, $fatal] = pj_serp_check($p, $k, (string) $site['domain']);
+        if ($cr) {
+            pj_serp_spend((int) $p['id'], $cr);
+            $spent += $cr;
+        }
+        if ($err !== '') {
+            return [$n, $spent, $err];
+        }
+        $n++;
+    }
+    return [$n, $spent, ''];
+}
+
+/** Cron: thứ hạng thật cho các dự án đã bật, trong khoảng $seconds giây. */
+function pj_serp_run(int $seconds): int
+{
+    if ($seconds < 3 || lc_cfg()['api_key'] === '') {
+        return 0;
+    }
+    $end = time() + $seconds;
+    $n   = 0;
+    foreach (rows("SELECT * FROM pj_projects WHERE status = 'active' AND serp_on = 1") as $p) {
+        if (time() >= $end) {
+            break;
+        }
+        [$done] = pj_serp_project($p, max(1, $end - time()));
+        $n     += $done;
+    }
+    return $n;
+}
+
+/** Tên miền hay xuất hiện ở top 10 các từ khóa quan trọng: [tên miền => [số lần, vị trí trung bình, [từ khóa…]]]. */
+function pj_serp_rivals(array $p): array
+{
+    $site = pj_site($p);
+    $out  = [];
+    foreach (rows('SELECT keyword, serp_top FROM pj_keywords WHERE project_id = ? AND important = 1 AND serp_top IS NOT NULL', [$p['id']]) as $k) {
+        foreach ((array) json_decode((string) $k['serp_top'], true) as $r) {
+            $d = (string) ($r[1] ?? '');
+            // Bỏ website của dự án và các nền tảng lớn (mạng xã hội, sàn, bách khoa) không phải đối thủ trực tiếp
+            if ($d === '' || ($site && pj_is_site('https://' . $d . '/', (string) $site['domain'])) || preg_match('/(^|\.)(facebook|youtube|tiktok|instagram|linkedin|pinterest|twitter|x|zalo|google|wikipedia|shopee|lazada|tiki|reddit|quora)\.(com|org|vn|me|com\.vn)$/', $d)) {
+                continue;
+            }
+            $out[$d] ??= [0, 0, []];
+            $out[$d][0]++;
+            $out[$d][1] += (int) $r[0];
+            $out[$d][2][] = (string) $k['keyword'];
+        }
+    }
+    foreach ($out as &$v) {
+        $v[1] = $v[1] / max(1, $v[0]);
+    }
+    unset($v);
+    uasort($out, fn($a, $b) => [$b[0], $a[1]] <=> [$a[0], $b[1]]);
     return $out;
 }
