@@ -2,6 +2,31 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.31.0 (18/12/2026)
+
+**Dự án SEO, giai đoạn 2:** giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo gửi khách. Không nối CRM. Mọi số liệu lấy từ Search Console đã kết nối và từ phần bạn nhập, không tốn phí.
+
+- **Giai đoạn & KPI** (tab mới): mỗi giai đoạn có tên, ngày bắt đầu / kết thúc, ngân sách, ghi chú và mục tiêu bằng số (lượt nhấp / 28 ngày, từ khóa top 10, trang đã index, bài đăng trong kỳ, backlink trong kỳ). Bảng kết quả tự tính:
+  - lượt nhấp, lượt hiển thị, vị trí trung bình: đầu kỳ là 28 ngày trước ngày bắt đầu, hiện tại / cuối kỳ là 28 ngày tới ngày kết thúc (hoặc tới ngày có số liệu gần nhất);
+  - từ khóa top 10, top 3: vị trí bình quân 7 ngày trước ngày bắt đầu và 7 ngày cuối;
+  - trang đã index: theo lần quét gần nhất trước mỗi mốc (lịch sử quét của Website & audit);
+  - bài đăng, backlink đặt, việc của giai đoạn đã xong, chi phí trong kỳ so với ngân sách.
+  - Mức đạt có thanh tiến độ; với chỉ số tăng, mức đạt tính trên phần tăng thêm so với đầu kỳ. Giai đoạn sắp tới chỉ hiện mục tiêu. Nút tạo nhanh 3 giai đoạn theo tháng.
+  - Việc cần làm gắn được vào giai đoạn (mặc định giai đoạn đang chạy); mỗi giai đoạn liệt kê việc của nó.
+  - Trang Tổng quan dự án có khung giai đoạn đang chạy.
+- **Chi phí** (tab mới): nhập khoản chi theo ngày và hạng mục (Backlink / guest post, Báo PR, Textlink báo, Entity / social, Viết content, Công cụ / API, Nhân công, Khác); nhận số tiền dạng `1.500.000`, `1,5tr`, `800k`. Giá của từng backlink tự cộng vào. Chỉ số: tổng chi, chi tháng này, phí khách trả và phần còn lại (nhập phí ở Thông tin dự án), chi cho mỗi từ khóa top 10, chi cho mỗi lượt nhấp tăng thêm so với 28 ngày trước khi dự án bắt đầu; chi theo hạng mục; chi theo giai đoạn so với ngân sách.
+- **Backlink & tài sản** (tab mới):
+  - Dán backlink đã đặt: `link | anchor | trang đích | giá` (nhận cột tab từ Google Sheets), loại link, ngày đặt. Link trùng trong dự án bị bỏ.
+  - Báo tên miền nguồn có từ 2 link trở lên cho cùng dự án.
+  - Tích chọn link → **Tạo lô Check link & index** (chưa có API key Serper thì chỉ check tình trạng link); kết quả index gần nhất và việc có link về website hiện ngay trong bảng.
+  - Tài sản của dự án: tài khoản social / entity, tên miền, hosting, công cụ, tài liệu (không lưu mật khẩu).
+- **Kho site đặt link** (`/projects/vendors`, dùng chung mọi dự án): tên miền, loại, giá, chỉ số, liên hệ, ghi chú; dán nhiều dòng `tên miền | giá | chỉ số | liên hệ` (tên đã có thì cập nhật); mỗi tên ghi đã đặt link cho dự án nào, bao nhiêu link. Backlink thêm vào dự án mà không ghi giá thì lấy giá ở kho.
+- **Báo cáo gửi khách** (`/pr/…`, bật ở Thông tin dự án): link chỉ xem, chọn giai đoạn, bảng kết quả so với mục tiêu (không có chi phí), biểu đồ lượt nhấp, từ khóa chính, việc đã làm, bài đã đăng, backlink đã đặt trong kỳ; in hoặc lưu PDF. Tạo link mới để thu hồi link cũ, hoặc tắt link.
+- Thông tin dự án: thêm ô phí dự án khách trả. Xóa dự án xóa cả giai đoạn, chi phí, backlink, tài sản (không xóa kho site đặt link).
+- Biểu đồ của dự án ghi đúng tên vạch dọc ("Ngày đăng bài", "Ngày bắt đầu giai đoạn") thay cho "Ngày sửa bài".
+- Cơ sở dữ liệu: APP_SCHEMA 33, thêm bảng `pj_phases`, `pj_costs`, `pj_links`, `pj_assets`, `pj_vendors`; cột `pj_tasks.phase_id`, `pj_projects.fee`, `pj_projects.report_token`.
+- **Đã kiểm tra:** nâng cấp từ v0.30.1 trên MariaDB 10.11 và cài mới trên SQLite; mọi trang, form, báo cáo khách, tạo lô Check link từ dự án, với Search Console giả lập.
+
 ## v0.30.1 (18/12/2026)
 
 **Nối Search Console cho từng website bằng email riêng của website đó.**

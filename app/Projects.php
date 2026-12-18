@@ -132,7 +132,7 @@ function pj_delete(int $id): void
     foreach (array_chunk($kw, 500) as $chunk) {
         q('DELETE FROM pj_rank WHERE kw_id IN (' . implode(',', $chunk) . ')');
     }
-    foreach (['pj_keywords', 'pj_tasks', 'pj_content'] as $t) {
+    foreach (['pj_keywords', 'pj_tasks', 'pj_content', 'pj_phases', 'pj_costs', 'pj_links', 'pj_assets'] as $t) {
         q("DELETE FROM $t WHERE project_id = ?", [$id]);
     }
     q('DELETE FROM pj_projects WHERE id = ?', [$id]);
@@ -590,4 +590,276 @@ function pj_pos_band(?float $pos): string
         $pos <= 30.5  => 'top30',
         default       => 'far',
     };
+}
+
+/* =====================================================================================================
+ * v0.31.0: giai đoạn & KPI, chi phí, backlink & tài sản của dự án, kho site đặt link, báo cáo gửi khách.
+ * Bảng (APP_SCHEMA 33): pj_phases, pj_costs, pj_links, pj_assets, pj_vendors; cột pj_tasks.phase_id, pj_projects.fee, pj_projects.report_token.
+ * ===================================================================================================== */
+
+const PJ_COST_CATS = [
+    'backlink' => 'Backlink, guest post',
+    'pr'       => 'Báo PR',
+    'textlink' => 'Textlink báo',
+    'entity'   => 'Entity, social',
+    'content'  => 'Viết content',
+    'tool'     => 'Công cụ, API',
+    'labor'    => 'Nhân công',
+    'other'    => 'Khác',
+];
+/** Loại backlink => [tên, hạng mục chi phí]. */
+const PJ_LINK_KINDS = [
+    'pr'       => ['Báo PR', 'pr'],
+    'textlink' => ['Textlink báo', 'textlink'],
+    'guest'    => ['Guest post', 'backlink'],
+    'entity'   => ['Entity, social', 'entity'],
+    'forum'    => ['Diễn đàn, hồ sơ', 'backlink'],
+    'other'    => ['Khác', 'other'],
+];
+const PJ_ASSET_KINDS = ['social' => 'Tài khoản social / entity', 'domain' => 'Tên miền', 'hosting' => 'Hosting, VPS', 'tool' => 'Công cụ', 'doc' => 'Tài liệu', 'other' => 'Khác'];
+const PJ_MAX_LINKS = 3000; // backlink tối đa mỗi dự án
+
+function pj2_schema(string $pk, string $tail): array
+{
+    return [
+        "CREATE TABLE IF NOT EXISTS pj_phases (
+            id $pk, project_id BIGINT NOT NULL, name VARCHAR(160) NOT NULL, start_on DATE NOT NULL, end_on DATE NOT NULL, budget BIGINT NULL,
+            t_clicks INT NULL, t_top10 INT NULL, t_indexed INT NULL, t_content INT NULL, t_links INT NULL, note TEXT, created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_costs (
+            id $pk, project_id BIGINT NOT NULL, spent_on DATE NOT NULL, cat VARCHAR(10) NOT NULL DEFAULT 'other', amount BIGINT NOT NULL DEFAULT 0,
+            note VARCHAR(250) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_links (
+            id $pk, project_id BIGINT NOT NULL, url VARCHAR(700) NOT NULL, url_hash CHAR(40) NOT NULL, source VARCHAR(190) NOT NULL DEFAULT '',
+            kind VARCHAR(10) NOT NULL DEFAULT 'other', anchor VARCHAR(250) NOT NULL DEFAULT '', target_url VARCHAR(700) NOT NULL DEFAULT '',
+            cost BIGINT NOT NULL DEFAULT 0, placed_on DATE NULL, note VARCHAR(250) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_assets (
+            id $pk, project_id BIGINT NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'other', name VARCHAR(190) NOT NULL, url VARCHAR(700) NOT NULL DEFAULT '',
+            note VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
+        "CREATE TABLE IF NOT EXISTS pj_vendors (
+            id $pk, user_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, kind VARCHAR(10) NOT NULL DEFAULT 'other', price BIGINT NULL,
+            contact VARCHAR(190) NOT NULL DEFAULT '', metrics VARCHAR(190) NOT NULL DEFAULT '', note VARCHAR(500) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)$tail",
+    ];
+}
+
+function pj2_columns(): array
+{
+    return [
+        'ALTER TABLE pj_tasks ADD COLUMN phase_id BIGINT NULL',
+        'ALTER TABLE pj_projects ADD COLUMN fee BIGINT NULL',
+        'ALTER TABLE pj_projects ADD COLUMN report_token VARCHAR(32) NULL',
+    ];
+}
+
+function pj2_indexes(): array
+{
+    return [
+        'pj_phases_proj'  => 'CREATE INDEX pj_phases_proj ON pj_phases (project_id, start_on)',
+        'pj_costs_proj'   => 'CREATE INDEX pj_costs_proj ON pj_costs (project_id, spent_on)',
+        'pj_links_proj'   => 'CREATE UNIQUE INDEX pj_links_proj ON pj_links (project_id, url_hash)',
+        'pj_links_source' => 'CREATE INDEX pj_links_source ON pj_links (source)',
+        'pj_assets_proj'  => 'CREATE INDEX pj_assets_proj ON pj_assets (project_id)',
+        'pj_vendors_key'  => 'CREATE UNIQUE INDEX pj_vendors_key ON pj_vendors (user_id, domain)',
+        'pj_projects_rep' => 'CREATE UNIQUE INDEX pj_projects_rep ON pj_projects (report_token)',
+    ];
+}
+
+/* ---------- Tiền ---------- */
+
+/** Số tiền nhập tay: "1.500.000", "1500000", "1,5tr", "800k", "2 triệu". Trả về null khi trống hoặc không đọc được. */
+function pj_money_in(mixed $v): ?int
+{
+    $s = mb_strtolower(trim((string) $v));
+    if ($s === '') {
+        return null;
+    }
+    $mult = 1;
+    if (preg_match('/(tr|triệu|trieu|m)\s*$/u', $s)) {
+        $mult = 1000000;
+    } elseif (preg_match('/(k|nghìn|nghin|ngàn)\s*$/u', $s)) {
+        $mult = 1000;
+    }
+    if ($mult > 1) {
+        // "1,5tr", "1.5 triệu", "800k": một số thập phân rồi nhân
+        return preg_match('/\d+(?:[.,]\d+)?/', $s, $m) ? (int) round((float) str_replace(',', '.', $m[0]) * $mult) : null;
+    }
+    $digits = (string) preg_replace('/\D/', '', $s); // "1.500.000" hoặc "1,500,000"
+    return $digits === '' ? null : (int) $digits;
+}
+
+function pj_money(int|float|null $n, bool $unit = true): string
+{
+    return $n === null ? '–' : number_format((float) $n, 0, ',', '.') . ($unit ? ' đ' : '');
+}
+
+/** Số tiền gọn: 1,5 tr · 850 k. */
+function pj_money_short(int|float|null $n): string
+{
+    if ($n === null) {
+        return '–';
+    }
+    $a = abs((float) $n);
+    return $a >= 1000000 ? rtrim(rtrim(number_format($n / 1000000, 1, ',', '.'), '0'), ',') . ' tr' : ($a >= 1000 ? rtrim(rtrim(number_format($n / 1000, 1, ',', '.'), '0'), ',') . ' k' : number_format((float) $n, 0, ',', '.') . ' đ');
+}
+
+/* ---------- Giai đoạn ---------- */
+
+function pj_phases(int $projectId): array
+{
+    return rows('SELECT * FROM pj_phases WHERE project_id = ? ORDER BY start_on, id', [$projectId]);
+}
+
+/** Giai đoạn đang chạy hôm nay (hoặc null). */
+function pj_phase_now(array $phases): ?array
+{
+    $t = pj_today();
+    foreach ($phases as $ph) {
+        if ($ph['start_on'] <= $t && $ph['end_on'] >= $t) {
+            return $ph;
+        }
+    }
+    return null;
+}
+
+function pj_phase_state(array $ph): string
+{
+    $t = pj_today();
+    return $ph['start_on'] > $t ? 'next' : ($ph['end_on'] < $t ? 'done' : 'now');
+}
+
+/** Vị trí bình quân (theo lượt hiển thị) của các từ khóa trong khoảng ngày: [kw_id => vị trí]. */
+function pj_kw_pos_window(array $kwIds, string $from, string $to): array
+{
+    $out = [];
+    foreach (array_chunk(array_map('intval', $kwIds), 500) as $chunk) {
+        foreach (rows('SELECT kw_id, SUM(position * impressions) pw, SUM(impressions) i FROM pj_rank WHERE kw_id IN (' . implode(',', $chunk) . ') AND day BETWEEN ? AND ? GROUP BY kw_id', [$from, $to]) as $r) {
+            if ((int) $r['i'] > 0) {
+                $out[(int) $r['kw_id']] = (float) $r['pw'] / (int) $r['i'];
+            }
+        }
+    }
+    return $out;
+}
+
+/** Số trang Google đã index theo lần quét gần nhất trước một ngày (từ lịch sử quét của mục Website & audit). */
+function pj_indexed_at(int $siteId, string $day): ?int
+{
+    $v = val("SELECT gsc_indexed FROM scans WHERE site_id = ? AND status = 'done' AND gsc_checked > 0 AND started_at <= ? ORDER BY started_at DESC LIMIT 1", [$siteId, $day . ' 23:59:59']);
+    return $v === null ? null : (int) $v;
+}
+
+/** Tổng chi của dự án trong khoảng ngày: [tổng, [hạng mục => số tiền]] (gồm chi phí nhập tay và giá của backlink). */
+function pj_spend(int $projectId, ?string $from = null, ?string $to = null): array
+{
+    $by  = [];
+    $cw  = ($from ? ' AND spent_on >= ?' : '') . ($to ? ' AND spent_on <= ?' : '');
+    $lw  = ($from ? ' AND COALESCE(placed_on, created_at) >= ?' : '') . ($to ? ' AND COALESCE(placed_on, created_at) <= ?' : '');
+    $arg = array_values(array_filter([$from, $to]));
+    foreach (rows("SELECT cat, SUM(amount) s FROM pj_costs WHERE project_id = ?$cw GROUP BY cat", array_merge([$projectId], $arg)) as $r) {
+        $by[$r['cat']] = ($by[$r['cat']] ?? 0) + (int) $r['s'];
+    }
+    $larg = $to ? [$from, $to . ' 23:59:59'] : [$from];
+    foreach (rows("SELECT kind, SUM(cost) s FROM pj_links WHERE project_id = ? AND cost > 0$lw GROUP BY kind", array_merge([$projectId], array_values(array_filter($larg)))) as $r) {
+        $cat      = PJ_LINK_KINDS[$r['kind']][1] ?? 'other';
+        $by[$cat] = ($by[$cat] ?? 0) + (int) $r['s'];
+    }
+    arsort($by);
+    return [array_sum($by), $by];
+}
+
+/**
+ * Kết quả một giai đoạn: mỗi chỉ số [nhãn, đầu kỳ, cuối kỳ (hoặc hiện tại), mục tiêu, kiểu].
+ * Kiểu: 'up' (càng cao càng tốt), 'down' (vị trí: càng thấp càng tốt), 'count' (đếm trong kỳ, so với mục tiêu), 'money' (chi so với ngân sách).
+ * Đầu kỳ: số liệu 28 ngày (vị trí từ khóa: 7 ngày) ngay trước ngày bắt đầu; cuối kỳ: tới ngày kết thúc, hoặc ngày có số liệu gần nhất khi giai đoạn chưa xong.
+ */
+function pj_phase_metrics(array $p, ?array $site, array $ph): array
+{
+    $S     = (string) $ph['start_on'];
+    $Efull = (string) $ph['end_on'];
+    $today = pj_today();
+    $E     = min($Efull, pj_day_add($today, -1));
+    $out   = [];
+    $state = pj_phase_state($ph);
+    if ($site && pj_has_gsc($site)) {
+        $last = (string) val('SELECT MAX(day) FROM gsc_days WHERE site_id = ?', [$site['id']]);
+        $Eg   = $last !== '' ? min($E, $last) : $E;
+        $win  = function (string $from, string $to) use ($site): array {
+            $r = row('SELECT SUM(clicks) c, SUM(impressions) i, SUM(position * impressions) pw, COUNT(*) n FROM gsc_days WHERE site_id = ? AND day BETWEEN ? AND ?', [$site['id'], $from, $to]) ?? [];
+            return (int) ($r['n'] ?? 0) === 0 ? [null, null, null] : [(int) $r['c'], (int) $r['i'], (int) $r['i'] ? (float) $r['pw'] / (int) $r['i'] : null];
+        };
+        $a = $win(pj_day_add($S, -28), pj_day_add($S, -1));
+        $b = $state === 'next' ? [null, null, null] : $win(pj_day_add($Eg, -27), $Eg);
+        $out['clicks'] = ['Lượt nhấp / 28 ngày', $a[0], $b[0], $ph['t_clicks'] === null ? null : (int) $ph['t_clicks'], 'up'];
+        $out['impr']   = ['Lượt hiển thị / 28 ngày', $a[1], $b[1], null, 'up'];
+        $out['pos']    = ['Vị trí trung bình website', $a[2], $b[2], null, 'down'];
+    }
+    $kw = array_map('intval', array_column(rows('SELECT id FROM pj_keywords WHERE project_id = ?', [$p['id']]), 'id'));
+    if ($kw) {
+        $pa  = pj_kw_pos_window($kw, pj_day_add($S, -7), pj_day_add($S, -1));
+        $pb  = $state === 'next' ? null : pj_kw_pos_window($kw, pj_day_add($E, -6), $E);
+        $cnt = fn(?array $m, float $lim) => $m === null ? null : count(array_filter($m, fn($v) => $v <= $lim));
+        $out['top10'] = ['Từ khóa top 10', $cnt($pa, 10.5), $cnt($pb, 10.5), $ph['t_top10'] === null ? null : (int) $ph['t_top10'], 'up'];
+        $out['top3']  = ['Từ khóa top 3', $cnt($pa, 3.5), $cnt($pb, 3.5), null, 'up'];
+    }
+    if ($site) {
+        $out['indexed'] = ['Trang đã index (theo lần quét)', pj_indexed_at((int) $site['id'], pj_day_add($S, -1)), $state === 'next' ? null : pj_indexed_at((int) $site['id'], $Efull), $ph['t_indexed'] === null ? null : (int) $ph['t_indexed'], 'up'];
+    }
+    $pub = (int) val('SELECT COUNT(*) FROM pj_content WHERE project_id = ? AND published_on BETWEEN ? AND ?', [$p['id'], $S, $Efull]);
+    $out['content'] = ['Bài đăng trong kỳ', null, $pub, $ph['t_content'] === null ? null : (int) $ph['t_content'], 'count'];
+    $lnk = (int) val('SELECT COUNT(*) FROM pj_links WHERE project_id = ? AND COALESCE(placed_on, created_at) BETWEEN ? AND ?', [$p['id'], $S, $Efull . ' 23:59:59']);
+    $out['links'] = ['Backlink đặt trong kỳ', null, $lnk, $ph['t_links'] === null ? null : (int) $ph['t_links'], 'count'];
+    $tk = row("SELECT COUNT(*) n, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) d FROM pj_tasks WHERE project_id = ? AND phase_id = ?", [$p['id'], $ph['id']]) ?? [];
+    $out['tasks'] = ['Việc của giai đoạn đã xong', null, (int) ($tk['d'] ?? 0), (int) ($tk['n'] ?? 0) ?: null, 'count'];
+    [$spent] = pj_spend((int) $p['id'], $S, $Efull);
+    $out['spend'] = ['Chi phí trong kỳ', null, $spent, $ph['budget'] === null ? null : (int) $ph['budget'], 'money'];
+    return $out;
+}
+
+/** Mức đạt mục tiêu (0–100+), hoặc null khi không có mục tiêu. */
+function pj_goal_pct(array $m): ?int
+{
+    [, $a, $b, $t, $kind] = $m;
+    if ($t === null || $b === null || $kind === 'down') {
+        return null;
+    }
+    if ($kind === 'money' || $kind === 'count') {
+        return $t > 0 ? (int) round(100 * $b / $t) : null;
+    }
+    // Chỉ số tăng: tính theo phần tăng thêm khi đầu kỳ thấp hơn mục tiêu
+    if ($a !== null && $t > $a) {
+        return (int) round(100 * max(0, $b - $a) / ($t - $a));
+    }
+    return $t > 0 ? (int) round(100 * $b / $t) : null;
+}
+
+/* ---------- Backlink ---------- */
+
+/** Tên miền nguồn của một link (bỏ www). */
+function pj_source(string $url): string
+{
+    $h = strtolower((string) parse_url($url, PHP_URL_HOST));
+    return (string) preg_replace('/^www\./', '', $h);
+}
+
+/** Kết quả check link & index gần nhất của các URL (trong mọi lô của người dùng): [mã link (như pj_links.url_hash) => lc_links row]. */
+function pj_link_checks(int $userId, array $urls): array
+{
+    $hash = [];
+    foreach ($urls as $u) {
+        $n = lc_norm((string) $u);
+        if ($n) {
+            $hash[$n['hash']] = $n['hash'];
+        }
+    }
+    if (!$hash) {
+        return [];
+    }
+    $out = [];
+    foreach (array_chunk(array_keys($hash), 400) as $chunk) {
+        $in = implode(',', array_fill(0, count($chunk), '?'));
+        foreach (rows("SELECT l.url_hash, l.verdict, l.last_checked_at, l.batch_id, l.link_found, l.link_rel FROM lc_links l JOIN lc_batches b ON b.id = l.batch_id WHERE b.user_id = ? AND l.url_hash IN ($in) ORDER BY l.last_checked_at", array_merge([$userId], $chunk)) as $r) {
+            $out[$hash[$r['url_hash']]] = $r; // lần check sau ghi đè lần trước
+        }
+    }
+    return $out;
 }
