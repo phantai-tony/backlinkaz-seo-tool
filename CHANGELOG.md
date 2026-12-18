@@ -2,6 +2,25 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.30.0 (18/12/2026)
+
+Công cụ mới **Dự án SEO** (nhóm menu mới "Quản lý dự án", đường dẫn `/projects`): mỗi dự án gắn một website đã có trong tool và gom việc cần làm, danh sách content, từ khóa theo dõi và chỉ số của website vào một chỗ. Giai đoạn 1, chỉ dùng nguồn miễn phí (Search Console mà tool đã kết nối).
+
+- **Danh sách dự án:** số dự án đang chạy, việc quá hạn, việc hạn hôm nay, số từ khóa theo dõi; khung "Việc cần làm hôm nay" gom việc quá hạn, hạn hôm nay, ngày mai và đang làm của mọi dự án, tick xong ngay tại đó; bảng dự án có lượt nhấp 28 ngày, vị trí trung bình (so với 28 ngày trước), số từ khóa top 10, việc còn lại, content đang làm.
+- **Tạo dự án:** chọn website có sẵn hoặc gõ tên miền mới (tool thêm website và bắt đầu quét như nút Thêm website), khách hàng, ngày bắt đầu / kết thúc, mục tiêu, tạo sẵn việc theo mẫu.
+- **Tổng quan dự án:** lượt nhấp, lượt hiển thị, CTR, vị trí trung bình 28 ngày so với 28 ngày trước; số từ khóa top 10 so với 7 ngày trước; việc còn lại; điểm audit. Biểu đồ lượt nhấp và hiển thị 28 ngày, 90 ngày hoặc 16 tháng (theo tuần), có vạch ngày đăng bài. Việc sắp tới, thông tin dự án, phân bố từ khóa theo vị trí, từ khóa lên / xuống hạng nhiều nhất trong 7 ngày, số bài theo từng trạng thái và bài đang giảm lượt nhấp.
+- **Việc cần làm:** nhóm (Kỹ thuật, Onpage, Content, Backlink & entity, Báo cáo, Khác), ưu tiên, hạn, ghi chú, trạng thái Cần làm / Đang làm / Đã xong; lọc theo quá hạn, hạn trong 7 ngày, đang làm, đã xong và theo nhóm. **Việc lặp lại** hằng ngày, hằng tuần, hằng tháng: khi đánh dấu xong, tool tự tạo lần kế tiếp (hằng tháng rơi vào ngày không có, ví dụ 31, thì lấy ngày cuối tháng). **4 bộ việc mẫu:** Khởi động dự án (8 việc), Tối ưu onpage (6), Entity & backlink (3), Việc định kỳ (4).
+- **Content:** tiêu đề, từ khóa chính, URL, người viết, hạn, ngày đăng, ghi chú; trạng thái Ý tưởng → Dàn ý → Đang viết → Chờ duyệt → Đã đăng → Cần tối ưu lại, đổi ngay trên bảng. Bài có URL hiện lượt nhấp 28 ngày (so với 28 ngày trước), vị trí, lượt hiển thị từ Search Console và tình trạng index từ mục Website & audit. Mục **Cần chú ý**: bài Cần tối ưu lại và bài đã đăng giảm lượt nhấp từ 30% (khi 28 ngày trước có từ 10 lượt nhấp). Dán nhiều bài một lần (`tiêu đề | từ khóa | URL`, nhận cả cột cách nhau bằng tab từ Google Sheets).
+- **Từ khóa theo dõi (miễn phí, từ Search Console):** tối đa 500 từ khóa mỗi dự án, có nhóm và URL mục tiêu. Mỗi ngày tool hỏi Search Console vị trí trung bình theo ngày của đúng câu truy vấn đó (bộ lọc regex, gom nhiều từ khóa vào một lần hỏi); từ khóa mới lấy lịch sử 180 ngày, sau đó lấy lại 12 ngày gần nhất. Bảng: vị trí 7 ngày, thay đổi so với 7 ngày trước đó, vị trí tốt nhất 90 ngày, lượt nhấp / hiển thị 28 ngày, đường xu hướng 13 tuần, trang Google đang chọn (báo khi khác URL mục tiêu, hoặc khi từ 2 trang trở lên cùng nhận từ 20% lượt hiển thị). Lọc Top 3, 4–10, 11–30, sau 30, chưa có hiển thị, lên / xuống hạng; lọc theo nhóm; sắp xếp theo cột; đổi nhóm, bỏ theo dõi nhiều từ khóa; nút "Cập nhật thứ hạng ngay".
+- **Trang một từ khóa:** biểu đồ vị trí theo ngày 28 / 90 / 180 ngày (vị trí 1 ở trên, vạch vị trí 10), các trang Google cho lên với từ khóa trong 28 ngày, sửa nhóm và URL mục tiêu.
+- **Gợi ý từ khóa từ Search Console:** câu truy vấn website đã có hiển thị trong 28 ngày mà chưa theo dõi, theo nhiều hiển thị, nhiều lượt nhấp hoặc gần top 10 (vị trí 8–20); tích để thêm.
+- Từ khóa so khớp có phân biệt dấu: "hút bể phốt vinh" và "hut be phot vinh" là hai từ khóa riêng (cột `kw_key` dùng collation `utf8mb4_bin` trên MySQL / MariaDB).
+- Thứ hạng do cron lấy, mỗi dự án mỗi ngày một lần (lỗi thì thử lại sau 3 giờ), tối đa 15 giây mỗi phút. Dự án Đã kết thúc không còn tự lấy. Đổi website của dự án thì lịch sử thứ hạng cũ bị xóa và lấy lại.
+- Nút Tạo mới có "Dự án SEO"; trang Tổng quan có thẻ Dự án SEO; ô tìm kiếm tìm được dự án theo tên và khách hàng.
+- Chỉ người tạo xem được dự án của mình. Xóa dự án không xóa website và số liệu audit, Search Console của website.
+- Cơ sở dữ liệu: APP_SCHEMA 31, thêm bảng `pj_projects`, `pj_tasks`, `pj_content`, `pj_keywords`, `pj_rank`. Không sửa bảng cũ.
+- **Đã kiểm tra:** nâng cấp cơ sở dữ liệu từ v0.29.2 lên v0.30.0 trên MariaDB 10.11 (và SQLite); mọi trang, form, cron và trường hợp Google từ chối quyền (403) với máy chủ Search Console giả lập. **Chưa kiểm tra được:** gọi Search Console thật (bộ lọc regex `includingRegex` theo tài liệu của Google).
+
 ## v0.29.2 (17/12/2026)
 
 - **Check link & index: sắp xếp theo cột trong từng lô.** Tiêu đề các cột #, Link, Mã trạng thái, Index, Link về site và Đã check là nút sắp xếp có biểu tượng hai mũi tên, giống Phân tích tên miền. Bấm lần nữa để đổi chiều; bấm # để về thứ tự nhập. Cột Check tay và Xóa không xếp.

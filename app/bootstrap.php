@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.29.2';
-const APP_SCHEMA  = 30;
+const APP_VERSION = '0.30.0';
+const APP_SCHEMA  = 31;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -163,6 +163,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, gm_schema($pk, $tail, $mysql));
     // Schema 29: Phân tích tên miền bằng Data API của SE Ranking (app/SeRanking.php).
     $tables = array_merge($tables, sr_schema($pk, $tail));
+    // Schema 31: Dự án SEO (app/Projects.php)
+    $tables = array_merge($tables, pj_schema($pk, $tail));
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
@@ -262,7 +264,7 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
-    ] + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+    ] + pj_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

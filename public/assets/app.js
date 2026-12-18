@@ -1,6 +1,37 @@
 /* Small helpers: copy buttons, confirmations, and live progress while a site is being scanned. */
 (function () {
   'use strict';
+  document.documentElement.classList.add('js');
+
+  // v0.30.0: ô chọn tự gửi form khi đổi (nút Lưu / Lọc chỉ hiện khi không có JavaScript)
+  document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {
+    sel.addEventListener('change', function () { if (sel.form) { sel.form.submit(); } });
+  });
+  // Nút cần hỏi lại trước khi gửi (xóa, bỏ theo dõi)
+  document.querySelectorAll('[data-pj-confirm]').forEach(function (btn) {
+    btn.addEventListener('click', function (ev) {
+      if (!window.confirm(btn.getAttribute('data-pj-confirm'))) { ev.preventDefault(); }
+    });
+  });
+  // Nút Sửa mở / đóng dòng sửa ngay dưới (không có JavaScript thì tải lại trang với dòng đó mở sẵn)
+  document.querySelectorAll('[data-pj-toggle]').forEach(function (a) {
+    a.addEventListener('click', function (ev) {
+      var row = document.getElementById(a.getAttribute('data-pj-toggle'));
+      if (!row) { return; }
+      ev.preventDefault();
+      row.hidden = !row.hidden;
+      a.textContent = row.hidden ? 'Sửa' : 'Đóng';
+      if (!row.hidden) { var f = row.querySelector('input:not([type=hidden])'); if (f) { f.focus(); } }
+    });
+  });
+  // Tới một khung gập (#new): mở khung đó
+  var openHash = function () {
+    if (!/^#[a-z0-9_-]+$/i.test(window.location.hash)) { return; }
+    var el = document.querySelector(window.location.hash);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  };
+  openHash();
+  window.addEventListener('hashchange', openHash);
 
   // Menu bên trái trên điện thoại: nút ở thanh trên mở / đóng; bấm ra ngoài hoặc Esc thì đóng.
   var menuBtn = document.querySelector('.menubtn');

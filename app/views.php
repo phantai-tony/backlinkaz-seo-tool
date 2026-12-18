@@ -126,7 +126,7 @@ function sort_say(string $name, bool $on, string $dir, string $next): string
 function app_topbar(array $user): string
 {
     $q   = (string) ($_GET['q'] ?? '');
-    $new = '<a href="' . e(url('/sites', ['add' => 1])) . '#add">' . svg_icon('sites') . 'Thêm website để audit</a>';
+    $new = '<a href="' . e(url('/projects')) . '#new">' . svg_icon('projects') . 'Dự án SEO</a><a href="' . e(url('/sites', ['add' => 1])) . '#add">' . svg_icon('sites') . 'Thêm website để audit</a>';
     if (lc_allowed($user)) {
         $new .= '<a href="' . e(url('/link-check')) . '#new">' . svg_icon('linkcheck') . 'Lô check link &amp; index</a>';
     }

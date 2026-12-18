@@ -28,7 +28,8 @@ function page_overview(): void
     }
     $scores = array_filter(array_map(fn($st) => $st['score'], $stats), fn($v) => $v !== null);
 
-    $quick = [['sites', 'audit', 'Audit một website', 'Nhập tên miền, công cụ đọc sitemap, mở từng trang như Google và chỉ ra lỗi cần sửa.', 'Thêm website', url('/sites', ['add' => 1]) . '#add']];
+    $quick = [['projects', 'project', 'Dự án SEO', 'Gom việc cần làm, content, từ khóa theo dõi và chỉ số Search Console của một website vào một chỗ.', 'Mở dự án', url('/projects')],
+        ['sites', 'audit', 'Audit một website', 'Nhập tên miền, công cụ đọc sitemap, mở từng trang như Google và chỉ ra lỗi cần sửa.', 'Thêm website', url('/sites', ['add' => 1]) . '#add']];
     if ($lc) {
         $quick[] = ['linkcheck', 'index', 'Check link & index', 'Dán danh sách link Entity, textlink, báo PR; biết link nào còn sống, chuyển hướng đi đâu và đã lên Google chưa.', 'Tạo lô check', url('/link-check') . '#new'];
     }
@@ -178,12 +179,20 @@ function page_search(): void
     $hit   = fn(string ...$parts): bool => str_contains(fold(implode(' ', $parts)), $fq);
     $tools = array_filter(Catalog::visible($user), fn($t) => $hit(t($t['name']), t($t['desc']), t(Catalog::groups()[$t['group']]['name'])));
     $sites = array_filter(rows('SELECT * FROM sites WHERE user_id = ? ORDER BY domain', [$user['id']]), fn($s) => $hit($s['domain'], $s['label']));
+    $projs = array_filter(rows('SELECT * FROM pj_projects WHERE user_id = ? ORDER BY name', [$user['id']]), fn($p) => $hit($p['name'], $p['customer']));
     $batch = lc_allowed($user) ? array_slice(array_filter(rows('SELECT * FROM lc_batches WHERE user_id = ? ORDER BY id DESC LIMIT 2000', [$user['id']]), fn($b) => $hit($b['name'], $b['client'], (string) $b['target_domain'])), 0, 30) : [];
     if ($tools) {
         $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Công cụ</h2></div>';
         foreach ($tools as $key => $t) {
             [$sl, $sk] = Catalog::label($t['status']);
             $h        .= '<a class="listrow" href="' . e($t['status'] === 'soon' ? url('/tools') . '#tool-' . $key : url($t['path'])) . '"><span class="lr-icon">' . Catalog::chip($key, $t['group'], 32) . '<span><b>' . e(t($t['name'])) . '</b><small>' . e(t($t['desc'])) . '</small></span></span>' . lc_badge($sl, $sk) . '</a>';
+        }
+        $h .= '</section>';
+    }
+    if ($projs) {
+        $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Dự án SEO</h2></div>';
+        foreach ($projs as $p) {
+            $h .= '<a class="listrow" href="' . e(url('/projects/' . $p['id'])) . '"><span><b>' . e($p['name']) . '</b><small>' . e($p['customer'] !== '' ? 'Khách: ' . $p['customer'] : (PJ_STATUS[$p['status']][0] ?? '')) . '</small></span></a>';
         }
         $h .= '</section>';
     }
@@ -200,7 +209,7 @@ function page_search(): void
     if (!$h) {
         $h = '<section class="panel empty"><h2>Không tìm thấy “' . e($q) . '”</h2><p>Thử từ khác, hoặc xem <a href="' . e(url('/tools')) . '">tất cả công cụ</a>.</p></section>';
     }
-    render('Kết quả cho “' . $q . '”', $h, ['nav' => 'search', 'sub' => '<p class="sub">' . (count($tools) + count($sites) + count($batch)) . ' kết quả</p>']);
+    render('Kết quả cho “' . $q . '”', $h, ['nav' => 'search', 'sub' => '<p class="sub">' . (count($tools) + count($projs) + count($sites) + count($batch)) . ' kết quả</p>']);
 }
 
 /* ---------- Báo cáo gửi khách ---------- */
