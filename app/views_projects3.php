@@ -38,7 +38,7 @@ function page_pj_comps(int $id): void
     if (!sr_enabled()) {
         $h .= '<p class="emptyline">Chưa có tài khoản SE Ranking. ' . (current_user()['is_admin'] ? '<a href="' . e(url('/settings/seranking')) . '">Thêm tài khoản</a>' : 'Quản trị viên thêm ở Cài đặt SE Ranking') . ' để có số liệu ref domain và traffic.</p>';
     }
-    $h .= '<table class="pj-table"><thead><tr><th>Tên miền</th><th class="num">Ref domain</th><th class="num">Backlink</th><th class="num">Điểm uy tín</th><th class="num">Traffic / tháng</th><th class="num">Từ khóa</th><th class="num">Trang trong sitemap</th><th class="num">Bài mới 30 ngày</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+    $h .= '<table class="pj-table"><thead><tr><th>Tên miền</th><th class="num">Ref domain</th><th class="num">Backlink</th><th class="num">Điểm uy tín</th><th class="num">Traffic / tháng</th><th class="num">Từ khóa</th><th class="num">Trang sitemap</th><th class="num">Bài mới 30 ngày</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
     $byDom = array_column($comps, null, 'domain');
     $since = gmdate('Y-m-d H:i:s', time() - 30 * 86400);
     foreach ($doms as $d) {
@@ -60,6 +60,8 @@ function page_pj_comps(int $id): void
                 . '<form method="post" action="' . e(pj_url($id, 'competitors')) . '" class="pj-inline">' . csrf_field() . '<input type="hidden" name="act" value="delete"><input type="hidden" name="cid" value="' . (int) $c['id'] . '"><button class="textbtn danger" data-pj-confirm="Bỏ ' . e($d) . ' khỏi danh sách đối thủ? Các trang đã đọc của đối thủ này bị xóa; số liệu SE Ranking các tháng vẫn giữ.">Bỏ</button></form>' : '') . '</td></tr>';
     }
     $h .= '</tbody></table></section>';
+
+    $h .= pj_rivals_panel($p);
 
     // Lịch sử theo tháng (traffic, ref domain)
     if (count($months) > 1) {
@@ -329,4 +331,80 @@ function do_pj_tg(array $p, string $act): never
         flash($msg === '' ? 'Hôm nay dự án không có gì cần báo, chưa gửi tin nào.' : ($err === '' ? 'Đã gửi bản tóm tắt qua Telegram.' : $err), $msg !== '' && $err !== '' ? 'err' : 'ok');
     }
     redirect('/projects/' . $id . '/edit#telegram');
+}
+
+/* ---------- Thứ hạng thật qua Serper (v0.34.0) ---------- */
+
+/** Ô "Google" của bảng từ khóa: vị trí thật lần check gần nhất, thay đổi so với lần trước. */
+function pj_serp_cell(array $k, int $depth): string
+{
+    if (!$k['serp_at']) {
+        return '<td class="num"><span class="muted">' . ((int) $k['important'] ? 'Chờ check' : '–') . '</span></td>';
+    }
+    $pos  = $k['serp_pos'] === null ? null : (int) $k['serp_pos'];
+    $prev = $k['serp_prev'] === null ? null : (int) $k['serp_prev'];
+    $chg  = $pos !== null && $prev !== null && $pos !== $prev ? ' <span class="gd ' . ($pos < $prev ? 'gd-up">▲ ' : 'gd-down">▼ ') . abs($pos - $prev) . '</span>' : '';
+    return '<td class="num"><b>' . ($pos === null ? '&gt;' . $depth : '#' . $pos) . '</b>' . $chg . '<small class="cellnote">' . e(lc_dt($k['serp_at'], 'd/m')) . '</small></td>';
+}
+
+/** Khung cài đặt thứ hạng thật ở tab Từ khóa. */
+function pj_serp_panel(array $p): string
+{
+    $user = current_user();
+    $id   = (int) $p['id'];
+    $imp  = (int) val('SELECT COUNT(*) FROM pj_keywords WHERE project_id = ? AND important = 1', [$id]);
+    $per  = (int) $p['serp_depth'] >= 20 ? 2 : 1;
+    $h    = '<section class="panel" id="serp"><div class="panelhead pj-wrap"><h2>Thứ hạng thật trên Google (Serper)</h2><span class="hint">' . lc_n($imp) . ' từ khóa ★ · tháng này đã dùng ' . lc_n(pj_serp_used($id)) . '/' . lc_n((int) $p['serp_cap']) . ' credit</span></div>'
+        . '<p class="hint">Search Console chỉ cho vị trí trung bình của từ khóa đã có hiển thị. Thứ hạng thật hỏi thẳng Google qua Serper (dùng API key ở Cài đặt Serper, chung với Check link &amp; index): vị trí chính xác, cả khi website chưa lên, và 10 website đang đứng đầu (xem ở trang từng từ khóa và tab Đối thủ). Chỉ check từ khóa ★, mỗi tuần một lần.</p>';
+    if (!lc_allowed($user)) {
+        return $h . '<p class="muted">Tài khoản chưa được dùng Serper (quản trị viên bật ở Cài đặt Serper).</p></section>';
+    }
+    if (lc_cfg()['api_key'] === '') {
+        return $h . '<p class="muted">Chưa có API key Serper. ' . ($user['is_admin'] ? '<a href="' . e(url('/settings/serper')) . '">Nhập API key</a>' : '') . '</p></section>';
+    }
+    $h .= '<form method="post" action="' . e(pj_url($id, 'keywords')) . '">' . csrf_field()
+        . '<label class="chk"><input type="checkbox" name="serp_on" value="1"' . ((int) $p['serp_on'] ? ' checked' : '') . '> Tự check thứ hạng thật mỗi tuần cho từ khóa ★ của dự án này</label>'
+        . '<div class="pj-grid3"><label>Độ sâu<select name="serp_depth"><option value="10"' . ($per === 1 ? ' selected' : '') . '>Top 10 (1 credit mỗi từ khóa)</option><option value="20"' . ($per === 2 ? ' selected' : '') . '>Top 20 (thêm 1 credit khi không thấy ở trang 1)</option></select></label>'
+        . '<label>Trần credit mỗi tháng của dự án<input type="number" name="serp_cap" min="0" max="100000" value="' . (int) $p['serp_cap'] . '"></label></div>'
+        . '<p class="hint">Ước tính: ' . lc_n($imp) . ' từ khóa ★ × 4–5 tuần × ' . $per . ' credit ≈ ' . lc_n($imp * 5 * $per) . ' credit mỗi tháng. Tới trần thì dừng tới tháng sau.</p>'
+        . '<p class="lc-actions"><button class="btn quiet" name="act" value="serp_save">Lưu</button> <button class="btn quiet" name="act" value="serp_now"' . ($imp ? '' : ' disabled') . ' data-pj-confirm="Check ngay ' . $imp . ' từ khóa ★ (tối đa khoảng ' . ($imp * $per) . ' credit Serper)?">Check ngay các từ khóa ★</button></p></form>';
+    return $h . '</section>';
+}
+
+/** Top 10 Google của một từ khóa (lần check gần nhất) và lịch sử thứ hạng thật. */
+function pj_serp_detail(array $p, array $k): string
+{
+    if (!$k['serp_at']) {
+        return (int) $k['important'] ? '<section class="panel"><h2>Thứ hạng thật trên Google</h2><p class="muted">Chưa check. Từ khóa ★ được check mỗi tuần khi đã bật ở tab Từ khóa, hoặc bấm "Check ngay".</p></section>' : '';
+    }
+    $site = pj_site($p);
+    $top  = (array) json_decode((string) $k['serp_top'], true);
+    $h    = '<section class="panel"><div class="panelhead"><h2>Top 10 Google (Serper, ' . e(lc_dt($k['serp_at'], 'd/m/Y')) . ')</h2><span class="hint">Website: ' . ($k['serp_pos'] === null ? 'không có trong top ' . (int) $p['serp_depth'] : '<b>#' . (int) $k['serp_pos'] . '</b>') . '</span></div><table class="pj-mini"><tbody>';
+    foreach ($top as $r) {
+        $mine = $site && pj_is_site((string) ($r[3] ?? ''), (string) $site['domain']);
+        $h   .= '<tr' . ($mine ? ' class="pj-self"' : '') . '><td class="num">' . (int) $r[0] . '</td><td><b>' . e((string) $r[1]) . '</b><small class="cellnote"><a href="' . e((string) ($r[3] ?? '')) . '" target="_blank" rel="noopener noreferrer">' . e(short((string) $r[2], 100)) . ' ↗</a></small></td></tr>';
+    }
+    $h   .= '</tbody></table>';
+    $hist = rows('SELECT day, pos FROM pj_serp WHERE kw_id = ? ORDER BY day DESC LIMIT 12', [$k['id']]);
+    if (count($hist) > 1) {
+        $h .= '<p class="paneltitle pj-gap">Các lần check</p><p class="pj-serphist">' . implode(' · ', array_map(fn($x) => e(pj_d($x['day'], 'd/m')) . ': <b>' . ($x['pos'] === null ? '&gt;' . (int) $p['serp_depth'] : '#' . (int) $x['pos']) . '</b>', $hist)) . '</p>';
+    }
+    return $h . '</section>';
+}
+
+/** Khung "Ai đang ở top 10" ở tab Đối thủ. */
+function pj_rivals_panel(array $p): string
+{
+    $riv = pj_serp_rivals($p);
+    if (!$riv) {
+        return '';
+    }
+    $id   = (int) $p['id'];
+    $have = array_flip(array_column(rows('SELECT domain FROM pj_comps WHERE project_id = ?', [$id]), 'domain'));
+    $h    = '<section class="panel flush"><div class="panelhead pad"><h2>Ai đang ở top 10 các từ khóa ★</h2><span class="hint">Theo lần check thứ hạng thật gần nhất (Serper)</span></div><table class="pj-table"><thead><tr><th>Tên miền</th><th class="num">Số từ khóa có mặt</th><th class="num">Vị trí TB</th><th>Từ khóa</th><th></th></tr></thead><tbody>';
+    foreach (array_slice($riv, 0, 15, true) as $d => [$n, $avg, $kws]) {
+        $h .= '<tr><td><b>' . e($d) . '</b></td><td class="num">' . $n . '</td><td class="num">' . number_format($avg, 1, ',', '') . '</td><td><small class="cellnote">' . e(short(implode(', ', array_unique($kws)), 140)) . '</small></td><td class="pj-acts">'
+            . (isset($have[$d]) ? '<span class="muted">Đang theo dõi</span>' : '<form method="post" action="' . e(pj_url($id, 'competitors')) . '" class="pj-inline">' . csrf_field() . '<input type="hidden" name="act" value="add"><input type="hidden" name="lines" value="' . e($d . ' | Ở top 10 của ' . $n . ' từ khóa ★') . '"><button class="textbtn">+ Theo dõi</button></form>') . '</td></tr>';
+    }
+    return $h . '</tbody></table></section>';
 }

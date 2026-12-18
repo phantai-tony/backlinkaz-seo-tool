@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.34.0 (18/12/2026)
+
+**Thứ hạng thật trên Google qua Serper** cho từ khóa quan trọng của Dự án SEO (tùy chọn, mặc định tắt, có trần credit).
+
+- **Từ khóa ★ (quan trọng):** tab Từ khóa có nút "★ Quan trọng" / "Bỏ ★" cho các từ khóa đã chọn và bộ lọc "★ Quan trọng". Chỉ từ khóa ★ được check thứ hạng thật.
+- **Khung "Thứ hạng thật trên Google (Serper)"** ở tab Từ khóa: bật tự check mỗi tuần, độ sâu Top 10 (1 credit mỗi từ khóa) hoặc Top 20 (hỏi thêm trang 2, thêm 1 credit, khi không thấy website ở trang 1), **trần credit mỗi tháng của dự án** (mặc định 400), số credit đã dùng trong tháng, ước tính credit mỗi tháng, nút "Check ngay các từ khóa ★" (bỏ qua từ khóa vừa check trong 1 giờ).
+- Dùng chung API key ở Cài đặt Serper (Check link & index), theo quốc gia / ngôn ngữ đã đặt ở đó; key hết credit thì tự chuyển key kế tiếp như Check link & index. Chỉ tài khoản được dùng Serper mới thấy phần này.
+- **Bảng từ khóa có cột "Google":** vị trí thật lần check gần nhất (#3, hoặc >10 / >20 khi không có trong độ sâu đã check), thay đổi so với lần trước, ngày check.
+- **Trang một từ khóa:** top 10 Google lần check gần nhất (tên miền, tiêu đề, link; dòng của website được tô), lịch sử các lần check.
+- **Tab Đối thủ, khung "Ai đang ở top 10 các từ khóa ★":** tên miền có mặt ở top 10 nhiều từ khóa ★ nhất, vị trí trung bình, các từ khóa; nút "+ Theo dõi" để thêm thành đối thủ. Bỏ website của dự án và các nền tảng lớn (Facebook, YouTube, TikTok, Wikipedia, Shopee…).
+- Cron check từ khóa ★ quá 7 ngày, tối đa 15 giây mỗi phút, dừng khi tới trần credit của tháng.
+- Cơ sở dữ liệu: APP_SCHEMA 36, bảng `pj_serp`; cột `pj_keywords.important`, `serp_pos`, `serp_prev`, `serp_url`, `serp_at`, `serp_top`; `pj_projects.serp_on`, `serp_depth`, `serp_cap`.
+- Ghi chú về giá: theo các trang so sánh giá bên ngoài (Serper không công bố trên trang công khai), một lượt tìm tới 10 kết quả tốn 1 credit; tool luôn hỏi 10 kết quả mỗi trang.
+- **Đã kiểm tra** với Serper giả lập (độ sâu 10 / 20, trần credit, top 10). **Chưa kiểm tra được:** gọi Serper thật cho thứ hạng.
+
 ## v0.33.0 (18/12/2026)
 
 **Cảnh báo Dự án SEO qua Telegram, bằng một bot riêng của công cụ.**

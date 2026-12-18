@@ -149,6 +149,11 @@ $pj = pj_rank_run(min(15, max(0, $budget - (time() - $started) - 20)));
 if ($pj) {
     echo 'project ranks: ' . $pj . "\n";
 }
+// v0.34.0: thứ hạng thật qua Serper cho từ khóa ★ (mỗi tuần, trong trần credit tháng của từng dự án)
+$ps = pj_serp_run(min(15, max(0, $budget - (time() - $started) - 25)));
+if ($ps) {
+    echo 'project serp: ' . $ps . "\n";
+}
 // v0.33.0: bản tóm tắt Dự án SEO qua Telegram, mỗi ngày một lần sau giờ đã đặt
 $tg = tg_run();
 if ($tg) {

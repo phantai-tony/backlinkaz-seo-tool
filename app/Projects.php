@@ -1188,3 +1188,214 @@ function pj_content_gap(array $p, int $limit = 150): array
     uasort($groups, fn($a, $b) => [count($b['comps']), $b['first']] <=> [count($a['comps']), $a['first']]);
     return array_slice(array_values($groups), 0, $limit);
 }
+
+/* =====================================================================================================
+ * v0.34.0: thứ hạng thật từ Google qua Serper (dùng chung API key ở Cài đặt Serper của Check link & index).
+ * Chỉ check từ khóa đánh dấu "quan trọng", mỗi tuần một lần, có trần credit mỗi tháng cho từng dự án.
+ * Một lượt check trang 1 (10 kết quả) tốn 1 credit; độ sâu 20 hỏi thêm trang 2 khi không thấy website ở trang 1.
+ * Bảng (APP_SCHEMA 36): pj_serp; cột pj_keywords.important, serp_pos, serp_prev, serp_url, serp_at, serp_top;
+ * pj_projects.serp_on, serp_depth, serp_cap.
+ * ===================================================================================================== */
+
+const PJ_SERP_DAYS = 7; // check lại sau số ngày này
+
+function pj4_schema(string $pk, string $tail): array
+{
+    return ["CREATE TABLE IF NOT EXISTS pj_serp (kw_id BIGINT NOT NULL, day DATE NOT NULL, pos INT NULL, url VARCHAR(700) NOT NULL DEFAULT '')$tail"];
+}
+
+function pj4_columns(bool $mysql): array
+{
+    return [
+        'ALTER TABLE pj_keywords ADD COLUMN important TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_pos INT NULL',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_prev INT NULL',
+        "ALTER TABLE pj_keywords ADD COLUMN serp_url VARCHAR(700) NOT NULL DEFAULT ''",
+        'ALTER TABLE pj_keywords ADD COLUMN serp_at DATETIME NULL',
+        'ALTER TABLE pj_keywords ADD COLUMN serp_top ' . ($mysql ? 'MEDIUMTEXT' : 'TEXT') . ' NULL',
+        'ALTER TABLE pj_projects ADD COLUMN serp_on TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE pj_projects ADD COLUMN serp_depth TINYINT NOT NULL DEFAULT 10',
+        'ALTER TABLE pj_projects ADD COLUMN serp_cap INT NOT NULL DEFAULT 400',
+    ];
+}
+
+function pj4_indexes(): array
+{
+    return ['pj_serp_key' => 'CREATE UNIQUE INDEX pj_serp_key ON pj_serp (kw_id, day)'];
+}
+
+/** Credit Serper dự án đã dùng trong tháng (giờ Việt Nam). */
+function pj_serp_used(int $projectId): int
+{
+    return (int) gm_meta('serp:' . $projectId . ':' . substr(pj_today(), 0, 7));
+}
+
+function pj_serp_spend(int $projectId, int $credits): void
+{
+    $k = 'serp:' . $projectId . ':' . substr(pj_today(), 0, 7);
+    gm_meta_set($k, (string) ((int) gm_meta($k) + $credits));
+    lc_key_spend($credits);
+}
+
+/** Tên miền gốc gọn của một link (bỏ www). */
+function pj_dom(string $url): string
+{
+    return (string) preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
+}
+
+/** Link thuộc website (cùng tên miền hoặc tên miền con của nó). */
+function pj_is_site(string $url, string $domain): bool
+{
+    $h = pj_dom($url);
+    return $h === $domain || str_ends_with($h, '.' . $domain);
+}
+
+/** Một trang kết quả Google qua Serper. Trả về [kết quả [[vị trí, link, tiêu đề], …], credit, lỗi, lỗi tài khoản]. */
+function pj_serp_query(string $q, int $page): array
+{
+    $c = lc_cfg();
+    if ($c['api_key'] === '') {
+        return [[], 0, 'Chưa có API key Serper (Cài đặt Serper).', true];
+    }
+    $mock = (string) cfg('serper_mock_base', '');
+    $ch   = curl_init($mock !== '' ? rtrim($mock, '/') . '/serper/search' : LC_SERPER_URL);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER     => ['X-API-KEY: ' . $c['api_key'], 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS     => json_encode(['q' => $q, 'gl' => $c['gl'], 'hl' => $c['hl'], 'num' => 10, 'page' => $page], JSON_UNESCAPED_UNICODE),
+    ]);
+    $body = (string) curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $j = json_decode($body, true);
+    if ($code !== 200 || !is_array($j) || isset($j['error'])) {
+        $msg   = is_array($j) ? (string) ($j['message'] ?? (is_string($j['error'] ?? null) ? $j['error'] : '')) : '';
+        $err   = $code ? 'Serper trả HTTP ' . $code . ($msg !== '' ? ': ' . $msg : '') : 'Không kết nối được Serper';
+        $fatal = in_array($code, [401, 402, 403], true) || ($code === 400 && stripos($msg, 'credit') !== false);
+        return [[], 0, short($err, 200), $fatal];
+    }
+    $out = [];
+    foreach ((array) ($j['organic'] ?? []) as $i => $o) {
+        if (is_array($o) && !empty($o['link'])) {
+            $out[] = [($page - 1) * 10 + count($out) + 1, (string) $o['link'], short((string) ($o['title'] ?? ''), 200)]; // thứ tự trong trang kết quả
+        }
+    }
+    return [$out, max(1, (int) ($j['credits'] ?? 1)), '', false];
+}
+
+/**
+ * Check thứ hạng thật của một từ khóa: trang 1, và trang 2 khi độ sâu là 20 mà chưa thấy website.
+ * Ghi vị trí (null = không có trong độ sâu đã check), URL, top 10 và lịch sử. Trả về [credit, lỗi, lỗi tài khoản].
+ */
+function pj_serp_check(array $p, array $k, string $domain): array
+{
+    $credits = 0;
+    $pos     = null;
+    $url     = '';
+    $top     = [];
+    for ($page = 1; $page <= ((int) $p['serp_depth'] >= 20 ? 2 : 1); $page++) {
+        [$res, $cr, $err, $fatal] = pj_serp_query((string) $k['keyword'], $page);
+        $credits += $cr;
+        if ($err !== '') {
+            if ($fatal && lc_key_failover($err) !== '') {
+                [$res, $cr, $err, $fatal] = pj_serp_query((string) $k['keyword'], $page); // khóa Serper kế tiếp
+                $credits += $cr;
+            }
+            if ($err !== '') {
+                return [$credits, $err, $fatal];
+            }
+        }
+        foreach ($res as [$rp, $link, $title]) {
+            if ($page === 1) {
+                $top[] = [$rp, pj_dom($link), $title, $link];
+            }
+            if ($pos === null && pj_is_site($link, $domain)) {
+                [$pos, $url] = [$rp, $link];
+            }
+        }
+        if ($pos !== null) {
+            break;
+        }
+    }
+    q('UPDATE pj_keywords SET serp_prev = serp_pos, serp_pos = ?, serp_url = ?, serp_at = ?, serp_top = ? WHERE id = ?', [$pos, short($url, 690), now(), json_encode(array_slice($top, 0, 10), JSON_UNESCAPED_UNICODE), $k['id']]);
+    q('DELETE FROM pj_serp WHERE kw_id = ? AND day = ?', [$k['id'], pj_today()]);
+    q('INSERT INTO pj_serp (kw_id, day, pos, url) VALUES (?,?,?,?)', [$k['id'], pj_today(), $pos, short($url, 690)]);
+    return [$credits, '', false];
+}
+
+/** Check các từ khóa quan trọng tới lượt của một dự án, trong trần credit của tháng. Trả về [số từ khóa, credit, lỗi]. */
+function pj_serp_project(array $p, int $seconds, bool $all = false): array
+{
+    $site = pj_site($p);
+    if (!$site) {
+        return [0, 0, 'Dự án chưa gắn website.'];
+    }
+    $old  = gmdate('Y-m-d H:i:s', time() - PJ_SERP_DAYS * 86400 + 3600);
+    // $all (bấm "Check ngay"): mọi từ khóa quan trọng chưa check trong 1 giờ qua; cron: từ khóa quá PJ_SERP_DAYS ngày
+    $kws  = rows('SELECT * FROM pj_keywords WHERE project_id = ? AND important = 1 AND (serp_at IS NULL OR serp_at < ?) ORDER BY serp_at IS NOT NULL, serp_at, id', [$p['id'], $all ? gmdate('Y-m-d H:i:s', time() - 3600) : $old]);
+    $end  = time() + $seconds;
+    $n    = $spent = 0;
+    $per  = (int) $p['serp_depth'] >= 20 ? 2 : 1;
+    foreach ($kws as $k) {
+        if (time() >= $end) {
+            break;
+        }
+        if (pj_serp_used((int) $p['id']) + $per > (int) $p['serp_cap']) {
+            return [$n, $spent, 'Đã tới trần ' . lc_n((int) $p['serp_cap']) . ' credit Serper của tháng cho dự án này.'];
+        }
+        [$cr, $err, $fatal] = pj_serp_check($p, $k, (string) $site['domain']);
+        if ($cr) {
+            pj_serp_spend((int) $p['id'], $cr);
+            $spent += $cr;
+        }
+        if ($err !== '') {
+            return [$n, $spent, $err];
+        }
+        $n++;
+    }
+    return [$n, $spent, ''];
+}
+
+/** Cron: thứ hạng thật cho các dự án đã bật, trong khoảng $seconds giây. */
+function pj_serp_run(int $seconds): int
+{
+    if ($seconds < 3 || lc_cfg()['api_key'] === '') {
+        return 0;
+    }
+    $end = time() + $seconds;
+    $n   = 0;
+    foreach (rows("SELECT * FROM pj_projects WHERE status = 'active' AND serp_on = 1") as $p) {
+        if (time() >= $end) {
+            break;
+        }
+        [$done] = pj_serp_project($p, max(1, $end - time()));
+        $n     += $done;
+    }
+    return $n;
+}
+
+/** Tên miền hay xuất hiện ở top 10 các từ khóa quan trọng: [tên miền => [số lần, vị trí trung bình, [từ khóa…]]]. */
+function pj_serp_rivals(array $p): array
+{
+    $site = pj_site($p);
+    $out  = [];
+    foreach (rows('SELECT keyword, serp_top FROM pj_keywords WHERE project_id = ? AND important = 1 AND serp_top IS NOT NULL', [$p['id']]) as $k) {
+        foreach ((array) json_decode((string) $k['serp_top'], true) as $r) {
+            $d = (string) ($r[1] ?? '');
+            // Bỏ website của dự án và các nền tảng lớn (mạng xã hội, sàn, bách khoa) không phải đối thủ trực tiếp
+            if ($d === '' || ($site && pj_is_site('https://' . $d . '/', (string) $site['domain'])) || preg_match('/(^|\.)(facebook|youtube|tiktok|instagram|linkedin|pinterest|twitter|x|zalo|google|wikipedia|shopee|lazada|tiki|reddit|quora)\.(com|org|vn|me|com\.vn)$/', $d)) {
+                continue;
+            }
+            $out[$d] ??= [0, 0, []];
+            $out[$d][0]++;
+            $out[$d][1] += (int) $r[0];
+            $out[$d][2][] = (string) $k['keyword'];
+        }
+    }
+    foreach ($out as &$v) {
+        $v[1] = $v[1] / max(1, $v[0]);
+    }
+    unset($v);
+    uasort($out, fn($a, $b) => [$b[0], $a[1]] <=> [$a[0], $b[1]]);
+    return $out;
+}

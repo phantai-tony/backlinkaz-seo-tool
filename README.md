@@ -129,6 +129,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.34.0
+
+Merge các pull request theo thứ tự (hoặc chỉ bản này). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 36.
+
+Dùng: Dự án → tab Từ khóa → tích các từ khóa chính → "★ Quan trọng" → khung "Thứ hạng thật trên Google (Serper)": bật, chọn độ sâu, đặt trần credit, Lưu, rồi "Check ngay" để thử.
+
 ## Nâng cấp lên v0.33.0
 
 Merge các pull request theo thứ tự (hoặc chỉ bản này). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 35.

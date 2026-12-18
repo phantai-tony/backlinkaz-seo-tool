@@ -912,6 +912,7 @@ function page_pj_keywords(int $id): void
     $items = array_filter($all, fn($k) => match ($f) {
         'top3', 'top10', 'top30', 'far', 'none' => $band($k) === $f,
         'up'    => ($chg($k) ?? 0) >= 1,
+        'imp'   => (int) $k['important'] === 1,
         'down'  => ($chg($k) ?? 0) <= -1,
         default => true,
     });
@@ -942,7 +943,7 @@ function page_pj_keywords(int $id): void
     }
 
     if ($all) {
-        $cnt = ['' => count($all), 'top3' => 0, 'top10' => 0, 'top30' => 0, 'far' => 0, 'none' => 0, 'up' => 0, 'down' => 0];
+        $cnt = ['' => count($all), 'imp' => count(array_filter($all, fn($k) => (int) $k['important'] === 1)), 'top3' => 0, 'top10' => 0, 'top30' => 0, 'far' => 0, 'none' => 0, 'up' => 0, 'down' => 0];
         foreach ($all as $k) {
             $cnt[$band($k)]++;
             $c = $chg($k);
@@ -950,7 +951,7 @@ function page_pj_keywords(int $id): void
             $cnt['down'] += $c !== null && $c <= -1 ? 1 : 0;
         }
         $seg = '';
-        foreach (['' => 'Tất cả', 'top3' => 'Top 3', 'top10' => '4–10', 'top30' => '11–30', 'far' => 'Sau 30', 'none' => 'Chưa có hiển thị', 'up' => 'Lên hạng', 'down' => 'Xuống hạng'] as $k => $label) {
+        foreach (['' => 'Tất cả', 'imp' => '★ Quan trọng', 'top3' => 'Top 3', 'top10' => '4–10', 'top30' => '11–30', 'far' => 'Sau 30', 'none' => 'Chưa có hiển thị', 'up' => 'Lên hạng', 'down' => 'Xuống hạng'] as $k => $label) {
             $seg .= '<a href="' . e(pj_url($id, 'keywords', array_filter(['f' => $k, 'g' => $grp, 'sort' => $sort === 'pos' ? '' : $sort]))) . '"' . ($k === $f ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($cnt[$k]) . '</span></a>';
         }
         $groups = array_values(array_unique(array_filter(array_column($all, 'grp'))));
@@ -990,10 +991,11 @@ function page_pj_keywords(int $id): void
         };
         $h .= '<form method="post" action="' . e(pj_url($id, 'keywords')) . '" id="kwbulk">' . csrf_field() . '<input type="hidden" name="back" value="' . e($here) . '">'
             . '<div class="bulkbar"><span class="muted">Từ khóa đã chọn:</span><input name="grp" maxlength="78" placeholder="Tên nhóm mới (để trống = bỏ nhóm)" aria-label="Tên nhóm"><button class="btn quiet" name="act" value="group">Đổi nhóm</button>'
+            . '<button class="btn quiet" name="act" value="imp_on" title="Từ khóa quan trọng được check thứ hạng thật trên Google qua Serper mỗi tuần (khi đã bật)">★ Quan trọng</button><button class="btn quiet" name="act" value="imp_off">Bỏ ★</button>'
             . '<button class="btn quiet" name="act" value="delete" data-pj-confirm="Bỏ theo dõi các từ khóa đã chọn? Lịch sử thứ hạng của chúng cũng bị xóa.">Bỏ theo dõi</button>'
             . ($gsc ? '<button class="btn quiet pj-right" name="act" value="sync" formnovalidate title="Hỏi Search Console ngay (bình thường tool tự lấy mỗi ngày)">' . svg_icon('refresh', 16) . 'Cập nhật thứ hạng ngay</button>' : '') . '</div>'
             . '<section class="panel flush"><table class="pj-table pj-ktable"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th>'
-            . '<th>' . $sortLink('kw', 'Từ khóa') . '</th><th class="num">' . $sortLink('pos', 'Vị trí') . '<small class="cellnote pj-thsub">7 ngày</small></th><th class="num">' . $sortLink('chg', 'Đổi') . '</th><th class="num">Tốt nhất<small class="cellnote pj-thsub">90 ngày</small></th>'
+            . '<th>' . $sortLink('kw', 'Từ khóa') . '</th><th class="num">' . $sortLink('pos', 'Vị trí') . '<small class="cellnote pj-thsub">7 ngày</small></th><th class="num" title="Thứ hạng thật trên Google, check qua Serper cho từ khóa ★">Google<small class="cellnote pj-thsub">★ Serper</small></th><th class="num">' . $sortLink('chg', 'Đổi') . '</th><th class="num">Tốt nhất<small class="cellnote pj-thsub">90 ngày</small></th>'
             . '<th class="num">' . $sortLink('clicks', 'Nhấp') . ' / ' . $sortLink('impr', 'hiển thị') . '<small class="cellnote pj-thsub">28 ngày</small></th><th title="Vị trí bình quân từng tuần, 13 tuần gần nhất; đường xanh: tuần cuối tốt hơn tuần đầu">Xu hướng<small class="cellnote pj-thsub">13 tuần</small></th><th>Trang Google đang chọn</th></tr></thead><tbody>';
         foreach ($items as $k) {
             $kid  = (int) $k['id'];
@@ -1016,18 +1018,21 @@ function page_pj_keywords(int $id): void
                 $page = '<span class="muted">–</span>';
             }
             $h .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . $kid . '" aria-label="Chọn ' . e($k['keyword']) . '"></td>'
-                . '<td><a class="pj-kw" href="' . e(pj_url($id, 'keywords/' . $kid)) . '">' . e($k['keyword']) . '</a>' . ($k['grp'] !== '' ? '<small class="cellnote">' . e($k['grp']) . '</small>' : '') . '</td>'
+                . '<td>' . ((int) $k['important'] ? '<span class="pj-star" title="Từ khóa quan trọng">★</span> ' : '') . '<a class="pj-kw" href="' . e(pj_url($id, 'keywords/' . $kid)) . '">' . e($k['keyword']) . '</a>' . ($k['grp'] !== '' ? '<small class="cellnote">' . e($k['grp']) . '</small>' : '') . '</td>'
                 . '<td class="num pj-pos">' . ($k['pos'] !== null ? '<b>' . pj_pos_txt((float) $k['pos']) . '</b>' : ($k['synced_at'] ? '<span class="muted" title="' . ($k['seen_on'] ? 'Lần cuối có hiển thị: ' . e(pj_d($k['seen_on'])) : 'Chưa có lượt hiển thị nào') . '">' . ($k['seen_on'] ? 'Mất hiển thị' : 'Chưa có') . '</span>' : '<span class="muted">Chờ lấy</span>')) . '</td>'
+                . pj_serp_cell($k, (int) $p['serp_depth'])
                 . '<td class="num">' . pj_pos_change($k['pos'] === null ? null : (float) $k['pos'], $k['pos_prev'] === null ? null : (float) $k['pos_prev']) . '</td>'
                 . '<td class="num">' . pj_pos_txt($k['best'] === null ? null : (float) $k['best']) . '</td>'
                 . '<td class="num">' . lc_n((int) $k['clicks28']) . '<small class="cellnote">' . lc_n((int) $k['impr28']) . ' hiển thị</small></td>'
                 . '<td>' . pj_spark($spark[$kid] ?? [], 100) . '</td><td class="urlcell">' . $page . '</td></tr>';
         }
         if (!$items) {
-            $h .= '<tr><td colspan="8" class="muted">Không có từ khóa nào trong mục này.</td></tr>';
+            $h .= '<tr><td colspan="9" class="muted">Không có từ khóa nào trong mục này.</td></tr>';
         }
         $h .= '</tbody></table></section></form>';
     }
+
+    $h .= pj_serp_panel($p);
 
     // Thêm từ khóa
     $h .= '<div class="cols2"><details class="panel lc-add grow2" id="new"' . ($all ? '' : ' open') . '><summary><b>Thêm từ khóa theo dõi</b></summary><form method="post" action="' . e(pj_url($id, 'keywords')) . '">' . csrf_field()
@@ -1121,6 +1126,26 @@ function do_pj_keywords(int $id): never
             [$ok, $note] = pj_rank_sync($p, 25);
             flash($note, $ok ? 'ok' : 'err');
             break;
+        case 'imp_on':
+        case 'imp_off':
+            $ids = array_values(array_filter(array_map('intval', (array) ($_POST['ids'] ?? []))));
+            if ($ids) {
+                q('UPDATE pj_keywords SET important = ? WHERE project_id = ? AND id IN (' . implode(',', $ids) . ')', [$act === 'imp_on' ? 1 : 0, $id]);
+                flash(($act === 'imp_on' ? 'Đã đánh dấu ★ ' : 'Đã bỏ ★ ') . count($ids) . ' từ khóa.');
+            } else {
+                flash('Chưa chọn từ khóa nào.', 'err');
+            }
+            break;
+        case 'serp_save':
+            $depth = (int) ($_POST['serp_depth'] ?? 10) === 20 ? 20 : 10;
+            q('UPDATE pj_projects SET serp_on = ?, serp_depth = ?, serp_cap = ? WHERE id = ?', [!empty($_POST['serp_on']) ? 1 : 0, $depth, max(0, min(100000, (int) ($_POST['serp_cap'] ?? 400))), $id]);
+            flash('Đã lưu cài đặt thứ hạng thật.');
+            break;
+        case 'serp_now':
+            session_release();
+            [$n, $cr, $err] = pj_serp_project(own_project($id), 40, true);
+            flash(!$n && $err === '' ? 'Các từ khóa ★ vừa được check trong 1 giờ qua; chưa check lại để đỡ tốn credit.' : 'Đã check ' . $n . ' từ khóa ★, tốn ' . $cr . ' credit Serper.' . ($err !== '' ? ' Dừng lại: ' . $err : ''), $err !== '' && !$n ? 'err' : 'ok');
+            break;
     }
     pj_redirect($back);
 }
@@ -1166,6 +1191,7 @@ function page_pj_keyword(int $id, int $kid): void
         . '<label>Nhóm<input name="grp" maxlength="78" value="' . e($k['grp']) . '"></label><label>URL mục tiêu<input name="target_url" maxlength="690" value="' . e($k['target_url']) . '" placeholder="https://…" spellcheck="false"><span class="hint">Trang bạn muốn lên với từ khóa này; tool báo khi Google chọn trang khác.</span></label>'
         . '<p class="lc-actions"><button class="btn" name="act" value="save">Lưu</button> <button class="textbtn danger" name="act" value="delete" data-pj-confirm="Bỏ theo dõi từ khóa này? Lịch sử thứ hạng của nó cũng bị xóa.">Bỏ theo dõi</button></p></form></section></div>';
 
+    $h .= pj_serp_detail($p, $k);
     pj_render($k['keyword'], $h, $p, 'keywords');
 }
 
