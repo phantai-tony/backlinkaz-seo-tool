@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.35.1 (18/12/2026)
+
+- **Sửa:** trang Cài đặt hiện hàng loạt dòng `Warning: is_readable(): open_basedir restriction in effect… app/Spell.php on line 44` trên máy chủ bật open_basedir (aaPanel). Công cụ không còn thử đọc thư mục từ điển nằm ngoài open_basedir.
+- Từ điển chính tả đọc thêm ở thư mục riêng `storage/dict` của công cụ. Khi open_basedir chặn `/usr/share/hunspell`, khung Kiểm tra chính tả ở Cài đặt hiện lệnh chép từ điển vào đó.
+
 ## v0.35.0 (18/12/2026)
 
 **Trợ lý AI cho Dự án SEO** (Claude, Messages API của Anthropic). Chỉ chạy khi bấm, có trần token mỗi tháng.

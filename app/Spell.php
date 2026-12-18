@@ -17,10 +17,51 @@ final class Spell
     /** Tên file từ điển theo mã ngôn ngữ chính (phần trước dấu gạch của thuộc tính lang). */
     private const NAMES = ['en' => ['en_US', 'en_GB', 'en_AU', 'en'], 'es' => ['es_ES', 'es_MX', 'es_ANY', 'es']];
 
-    /** Thư mục tìm từ điển. */
+    /** Thư mục riêng của công cụ cho từ điển: dùng khi PHP bị open_basedir chặn đọc /usr/share. */
+    public static function ownDir(): string
+    {
+        return APP_ROOT . '/storage/dict';
+    }
+
+    /** Mọi thư mục tìm từ điển, kể cả thư mục bị open_basedir chặn. */
+    public static function allDirs(): array
+    {
+        return array_values(array_unique(array_merge([self::ownDir()], (array) cfg('dict_dirs', ['/usr/share/hunspell', '/usr/share/myspell', '/usr/share/myspell/dicts']))));
+    }
+
+    /** Thư mục tìm từ điển mà PHP được phép đọc (bỏ thư mục nằm ngoài open_basedir, tránh hàng loạt Warning). */
     public static function dirs(): array
     {
-        return (array) cfg('dict_dirs', ['/usr/share/hunspell', '/usr/share/myspell', '/usr/share/myspell/dicts']);
+        return array_values(array_filter(self::allDirs(), [self::class, 'allowed']));
+    }
+
+    /** Thư mục bị open_basedir chặn (để trang Cài đặt hướng dẫn chép từ điển vào storage/dict). */
+    public static function blocked(): array
+    {
+        return array_values(array_filter(self::allDirs(), fn($d) => !self::allowed($d)));
+    }
+
+    /** Đường dẫn có nằm trong open_basedir không (không đặt open_basedir thì luôn được). */
+    public static function allowed(string $path): bool
+    {
+        $ob = (string) ini_get('open_basedir');
+        if ($ob === '') {
+            return true;
+        }
+        $path = rtrim($path, '/') . '/';
+        foreach (explode(PATH_SEPARATOR, $ob) as $base) {
+            $base = trim($base);
+            if ($base === '') {
+                continue;
+            }
+            if ($base === '.' ) {
+                $base = (string) getcwd();
+            }
+            if (str_starts_with($path, rtrim($base, '/') . '/') || str_starts_with($path, $base)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Ngôn ngữ đã có từ điển: [mã => [tên từ điển…]]. */
@@ -41,8 +82,8 @@ final class Spell
         $out = [];
         foreach (self::NAMES[$lang] ?? [] as $name) {
             foreach (self::dirs() as $d) {
-                if (is_readable("$d/$name.aff") && is_readable("$d/$name.dic") && !isset($out[realpath("$d/$name.dic")])) {
-                    $out[realpath("$d/$name.dic")] = ["$d/$name.aff", "$d/$name.dic"];
+                if (@is_readable("$d/$name.aff") && @is_readable("$d/$name.dic") && !isset($out[(string) realpath("$d/$name.dic")])) {
+                    $out[(string) realpath("$d/$name.dic")] = ["$d/$name.aff", "$d/$name.dic"];
                     break;
                 }
             }
