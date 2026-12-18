@@ -1126,6 +1126,40 @@ function lc_stats(int $batchId): array
 }
 
 /** Nhóm mã trạng thái (Check link): khóa => [nhãn, màu]. */
+/**
+ * Các cột xếp được ở trang lô: khóa trên URL => [biểu thức ORDER BY, chiều mặc định khi bấm lần đầu, điều kiện "chưa có số liệu" (xếp cuối) hoặc ''].
+ * - code: lỗi không kết nối được (mã 0) coi như nặng nhất, nên xếp giảm dần là lỗi kết nối, 5xx, 4xx, 3xx rồi 2xx.
+ * - index: theo ý nghĩa kết quả, từ tốt tới xấu: đã index, chưa index, noindex, chuyển hướng, link chết, không check, lỗi kiểm tra, đang chờ.
+ * - link: theo chữ hiển thị (bỏ http://, https://), không phân biệt hoa thường.
+ */
+const LC_SORTS = [
+    'link'    => ["LOWER(REPLACE(REPLACE(url, 'https://', ''), 'http://', ''))", 'asc', ''],
+    'code'    => ['CASE WHEN first_code < 100 THEN 999 ELSE first_code END', 'desc', 'first_code IS NULL'],
+    'index'   => ["CASE verdict WHEN 'indexed' THEN 1 WHEN 'not_indexed' THEN 2 WHEN 'noindex' THEN 3 WHEN 'redirect' THEN 4 WHEN 'dead' THEN 5 WHEN 'unchecked' THEN 6 WHEN 'error' THEN 7 ELSE 8 END", 'asc', ''],
+    'site'    => ['link_found', 'desc', 'link_found IS NULL'],
+    'checked' => ['last_checked_at', 'desc', 'last_checked_at IS NULL'],
+];
+
+/** [khóa cột, chiều] hợp lệ từ tham số URL. Khóa rỗng là thứ tự nhập. Thiếu chiều thì lấy chiều mặc định của cột. */
+function lc_sort_from(mixed $sort, mixed $dir): array
+{
+    $sort = is_string($sort) && isset(LC_SORTS[$sort]) ? $sort : '';
+    $dir  = in_array($dir, ['asc', 'desc'], true) ? (string)$dir : ($sort !== '' ? LC_SORTS[$sort][1] : 'asc');
+    return [$sort, $dir];
+}
+
+/**
+ * Mệnh đề ORDER BY cho bảng link của một lô và tệp xuất. Dòng chưa có số liệu ở cột đang xếp luôn nằm cuối, dù xếp tăng hay giảm;
+ * hai dòng bằng nhau giữ thứ tự nhập. Chỉ ghép biểu thức lấy từ LC_SORTS, không ghép chữ từ URL.
+ */
+function lc_order(string $sort, string $dir = ''): string
+{
+    [$sort, $dir] = lc_sort_from($sort, $dir);
+    if ($sort === '') return $dir === 'desc' ? 'sort DESC, id DESC' : 'sort, id';
+    [$expr, , $empty] = LC_SORTS[$sort];
+    return ($empty !== '' ? "($empty), " : '') . $expr . ($dir === 'asc' ? ' ASC' : ' DESC') . ($sort === 'site' ? ', link_rel' : '') . ', sort, id';
+}
+
 const LC_STATUS_CLASSES = ['2xx' => ['2xx · Hoạt động', 'good'], '3xx' => ['3xx · Chuyển hướng', 'info'], '4xx' => ['4xx · Lỗi / bị chặn', 'serious'],
     '5xx' => ['5xx · Lỗi máy chủ', 'critical'], 'err' => ['Không kết nối được', 'critical']];
 const LC_SC_SQL = "CASE WHEN first_code IS NULL THEN '' WHEN first_code < 100 THEN 'err' WHEN first_code < 300 THEN '2xx' WHEN first_code < 400 THEN '3xx' WHEN first_code < 500 THEN '4xx' ELSE '5xx' END";

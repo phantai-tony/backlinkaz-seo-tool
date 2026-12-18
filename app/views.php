@@ -107,6 +107,22 @@ function app_sidebar(array $user, string $nav): string
 }
 
 /** Thanh trên cùng: nút mở menu (điện thoại), tìm kiếm, Tạo mới, ngôn ngữ, tài khoản. */
+/**
+ * Nút sắp xếp ở tiêu đề cột của bảng: nhãn + biểu tượng hai mũi tên (CSS .sr-sort). Dùng ở Phân tích tên miền và Check link & index.
+ * $dir: '' khi bảng chưa xếp theo cột này; 'asc' hoặc 'desc' khi đang xếp theo cột này. $say: câu cho chú thích và trình đọc màn hình.
+ */
+function sort_button(string $label, string $href, string $dir, string $say, string $title = ''): string
+{
+    return '<a class="sr-sort' . ($dir !== '' ? ' on ' . $dir : '') . '" href="' . e($href) . '" title="' . e(($title !== '' ? $title . '. ' : '') . $say) . '" aria-label="' . e($say) . '">'
+        . '<span class="sr-lab">' . e($label) . '</span><svg class="sr-ico" viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><path class="up" d="M4 1l3.5 4.5h-7z"/><path class="dn" d="M4 13L.5 8.5h7z"/></svg></a>';
+}
+
+/** Câu chú thích của một nút sắp xếp: đang xếp thế nào, lần bấm kế tiếp xếp ra sao. */
+function sort_say(string $name, bool $on, string $dir, string $next): string
+{
+    return ($on ? 'Đang xếp theo ' . $name . ($dir === 'asc' ? ', tăng dần' : ', giảm dần') . '. Bấm để xếp ' : 'Bấm để xếp theo ' . $name . ', ') . ($next === 'asc' ? 'tăng dần' : 'giảm dần');
+}
+
 function app_topbar(array $user): string
 {
     $q   = (string) ($_GET['q'] ?? '');

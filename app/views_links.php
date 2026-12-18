@@ -197,6 +197,35 @@ function lc_mode_field(string $mode, bool $noKey): string
     return $h . '</fieldset>';
 }
 
+/** Cách đang xem trang lô (bộ lọc kết quả, nhóm mã, cột xếp, chiều), đọc từ $_GET hoặc $_POST và đã kiểm tra hợp lệ. */
+function lc_view(array $src): array
+{
+    $v            = is_string($src['v'] ?? null) ? $src['v'] : '';
+    $sc           = is_string($src['sc'] ?? null) ? $src['sc'] : '';
+    [$sort, $dir] = lc_sort_from($src['sort'] ?? '', $src['dir'] ?? '');
+    return ['v' => isset(LC_VERDICTS[$v]) ? $v : '', 'sc' => isset(LC_STATUS_CLASSES[$sc]) ? $sc : '', 'sort' => $sort, 'dir' => $dir];
+}
+
+/** Tham số URL của một cách xem; $over thay một phần (vd. ['v' => 'dead'], ['p' => 2]). Giá trị mặc định được bỏ để đường dẫn ngắn. */
+function lc_view_query(array $view, array $over = []): array
+{
+    $page = $over['p'] ?? null;
+    unset($over['p']);
+    $view = array_merge($view, $over);
+    $def  = $view['sort'] !== '' ? LC_SORTS[$view['sort']][1] : 'asc';
+    return array_filter(['v' => $view['v'], 'sc' => $view['sc'], 'sort' => $view['sort'], 'dir' => $view['dir'] !== $def ? $view['dir'] : '', 'p' => $page], fn($x) => $x !== '' && $x !== null);
+}
+
+/** Các ô ẩn mang cách đang xem theo form, để sau thao tác quay lại đúng bộ lọc và cách xếp. */
+function lc_view_inputs(array $view): string
+{
+    $h = '';
+    foreach (['v', 'sc', 'sort', 'dir'] as $k) {
+        $h .= '<input type="hidden" name="' . $k . '" value="' . e($view[$k]) . '">';
+    }
+    return $h;
+}
+
 /** Câu hỏi xác nhận trước khi xóa một lô: nói rõ mất gì và không hoàn tác được. */
 function lc_delete_ask(string $name, int $links, bool $shared): string
 {
@@ -333,20 +362,19 @@ function page_lc_batch(int $id): void
     $s      = lc_stats($id);
     $state  = lc_state();
     $mode   = lc_index_mode($b);
-    $v      = (string) ($_GET['v'] ?? '');
-    $v      = isset(LC_VERDICTS[$v]) ? $v : '';
-    $sc     = (string) ($_GET['sc'] ?? '');
-    $sc     = isset(LC_STATUS_CLASSES[$sc]) ? $sc : '';
+    $view   = lc_view($_GET);
+    $v      = $view['v'];
+    $sc     = $view['sc'];
     $per    = 200;
     $page   = max(1, (int) ($_GET['p'] ?? 1));
     $w      = 'batch_id = :b' . ($v !== '' ? ' AND verdict = :v' : '') . ($sc !== '' ? ' AND ' . LC_SC_SQL . ' = :sc' : '');
     $p      = ['b' => $id] + ($v !== '' ? ['v' => $v] : []) + ($sc !== '' ? ['sc' => $sc] : []);
     $n      = $sc !== '' ? (int) val("SELECT COUNT(*) FROM lc_links WHERE $w", $p) : ($v !== '' ? $s[$v] : $s['total']);
-    $links  = rows("SELECT * FROM lc_links WHERE $w ORDER BY sort, id LIMIT $per OFFSET " . (($page - 1) * $per), $p);
+    $links  = rows("SELECT * FROM lc_links WHERE $w ORDER BY " . lc_order($view['sort'], $view['dir']) . " LIMIT $per OFFSET " . (($page - 1) * $per), $p);
     $hasT   = (string) $b['target_domain'] !== '';
     $running = $s['queue'] > 0 && ($c['api_key'] !== '' || $mode === 'none');
     $share  = $b['share_token'] ? url('/lr/' . $b['share_token']) : '';
-    $vlink  = fn(?string $vv) => lc_url($id, '', array_filter(['v' => $vv, 'sc' => $sc ?: null]));
+    $vlink  = fn(?string $vv) => lc_url($id, '', lc_view_query($view, ['v' => (string) $vv]));
 
     $sub = '<p class="sub">' . implode(' · ', array_filter([
         (string) $b['client'] !== '' ? 'Khách: ' . e($b['client']) : '',
@@ -357,7 +385,8 @@ function page_lc_batch(int $id): void
         'Đã dùng ' . lc_n($s['queries']) . ' truy vấn Serper',
     ])) . '</p>';
     $ask     = lc_delete_ask((string) $b['name'], (int) $s['total'], (string) ($b['share_token'] ?? '') !== '');
-    $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'])) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'])) . '">Xuất CSV</a>'
+    $sortq   = array_intersect_key(lc_view_query($view), ['sort' => 1, 'dir' => 1]); // tệp xuất theo đúng cột và chiều đang xem (vẫn gồm mọi link của lô)
+    $actions = '<a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'xlsx'] + $sortq)) . '">Xuất Excel</a><a class="btn quiet" href="' . e(lc_url($id, '/export', ['fmt' => 'csv'] + $sortq)) . '">Xuất CSV</a>'
         . '<form method="post" action="' . e(lc_url($id, '/delete')) . '" class="lc-headform" data-confirm="' . e($ask) . '">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lô</button></form>';
 
     $h = '';
@@ -366,7 +395,7 @@ function page_lc_batch(int $id): void
     }
     if ($running) {
         $done = $s['total'] - $s['queue'];
-        $h   .= '<div class="panel scan" data-lc-run="' . e(lc_url($id, '/tick')) . '" data-csrf="' . e(csrf_token()) . '" data-total="' . (int) $s['total'] . '" data-v="' . e($v) . '">'
+        $h   .= '<div class="panel scan" data-lc-run="' . e(lc_url($id, '/tick')) . '" data-csrf="' . e(csrf_token()) . '" data-total="' . (int) $s['total'] . '" data-v="' . e($v) . '" data-sc="' . e($sc) . '" data-sort="' . e($view['sort']) . '" data-dir="' . e($view['dir']) . '">'
             . '<div class="scanhead"><b data-lc-text>Đang check ' . lc_n($done) . '/' . lc_n($s['total']) . ' link…</b></div>'
             . '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' . (int) $s['total'] . '" aria-valuenow="' . (int) $done . '"><span data-lc-fill style="width:' . ($s['total'] ? e(number_format(100 * $done / $s['total'], 1, '.', '')) : 0) . '%"></span></div>'
             . '<p class="hint">Cứ để trang mở, kết quả hiện dần bên dưới. Đóng trang thì công cụ vẫn chạy nền (mỗi phút một lượt).</p><p class="flash warn" data-lc-error hidden></p></div>';
@@ -375,18 +404,18 @@ function page_lc_batch(int $id): void
     }
     $h .= '<div data-lc-kpis>' . lc_kpis_html($s) . '</div>';
 
-    $h .= '<div class="toolbar"><div class="seg-control" aria-label="Lọc theo mã trạng thái"><a href="' . e(lc_url($id, '', array_filter(['v' => $v ?: null]))) . '"' . ($sc === '' ? ' class="on"' : '') . '>Mọi mã</a>';
+    $h .= '<div class="toolbar"><div class="seg-control" aria-label="Lọc theo mã trạng thái"><a href="' . e(lc_url($id, '', lc_view_query($view, ['sc' => '']))) . '"' . ($sc === '' ? ' class="on"' : '') . '>Mọi mã</a>';
     foreach (LC_STATUS_CLASSES as $k => [$label]) {
         if (!$s['sc'][$k] && $sc !== $k) {
             continue;
         }
-        $h .= '<a href="' . e(lc_url($id, '', array_filter(['sc' => $k, 'v' => $v ?: null]))) . '"' . ($sc === $k ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($s['sc'][$k]) . '</span></a>';
+        $h .= '<a href="' . e(lc_url($id, '', lc_view_query($view, ['sc' => $k]))) . '"' . ($sc === $k ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n($s['sc'][$k]) . '</span></a>';
     }
     $h .= '</div></div>';
     $h .= '<div class="toolbar"><nav class="seg-control" aria-label="Lọc theo kết quả" data-lc-tabs>' . lc_tabs_html($vlink, $s, $v) . '</nav></div>';
 
     if (!$running && $s['total'] - $s['pending'] > 0) {
-        $h .= '<form method="post" action="' . e(lc_url($id, '/recheck')) . '" class="panel lc-groups" data-lc-groups>' . csrf_field() . '<input type="hidden" name="scope" value="groups"><input type="hidden" name="v" value="' . e($v) . '">'
+        $h .= '<form method="post" action="' . e(lc_url($id, '/recheck')) . '" class="panel lc-groups" data-lc-groups>' . csrf_field() . '<input type="hidden" name="scope" value="groups">' . lc_view_inputs($view)
             . '<fieldset class="radios"><legend>Check lại hoặc xóa theo nhóm kết quả</legend>';
         foreach (LC_VERDICTS as $key => [$label]) {
             if ($key === 'pending' || !$s[$key]) {
@@ -404,8 +433,8 @@ function page_lc_batch(int $id): void
     }
 
     $h .= '<form method="post" action="' . e(lc_url($id, '/recheck')) . '" data-lc-bulk data-verdict-url="' . e(lc_url($id, '/verdict')) . '">' . csrf_field()
-        . '<input type="hidden" name="scope" value="picked"><input type="hidden" name="v" value="' . e($v) . '"><input type="hidden" name="page" value="' . $page . '">'
-        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, đánh dấu kết quả hoặc xóa nhiều link. Cột “Check tay” mở Google với truy vấn <code>site:</code>; thấy khác thì bấm vào nhãn ở cột Index để sửa.</span>'
+        . '<input type="hidden" name="scope" value="picked">' . lc_view_inputs($view) . '<input type="hidden" name="page" value="' . $page . '">'
+        . '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để check lại, đánh dấu kết quả hoặc xóa nhiều link. Cột “Check tay” mở Google với truy vấn <code>site:</code>; thấy khác thì bấm vào nhãn ở cột Index để sửa. Bấm nút ở tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều.</span>'
         . '<span class="lc-on">Đã chọn <b data-lc-picked>0</b> link.</span>'
         . '<button class="btn" type="submit" data-lc-bulk-apply disabled>Check lại link đã chọn</button>'
         . '<span class="lc-on lc-inline">Hoặc đánh dấu là <select name="set_verdict" data-lc-bulk-verdict><option value="">— Chọn kết quả —</option>';
@@ -414,11 +443,20 @@ function page_lc_batch(int $id): void
     }
     $h .= '<option value="auto">↺ Bỏ sửa tay (theo công cụ)</option></select> <button class="btn quiet" type="submit" formaction="' . e(lc_url($id, '/verdict')) . '" data-lc-bulk-set disabled>Áp dụng</button></span>'
         . '<button class="btn quiet lc-danger lc-on" type="submit" formaction="' . e(lc_url($id, '/remove')) . '" data-lc-bulk-del disabled>Xóa link đã chọn</button></div>';
-    $h .= '<section class="panel flush"><table class="lc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả link trên trang này"></th><th class="num">#</th><th>Link</th>'
-        . '<th title="Mã trạng thái khi mở link như trình duyệt; có chuyển hướng thì hiện từng bước tới trang đích">Mã trạng thái</th>'
-        . '<th title="Google đã index link này chưa">Index</th><th title="Mở Google với truy vấn site: của link để tự kiểm tra">Check tay</th>'
-        . ($hasT ? '<th title="Trang còn link trỏ về ' . e($b['target_domain']) . ' không">Link về site</th>' : '')
-        . '<th title="Lần check gần nhất (giờ Việt Nam). Rê chuột vào từng ô để xem ngày tự check lại.">Đã check</th><th>Xóa</th></tr></thead><tbody>';
+    // Tiêu đề cột là nút sắp xếp: bấm cột đang xếp thì đổi chiều, bấm cột khác thì xếp theo chiều mặc định của cột đó; bấm # để về thứ tự nhập
+    $th = function (string $key, string $label, string $title = '', string $cls = '') use ($view, $id): string {
+        $on   = $key === $view['sort'];
+        $next = $on ? ($view['dir'] === 'asc' ? 'desc' : 'asc') : ($key !== '' ? LC_SORTS[$key][1] : 'asc');
+        return '<th' . ($cls !== '' ? ' class="' . $cls . '"' : '') . ($on ? ' aria-sort="' . ($view['dir'] === 'asc' ? 'ascending' : 'descending') . '"' : '') . '>'
+            . sort_button($label, lc_url($id, '', lc_view_query($view, ['sort' => $key, 'dir' => $next])), $on ? $view['dir'] : '', sort_say($key === '' ? 'thứ tự nhập' : $label, $on, $view['dir'], $next), $title) . '</th>';
+    };
+    $h .= '<section class="panel flush"><table class="lc-table lc-sortable"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả link trên trang này"></th>'
+        . $th('', '#', 'Thứ tự nhập', 'num') . $th('link', 'Link', 'Xếp theo chữ của link, không tính http:// và https://')
+        . $th('code', 'Mã trạng thái', 'Mã trạng thái khi mở link như trình duyệt; có chuyển hướng thì hiện từng bước tới trang đích. Xếp giảm dần: lỗi kết nối, 5xx, 4xx, 3xx rồi 2xx')
+        . $th('index', 'Index', 'Google đã index link này chưa. Xếp tăng dần: đã index, chưa index, noindex, chuyển hướng, link chết, không check')
+        . '<th title="Mở Google với truy vấn site: của link để tự kiểm tra">Check tay</th>'
+        . ($hasT ? $th('site', 'Link về site', 'Trang còn link trỏ về ' . $b['target_domain'] . ' không. Xếp giảm dần: có link (dofollow trước), rồi không thấy') : '')
+        . $th('checked', 'Đã check', 'Lần check gần nhất (giờ Việt Nam). Rê chuột vào từng ô để xem ngày tự check lại') . '<th>Xóa</th></tr></thead><tbody>';
     foreach ($links as $i => $l) {
         $no = ($page - 1) * $per + $i + 1;
         $h .= '<tr data-lc-row="' . (int) $l['id'] . '" data-no="' . $no . '">' . lc_row_html($l, $b, $no) . '</tr>';
@@ -427,7 +465,7 @@ function page_lc_batch(int $id): void
         $h .= '<tr><td colspan="' . (8 + ($hasT ? 1 : 0)) . '" class="muted">Không có link nào ở mục này.</td></tr>';
     }
     $h .= '</tbody></table></section></form>';
-    $h .= lc_pager($n, $page, $per, fn(int $pg) => lc_url($id, '', array_filter(['v' => $v ?: null, 'sc' => $sc ?: null, 'p' => $pg > 1 ? $pg : null])));
+    $h .= lc_pager($n, $page, $per, fn(int $pg) => lc_url($id, '', lc_view_query($view, ['p' => $pg > 1 ? $pg : null])));
 
     // Báo cáo khách + thông tin lô
     $h .= '<div class="cols lc-manage"><section class="panel"><h2>Link báo cáo gửi khách</h2>';
@@ -496,21 +534,20 @@ function do_lc_tick(int $id): never
         }
     }
     $s              = lc_stats($id);
-    $v              = (string) ($_POST['v'] ?? '');
+    $view           = lc_view($_POST);
     $out['pending'] = $s['queue'];
     $out['total']   = $s['total'];
     $out['kpis']    = lc_kpis_html($s);
-    $out['tabs']    = lc_tabs_html(fn(?string $vv) => lc_url($id, '', array_filter(['v' => $vv])), $s, isset(LC_VERDICTS[$v]) ? $v : '');
+    $out['tabs']    = lc_tabs_html(fn(?string $vv) => lc_url($id, '', lc_view_query($view, ['v' => (string) $vv])), $s, $view['v']);
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-/** Địa chỉ quay lại trang lô sau một thao tác (giữ bộ lọc và trang đang xem). */
+/** Địa chỉ quay lại trang lô sau một thao tác (giữ bộ lọc, cách xếp và trang đang xem). */
 function lc_back(int $id, bool $keepPage = true): array
 {
-    $v = (string) ($_POST['v'] ?? '');
     $p = (int) ($_POST['page'] ?? 1);
-    return array_filter(['v' => isset(LC_VERDICTS[$v]) ? $v : null, 'p' => $keepPage && $p > 1 ? $p : null]);
+    return lc_view_query(lc_view($_POST), ['p' => $keepPage && $p > 1 ? $p : null]);
 }
 
 /** Số id dòng đã tick (chỉ nhận số nguyên). */
@@ -572,10 +609,10 @@ function do_lc_verdict(int $id): never
     if ($ajax) {
         header('Content-Type: application/json; charset=utf-8');
         $l = row('SELECT * FROM lc_links WHERE id = ? AND batch_id = ?', [(int) ($_POST['link'] ?? 0), $id]);
-        $s = lc_stats($id);
-        $v = (string) ($_POST['v'] ?? '');
+        $s    = lc_stats($id);
+        $view = lc_view($_POST);
         echo json_encode(['ok' => (bool) $n, 'row' => $l ? lc_row_html($l, $b, 0) : '', 'kpis' => lc_kpis_html($s),
-            'tabs' => lc_tabs_html(fn(?string $vv) => lc_url($id, '', array_filter(['v' => $vv])), $s, isset(LC_VERDICTS[$v]) ? $v : '')], JSON_UNESCAPED_UNICODE);
+            'tabs' => lc_tabs_html(fn(?string $vv) => lc_url($id, '', lc_view_query($view, ['v' => (string) $vv])), $s, $view['v'])], JSON_UNESCAPED_UNICODE);
         exit;
     }
     if ($verdict === '') {
@@ -713,7 +750,8 @@ function do_lc_export(int $id): never
     lc_require();
     $b = lc_batch($id);
     session_release();
-    $links = rows('SELECT * FROM lc_links WHERE batch_id = ? ORDER BY sort, id', [$id]);
+    $view  = lc_view($_GET);
+    $links = rows('SELECT * FROM lc_links WHERE batch_id = ? ORDER BY ' . lc_order($view['sort'], $view['dir']), [$id]);
     if (($_GET['fmt'] ?? '') === 'csv') {
         lc_export_csv($b, $links, true, lc_filename($b));
     }

@@ -123,6 +123,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.29.2
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.29.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Không đổi cơ sở dữ liệu.
+
+Check link & index: trong từng lô, bấm nút ở tiêu đề cột (#, Link, Mã trạng thái, Index, Link về site, Đã check) để sắp xếp, bấm lần nữa để đổi chiều. Bộ lọc, chuyển trang và tệp xuất giữ cách xếp đang xem.
+
 ## Nâng cấp lên v0.29.1
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.29.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS và JS). Không đổi cơ sở dữ liệu.
