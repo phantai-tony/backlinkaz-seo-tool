@@ -28,13 +28,14 @@ function pj_tabs(array $p, string $tab): string
     $links = (int) val('SELECT COUNT(*) FROM pj_links WHERE project_id = ?', [$id]);
     $items = [
         'overview' => ['Tổng quan', pj_url($id), ''],
-        'phases'   => ['Giai đoạn & KPI', pj_url($id, 'phases'), ''],
-        'tasks'    => ['Việc cần làm', pj_url($id, 'tasks'), $open],
+        'phases'   => ['Giai đoạn', pj_url($id, 'phases'), ''],
+        'tasks'    => ['Việc', pj_url($id, 'tasks'), $open],
         'content'  => ['Content', pj_url($id, 'content'), $cont],
         'keywords' => ['Từ khóa', pj_url($id, 'keywords'), $kw],
-        'links'    => ['Backlink & tài sản', pj_url($id, 'links'), $links],
+        'comps'    => ['Đối thủ', pj_url($id, 'competitors'), (int) val('SELECT COUNT(*) FROM pj_comps WHERE project_id = ?', [$id])],
+        'links'    => ['Backlink', pj_url($id, 'links'), $links],
         'costs'    => ['Chi phí', pj_url($id, 'costs'), ''],
-        'edit'     => ['Thông tin dự án', pj_url($id, 'edit'), ''],
+        'edit'     => ['Thông tin', pj_url($id, 'edit'), ''],
     ];
     $h = '<nav class="tabs site-tabs" aria-label="Mục của dự án">';
     foreach ($items as $k => [$label, $href, $n]) {

@@ -22,11 +22,10 @@ function sr_num(mixed $v): string
 /** Câu về số credit còn lại theo lần hỏi tài khoản gần nhất. */
 function sr_credit_line(): string
 {
-    $left = sr_credits_left();
-    $j    = json_decode((string) gm_meta('sr:account'), true);
-    $at   = is_array($j) && !empty($j['at']) ? ' (theo lần kiểm tra ' . e(lc_dt((string) $j['at'])) . ')' : '';
-    $used = (int) gm_meta('sr:spent');
-    return ($left !== null ? 'SE Ranking báo còn <b>' . lc_n($left) . '</b> credit' . $at . '. ' : '') . 'Công cụ đã dùng khoảng <b>' . lc_n($used) . '</b> credit từ trước tới nay.';
+    $left  = sr_credits_left();
+    $alive = count(sr_keys_alive());
+    $used  = (int) gm_meta('sr:spent');
+    return ($left !== null ? 'Các tài khoản SE Ranking còn dùng được (' . $alive . ') còn tổng cộng <b>' . lc_n($left) . '</b> credit theo lần kiểm tra gần nhất. ' : '') . 'Công cụ đã dùng khoảng <b>' . lc_n($used) . '</b> credit từ trước tới nay.';
 }
 
 /** Thông báo khi chưa có khóa hoặc API đang từ chối. */
@@ -41,9 +40,7 @@ function sr_hold_html(array $user): string
     $set = $user['is_admin'] ? ' <a href="' . e(url('/settings/seranking')) . '">Mở Cài đặt SE Ranking</a>.' : ' Quản trị viên là người xử lý ở Cài đặt SE Ranking.';
     $txt = match ($hold) {
         'nokey'  => '<b>Chưa có API key của SE Ranking.</b> Công cụ chưa lấy được dữ liệu.' . $set,
-        'key'    => '<b>SE Ranking không nhận API key</b> (' . $msg . '). Các lô đã dừng.' . $set,
-        'funds'  => '<b>Tài khoản SE Ranking đã hết credit</b> (' . $msg . '). Các lô đã dừng, kết quả đã lấy vẫn giữ nguyên.' . $set,
-        'access' => '<b>Tài khoản SE Ranking chưa có quyền dùng Data API</b> (' . $msg . '). Các lô đã dừng.' . $set,
+        'key', 'funds', 'access' => '<b>Không còn tài khoản SE Ranking nào dùng được</b>: ' . e(implode('; ', array_map(fn($k) => $k['label'] . ' ' . (SR_DEAD[$k['dead']] ?? $k['dead']), sr_keys()))) . '. Các lô đã dừng, kết quả đã lấy vẫn giữ nguyên. Thêm tài khoản khác hoặc nạp thêm credit rồi bấm "Dùng lại".' . $set,
         'down'   => '<b>SE Ranking đang lỗi hoặc không kết nối được</b> (' . $msg . '). Các lô nghỉ tới ' . e(gmdate('H:i', (int) ($st['until'] ?? time()) + 7 * 3600)) . ' rồi tự thử lại.',
         default  => '<b>SE Ranking báo gọi quá nhanh.</b> Các lô nghỉ tới ' . e(gmdate('H:i', (int) ($st['until'] ?? time()) + 7 * 3600)) . ' rồi tự chạy tiếp.',
     };
@@ -82,10 +79,6 @@ function sr_price_note(): string
         . 'Tên miền đã lấy trong ' . SR_FRESH_DAYS . ' ngày gần đây được dùng lại, không tốn credit.';
 }
 
-function sr_max_credits(): int
-{
-    return max(100, min(5_000_000, (int) setting('sr_max_credits', '30000')));
-}
 
 function sr_want_from_post(): int
 {
@@ -328,6 +321,8 @@ function do_sr_export(int $id): never
 
 /* ---------- Cài đặt (quản trị viên) ---------- */
 
+const SR_DEAD = ['funds' => 'hết credit', 'key' => 'khóa sai hoặc đã bị xóa', 'access' => 'chưa có quyền Data API'];
+
 function page_sr_settings(): void
 {
     $user = require_login();
@@ -335,35 +330,42 @@ function page_sr_settings(): void
         render('Cài đặt SE Ranking', '<section class="panel empty"><h2>Chỉ quản trị viên xem được trang này</h2></section>', ['nav' => 'settings']);
         return;
     }
-    $on = sr_enabled();
-    $h  = cron_note() . sr_hold_html($user);
-    $h .= '<section class="panel"><h2>API key của SE Ranking</h2><form method="post" action="' . e(url('/settings/seranking')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
-        . '<p class="hint">Lấy khóa trong tài khoản SE Ranking, mục API, loại <b>Data API</b>. Tài khoản dùng thử 14 ngày có sẵn 100.000 credit và giới hạn 1 yêu cầu mỗi giây. Khóa được mã hóa khi lưu và không hiển thị lại; đừng gửi khóa qua chat hay email.</p>'
-        . '<label>API key<input type="password" name="sr_key" placeholder="' . ($on ? 'Đã lưu. Để trống nếu không đổi' : 'Dán Data API key') . '" autocomplete="new-password"></label>'
-        . ($on ? '<label class="chk"><input type="checkbox" name="clear_key" value="1"> Xóa API key đã lưu (tắt công cụ Phân tích tên miền)</label>' : '')
-        . '<label>Số credit tối đa cho một lô<input type="number" name="sr_max_credits" min="100" max="5000000" value="' . sr_max_credits() . '"><span class="hint">Chặn việc dán nhầm một danh sách quá dài. ' . e(sr_price_note()) . '</span></label>'
-        . '<p class="lc-actions"><button class="btn">Lưu</button></p></form></section>';
-    if ($on) {
-        $j    = json_decode((string) gm_meta('sr:account'), true);
-        $data = is_array($j['data'] ?? null) ? sr_flat($j['data']) : [];
-        $h   .= '<section class="panel"><h2>Tài khoản và số dư</h2><p>' . sr_credit_line() . '</p>';
-        if ($data) {
-            $h .= '<p class="hint">SE Ranking trả về lúc ' . e(lc_dt((string) $j['at'])) . ':</p><ul class="gm-facts">';
-            foreach (array_slice($data, 0, 24, true) as $k => $v) {
-                $h .= '<li>' . e((string) $k) . ': <b>' . e(short((string) $v, 80)) . '</b></li>';
-            }
-            $h .= '</ul>';
+    $keys   = sr_keys();
+    $active = sr_active();
+    $h      = cron_note() . sr_hold_html($user);
+    $h     .= '<section class="panel"><div class="panelhead"><h2>Tài khoản SE Ranking</h2><span class="hint">' . count($keys) . ' tài khoản · ' . count(sr_keys_alive()) . ' còn dùng được</span></div>'
+        . '<p class="hint">Công cụ dùng tài khoản đầu tiên còn dùng được. Khi tài khoản đó hết credit, sai khóa hay không có quyền Data API, công cụ tự chuyển sang tài khoản kế tiếp và chạy tiếp, không cần bấm gì. Mỗi ngày công cụ hỏi lại số dư (không tốn credit) của tài khoản đã hết credit; khi có credit trở lại thì dùng lại tài khoản đó.</p>';
+    if ($keys) {
+        $h .= '<table class="pj-table sr-keys"><thead><tr><th>#</th><th>Tài khoản</th><th>Tình trạng</th><th class="num">Credit còn</th><th class="num">Công cụ đã dùng</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+        foreach ($keys as $i => $k) {
+            $id   = (string) $k['id'];
+            $info = sr_account_info($id);
+            $left = sr_credits_left_key($id);
+            $st   = (string) ($k['dead'] ?? '') !== '' ? lc_badge(ucfirst(SR_DEAD[$k['dead']] ?? $k['dead']), 'critical') . '<small class="cellnote">' . e(short((string) $k['dead_msg'], 120)) . ' · ' . e(lc_dt((string) $k['dead_at'])) . '</small>'
+                : ($active && $active['id'] === $id ? lc_badge('Đang dùng', 'good') : lc_badge('Dự phòng', 'info'));
+            $form = fn(string $act, string $label, string $cls, string $confirm = '') => '<form method="post" action="' . e(url('/settings/seranking')) . '" class="pj-inline">' . csrf_field() . '<input type="hidden" name="action" value="' . $act . '"><input type="hidden" name="id" value="' . e($id) . '"><button class="' . $cls . '"' . ($confirm !== '' ? ' data-pj-confirm="' . e($confirm) . '"' : '') . '>' . e($label) . '</button></form>';
+            $h   .= '<tr><td>' . ($i + 1) . '</td><td><b>' . e($k['label']) . '</b><small class="cellnote">' . e(sr_key_mask($k)) . ' · thêm ' . e(lc_dt((string) ($k['added_at'] ?? ''), 'd/m/Y')) . '</small></td><td>' . $st . '</td>'
+                . '<td class="num">' . ($left === null ? '<span class="muted">Chưa kiểm tra</span>' : lc_n($left)) . ($info ? '<small class="cellnote">' . e(lc_dt((string) $info['at'])) . '</small>' : '') . '</td><td class="num">' . lc_n((int) ($k['spent'] ?? 0)) . '</td>'
+                . '<td class="nowrap">' . $form('check', 'Kiểm tra', 'textbtn') . ' · ' . ((string) ($k['dead'] ?? '') !== '' ? $form('revive', 'Dùng lại', 'textbtn') . ' · ' : '')
+                . ($i > 0 ? $form('up', 'Lên trên', 'textbtn') . ' · ' : '') . $form('delete', 'Xóa', 'textbtn danger', 'Xóa tài khoản ' . $k['label'] . ' khỏi công cụ?') . '</td></tr>';
         }
-        $h .= '<form method="post" action="' . e(url('/settings/seranking')) . '">' . csrf_field() . '<input type="hidden" name="action" value="check"><p class="lc-actions"><button class="btn quiet">Kiểm tra khóa và số dư</button> <span class="hint">Lần kiểm tra này không tốn credit.</span></p></form>';
-        if (in_array(sr_hold(), ['key', 'funds', 'access', 'rate', 'down'], true)) {
-            $h .= '<form method="post" action="' . e(url('/settings/seranking')) . '">' . csrf_field() . '<input type="hidden" name="action" value="resume"><p class="lc-actions"><button class="btn quiet" data-lc-confirm="Cho các lô chạy tiếp? Nếu SE Ranking vẫn từ chối, công cụ dừng lại ngay ở yêu cầu đầu tiên.">Cho các lô chạy tiếp</button></p></form>';
-        }
-        $h .= '</section>';
+        $h .= '</tbody></table>';
+    } else {
+        $h .= '<p class="muted">Chưa có tài khoản nào.</p>';
     }
+    $h .= '<form method="post" action="' . e(url('/settings/seranking')) . '" class="pj-gap">' . csrf_field() . '<input type="hidden" name="action" value="add"><div class="pj-grid3"><label>Tên gợi nhớ<input name="label" maxlength="60" placeholder="Ví dụ: trial mail 2"></label>'
+        . '<label>API key (Data API)<input type="password" name="sr_key" required autocomplete="new-password" placeholder="Dán Data API key"></label></div><p class="hint">Lấy khóa trong tài khoản SE Ranking, mục API, loại <b>Data API</b>. Khóa được mã hóa khi lưu và không hiển thị lại; đừng gửi khóa qua chat hay email.</p><p class="lc-actions"><button class="btn">Thêm tài khoản</button></p></form></section>';
+    $h .= '<section class="panel"><h2>Giới hạn</h2><form method="post" action="' . e(url('/settings/seranking')) . '">' . csrf_field() . '<input type="hidden" name="action" value="save">'
+        . '<label>Số credit tối đa cho một lô<input type="number" name="sr_max_credits" min="100" max="5000000" value="' . sr_max_credits() . '"><span class="hint">Chặn việc dán nhầm một danh sách quá dài. ' . e(sr_price_note()) . '</span></label>'
+        . '<p class="lc-actions"><button class="btn quiet">Lưu</button></p></form><p>' . sr_credit_line() . '</p>';
+    if (in_array(sr_hold(), ['rate', 'down'], true) || sr_state()) {
+        $h .= '<form method="post" action="' . e(url('/settings/seranking')) . '">' . csrf_field() . '<input type="hidden" name="action" value="resume"><p class="lc-actions"><button class="btn quiet">Cho các lô chạy tiếp</button></p></form>';
+    }
+    $h .= '</section>';
     $h .= '<section class="panel"><h2>Cách dùng tiết kiệm credit</h2><ul class="gm-facts"><li>' . e(sr_price_note()) . '</li><li>100.000 credit lấy đủ ba loại dữ liệu cho khoảng ' . lc_n(intdiv(100000, sr_cost(SR_LINKS | SR_TRAFFIC | SR_AUTH))) . ' tên miền, hoặc riêng ref domain cho ' . lc_n(intdiv(100000, SR_COST[SR_LINKS])) . ' tên miền.</li>'
         . '<li>Nên lấy ref domain và điểm uy tín cho cả danh sách trước, rồi chỉ lấy traffic cho những tên miền đáng xem.</li><li>Kết quả đã lấy nằm lại trong công cụ sau khi tài khoản dùng thử hết hạn.</li></ul></section>';
     render('Cài đặt SE Ranking', $h, ['nav' => 'settings', 'crumbs' => [['Cài đặt', '/settings']], 'js' => 'domains.js',
-        'sub' => '<p class="sub">API key và mức dùng credit của công cụ Phân tích tên miền.</p>', 'actions' => '<a class="btn quiet" href="' . e(url('/domain-metrics')) . '">Mở Phân tích tên miền</a>']);
+        'sub' => '<p class="sub">Các tài khoản SE Ranking (tự đổi khi hết credit) và mức dùng credit của Phân tích tên miền, Đối thủ trong Dự án SEO.</p>', 'actions' => '<a class="btn quiet" href="' . e(url('/domain-metrics')) . '">Mở Phân tích tên miền</a>']);
 }
 
 function do_sr_settings(): never
@@ -374,35 +376,63 @@ function do_sr_settings(): never
         exit('Chỉ quản trị viên được đổi cài đặt.');
     }
     $action = (string) ($_POST['action'] ?? 'save');
-    if ($action === 'save') {
+    $id     = (string) ($_POST['id'] ?? '');
+    $known  = $id !== '' && in_array($id, array_column(sr_keys(), 'id'), true);
+    $okRes  = fn(array $r) => $r['status'] >= 200 && $r['status'] < 300;
+    if ($action === 'add') {
         $plain = trim((string) ($_POST['sr_key'] ?? ''));
-        if (!empty($_POST['clear_key'])) {
-            setting_save('sr_key', '');
-            sr_state_set(null);
-            gm_meta_set('sr:account', null);
-            flash('Đã xóa API key của SE Ranking.');
-        } elseif ($plain !== '') {
-            setting_save('sr_key', secret_box($plain));
-            sr_state_set(null);
-            $res = sr_account();
-            flash($res['status'] >= 200 && $res['status'] < 300 ? 'Đã lưu API key. SE Ranking nhận khóa này.' : 'Đã lưu API key, nhưng SE Ranking trả HTTP ' . $res['status'] . (sr_err_text($res) !== '' ? ': ' . sr_err_text($res) : '') . '. Hãy kiểm tra lại khóa (loại Data API).', $res['status'] >= 200 && $res['status'] < 300 ? 'ok' : 'err');
+        if ($plain === '') {
+            flash('Cần dán API key.', 'err');
+            redirect('/settings/seranking');
         }
+        foreach (sr_keys() as $k) {
+            if (secret_open((string) $k['box']) === $plain) {
+                flash('Khóa này đã có trong danh sách (' . $k['label'] . ').', 'err');
+                redirect('/settings/seranking');
+            }
+        }
+        $keys   = sr_keys();
+        $nid    = 'k' . bin2hex(random_bytes(4));
+        $label  = short(trim((string) ($_POST['label'] ?? '')), 60) ?: 'Tài khoản ' . (count($keys) + 1);
+        $keys[] = ['id' => $nid, 'label' => $label, 'box' => secret_box($plain), 'dead' => '', 'dead_msg' => '', 'dead_at' => null, 'spent' => 0, 'added_at' => now()];
+        sr_keys_save($keys);
+        $res = sr_with_key($nid, fn() => sr_account());
+        if (!$okRes($res) && in_array(sr_classify($res), ['key', 'access', 'funds'], true)) {
+            sr_key_update($nid, ['dead' => sr_classify($res), 'dead_msg' => 'HTTP ' . $res['status'] . ' ' . sr_err_text($res), 'dead_at' => now()]);
+        }
+        $left = sr_credits_left_key($nid);
+        flash($okRes($res) ? 'Đã thêm ' . $label . '. SE Ranking nhận khóa' . ($left !== null ? ', còn ' . lc_n($left) . ' credit' : '') . '.' : 'Đã thêm ' . $label . ', nhưng SE Ranking trả HTTP ' . $res['status'] . (sr_err_text($res) !== '' ? ': ' . sr_err_text($res) : '') . '. Kiểm tra lại khóa (loại Data API).', $okRes($res) ? 'ok' : 'err');
+    } elseif ($action === 'save') {
         setting_save('sr_max_credits', (string) max(100, min(5_000_000, (int) ($_POST['sr_max_credits'] ?? 30000))));
-        if ($plain === '' && empty($_POST['clear_key'])) {
-            flash('Đã lưu cài đặt.');
+        flash('Đã lưu cài đặt.');
+    } elseif ($known && $action === 'check') {
+        $res  = sr_with_key($id, fn() => sr_account());
+        $left = sr_credits_left_key($id);
+        if ($okRes($res) && ($left === null || $left > 0)) {
+            sr_key_update($id, ['dead' => '', 'dead_msg' => '', 'dead_at' => null]);
+        } elseif (!$okRes($res) && in_array(sr_classify($res), ['key', 'access', 'funds'], true)) {
+            sr_key_update($id, ['dead' => sr_classify($res), 'dead_msg' => 'HTTP ' . $res['status'] . ' ' . sr_err_text($res), 'dead_at' => now()]);
         }
-    } elseif ($action === 'check') {
-        $res = sr_account();
-        $ok  = $res['status'] >= 200 && $res['status'] < 300;
-        if ($ok && in_array(sr_hold(), ['key', 'access'], true)) {
-            sr_state_set(null);
+        flash($okRes($res) ? 'SE Ranking nhận khóa.' . ($left !== null ? ' Còn ' . lc_n($left) . ' credit.' : '') : 'SE Ranking trả HTTP ' . $res['status'] . (sr_err_text($res) !== '' ? ': ' . sr_err_text($res) : '') . '.', $okRes($res) ? 'ok' : 'err');
+    } elseif ($known && $action === 'revive') {
+        sr_key_update($id, ['dead' => '', 'dead_msg' => '', 'dead_at' => null]);
+        flash('Đã cho dùng lại tài khoản này. Nếu SE Ranking vẫn từ chối, công cụ chuyển sang tài khoản kế tiếp.');
+    } elseif ($known && $action === 'up') {
+        $keys = sr_keys();
+        $i    = array_search($id, array_column($keys, 'id'), true);
+        if ($i > 0) {
+            [$keys[$i - 1], $keys[$i]] = [$keys[$i], $keys[$i - 1]];
+            sr_keys_save($keys);
         }
-        flash($ok ? 'SE Ranking nhận khóa.' . (sr_credits_left() !== null ? ' Còn ' . lc_n((int) sr_credits_left()) . ' credit.' : '') : 'SE Ranking trả HTTP ' . $res['status'] . (sr_err_text($res) !== '' ? ': ' . sr_err_text($res) : '') . '.', $ok ? 'ok' : 'err');
+    } elseif ($known && $action === 'delete') {
+        sr_keys_save(array_filter(sr_keys(), fn($k) => $k['id'] !== $id));
+        gm_meta_set('sr:account:' . $id, null);
+        flash('Đã xóa tài khoản khỏi công cụ.');
     } elseif ($action === 'resume') {
         sr_state_set(null);
         gm_meta_set('sr:rate_hits', null);
         gm_meta_set('sr:fail_hits', null);
-        flash('Các lô sẽ chạy tiếp. Nếu SE Ranking vẫn từ chối, công cụ dừng lại ngay ở yêu cầu đầu tiên.');
+        flash('Các lô sẽ chạy tiếp.');
     }
     redirect('/settings/seranking');
 }

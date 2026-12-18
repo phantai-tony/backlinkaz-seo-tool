@@ -19,6 +19,7 @@ require_once __DIR__ . '/views_maps.php';
 require_once __DIR__ . '/views_seranking.php';
 require_once __DIR__ . '/views_projects.php';
 require_once __DIR__ . '/views_projects2.php';
+require_once __DIR__ . '/views_projects3.php';
 
 function route(): void
 {
@@ -52,6 +53,7 @@ function route(): void
         $path === '/projects/vendors' => $post ? do_pj_vendors() : page_pj_vendors(),
         (bool) preg_match('#^/pr/([a-f0-9]{32})$#', $path, $m) => page_pj_report($m[1]),
         (bool) preg_match('#^/projects/(\d+)/phases$#', $path, $m) => $post ? do_pj_phases((int) $m[1]) : page_pj_phases((int) $m[1]),
+        (bool) preg_match('#^/projects/(\d+)/competitors$#', $path, $m) => $post ? do_pj_comps((int) $m[1]) : page_pj_comps((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)/costs$#', $path, $m) => $post ? do_pj_costs((int) $m[1]) : page_pj_costs((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)/links$#', $path, $m) => $post ? do_pj_links((int) $m[1]) : page_pj_links((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)$#', $path, $m) => page_project((int) $m[1]),

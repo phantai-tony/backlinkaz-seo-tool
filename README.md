@@ -66,6 +66,7 @@ app/SeRanking.php    Phân tích tên miền: gọi Data API của SE Ranking (r
 app/views_seranking.php  giao diện Phân tích tên miền và trang Cài đặt SE Ranking
 app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu, lấy thứ hạng từ khóa từ Search Console
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
+app/views_projects3.php giao diện Dự án SEO giai đoạn 3: Đối thủ
 app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo /pr/…)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
@@ -126,6 +127,12 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.32.0
+
+Merge pull request theo thứ tự (#51, #52, rồi bản này; hoặc chỉ merge bản này vì đã chứa các bản trước). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 34.
+
+Sau khi cài: Cài đặt → Cài đặt SE Ranking → khóa cũ thành "Tài khoản 1"; thêm các tài khoản khác ở ô "Thêm tài khoản". Kiểm tra số dư từng tài khoản không tốn credit. Dự án → tab **Đối thủ** → thêm tên miền đối thủ.
 
 ## Nâng cấp lên v0.31.0
 

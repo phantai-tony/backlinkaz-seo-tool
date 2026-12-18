@@ -2,6 +2,24 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.32.0 (18/12/2026)
+
+**Nhiều tài khoản SE Ranking (tự đổi khi hết credit)** và **Đối thủ** trong Dự án SEO.
+
+- **Cài đặt SE Ranking: nhiều tài khoản.**
+  - Thêm bao nhiêu tài khoản (API key Data API) cũng được, mỗi tài khoản có tên gợi nhớ. Bảng tài khoản: tình trạng (Đang dùng, Dự phòng, Hết credit, Khóa sai, Chưa có quyền Data API), số credit còn, số credit công cụ đã dùng bằng tài khoản đó.
+  - Công cụ dùng tài khoản đầu tiên còn dùng được. **Hết credit, sai khóa hay không có quyền thì tự chuyển sang tài khoản kế tiếp và chạy tiếp ngay** trong cùng lượt; chỉ khi không còn tài khoản nào thì các lô mới dừng.
+  - Mỗi ngày công cụ hỏi lại số dư (0 credit) của tài khoản đã hết credit; có credit trở lại (gói tháng mới) thì tự dùng lại.
+  - Nút Kiểm tra, Dùng lại, Lên trên (đổi thứ tự ưu tiên), Xóa. Khóa trùng bị từ chối. Số credit còn hiện ở trang tạo lô là tổng của các tài khoản còn dùng được.
+  - Khóa đơn của bản trước tự thành "Tài khoản 1", giữ nguyên tình trạng và số dư đã lưu.
+- **Dự án SEO, tab Đối thủ (mới):** tối đa 10 đối thủ mỗi dự án.
+  - **Bài mới và bài đã gỡ (miễn phí):** mỗi tuần đọc sitemap của từng đối thủ (robots.txt, /sitemap.xml, /sitemap_index.xml, /wp-sitemap.xml, có thử www), tối đa 5.000 URL; bỏ trang chuyên mục, thẻ, tác giả, phân trang. Lần đọc đầu chỉ ghi nhận các trang đang có; từ lần sau, trang mới và trang bị gỡ hiện trong danh sách. Cron mở trang mới để lấy tiêu đề (mỗi trang cách 1 giây), sau đó mở dần tối đa 400 trang cũ mỗi đối thủ. Nút "Đọc lại" sitemap ngay.
+  - **Khoảng trống nội dung (miễn phí):** chủ đề đối thủ đã viết mà website chưa có, so từ có nghĩa (bỏ dấu, bỏ từ nối và từ quảng cáo như "uy tín", "giá rẻ") của tiêu đề hoặc đường dẫn với tiêu đề và đường dẫn các trang của website, danh sách content và từ khóa của dự án. Chủ đề nhiều đối thủ cùng viết đứng trước. Tích chọn để đưa vào tab Content ở trạng thái Ý tưởng (ghi chú kèm link bài của đối thủ).
+  - **Số liệu SE Ranking hằng tháng:** đầu mỗi tháng cron tạo một lô Phân tích tên miền cho website của dự án và các đối thủ (ref domain, backlink, điểm uy tín, traffic, số từ khóa; dùng lại kết quả trong 30 ngày), có kiểm tra mức credit tối đa một lô và số dư. Xong lô thì số liệu được lưu theo tháng: bảng so với tháng trước và bảng 6 tháng gần nhất. Nút "Lấy số liệu ngay".
+- Thanh tab của dự án gọn lại (Giai đoạn, Việc, Content, Từ khóa, Đối thủ, Backlink, Chi phí, Thông tin) để vừa một dòng.
+- Cơ sở dữ liệu: APP_SCHEMA 34, thêm bảng `pj_comps`, `pj_comp_pages`, `pj_comp_snaps`; cột `pj_projects.comp_month`, `pj_projects.comp_batch`. Cài đặt SE Ranking chuyển từ `set:sr_key` sang `set:sr_keys` (tự chuyển).
+- **Đã kiểm tra** trên MariaDB 10.11 với SE Ranking giả lập (3 tài khoản: hết credit, còn credit, sai khóa; tự chuyển trong cùng lượt) và 2 website đối thủ giả lập. **Chưa kiểm tra được:** gọi API thật của SE Ranking với nhiều tài khoản.
+
 ## v0.31.0 (18/12/2026)
 
 **Dự án SEO, giai đoạn 2:** giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo gửi khách. Không nối CRM. Mọi số liệu lấy từ Search Console đã kết nối và từ phần bạn nhập, không tốn phí.
