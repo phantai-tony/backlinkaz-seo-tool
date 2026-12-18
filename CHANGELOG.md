@@ -2,6 +2,11 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.35.2 (18/12/2026)
+
+- **Phân tích tên miền: xóa lô ngay ở danh sách.** Tick nhiều lô rồi bấm "Xóa lô đã chọn", hoặc bấm "Xóa" trên từng dòng (có hỏi xác nhận). Chỉ xóa lô của chính tài khoản; kết quả từng tên miền vẫn giữ để dùng lại, credit đã dùng không được trả lại.
+- **Dự án SEO: màu cho tab.** Tab lớn (Tổng quan, Giai đoạn, Việc, Content, Từ khóa, Đối thủ, Backlink, Chi phí, AI, Thông tin) mỗi tab một màu riêng: chấm màu, số đếm cùng màu, tab đang mở tô nền màu đó. Tab nhỏ trong trang (Chưa xong, Quá hạn…, Tất cả, Top 3…) có viền trái theo màu tab lớn, tab đang chọn tô nhạt cùng màu và gạch chân. Ở tab Việc: số Quá hạn màu đỏ, Hạn trong 7 ngày màu vàng, Đang làm màu xanh dương, Đã xong màu xanh lá.
+
 ## v0.35.1 (18/12/2026)
 
 - **Sửa:** trang Cài đặt hiện hàng loạt dòng `Warning: is_readable(): open_basedir restriction in effect… app/Spell.php on line 44` trên máy chủ bật open_basedir (aaPanel). Công cụ không còn thử đọc thư mục từ điển nằm ngoài open_basedir.

@@ -16,8 +16,15 @@ function pj_render(string $title, string $body, ?array $p = null, string $tab = 
     if ($p && $tab !== 'overview') {
         $crumbs[] = [$p['name'], '/projects/' . $p['id']];
     }
-    render($title, ($p ? pj_tabs($p, $tab) : '') . $body, $opts + ['nav' => 'projects', 'tool' => 'projects', 'crumbs' => $crumbs]);
+    $c = PJ_TAB_COLORS[$tab] ?? PJ_TAB_COLORS['overview'];
+    render($title, '<div class="pj-page" style="--c:' . $c . '">' . ($p ? pj_tabs($p, $tab) : '') . $body . '</div>', $opts + ['nav' => 'projects', 'tool' => 'projects', 'crumbs' => $crumbs]);
 }
+
+/** Màu riêng của từng tab dự án (chữ trắng trên nền màu đạt tương phản 4.5:1); tab nhỏ trong trang dùng màu của tab lớn. */
+const PJ_TAB_COLORS = [
+    'overview' => '#1e40af', 'phases' => '#6d28d9', 'tasks' => '#b45309', 'content' => '#0f766e', 'keywords' => '#0369a1',
+    'comps' => '#be123c', 'links' => '#4338ca', 'costs' => '#15803d', 'ai' => '#a21caf', 'edit' => '#475569',
+];
 
 function pj_tabs(array $p, string $tab): string
 {
@@ -38,9 +45,9 @@ function pj_tabs(array $p, string $tab): string
         'ai'       => ['AI', pj_url($id, 'ai'), ''],
         'edit'     => ['Thông tin', pj_url($id, 'edit'), ''],
     ];
-    $h = '<nav class="tabs site-tabs" aria-label="Mục của dự án">';
+    $h = '<nav class="tabs site-tabs pj-tabs" aria-label="Mục của dự án">';
     foreach ($items as $k => [$label, $href, $n]) {
-        $h .= '<a href="' . e($href) . '"' . ($k === $tab ? ' class="on" aria-current="page"' : '') . '>' . e($label) . ($n !== '' ? ' <span class="pj-tabn">' . lc_n((int) $n) . '</span>' : '') . '</a>';
+        $h .= '<a href="' . e($href) . '" style="--t:' . (PJ_TAB_COLORS[$k] ?? '#1e40af') . '"' . ($k === $tab ? ' class="on" aria-current="page"' : '') . '><i class="pj-dot" aria-hidden="true"></i>' . e($label) . ($n !== '' ? ' <span class="pj-tabn">' . lc_n((int) $n) . '</span>' : '') . '</a>';
     }
     return $h . '</nav>';
 }
@@ -625,7 +632,7 @@ function page_pj_tasks(int $id): void
 
     $seg = '';
     foreach (['open' => ['Chưa xong', $cnt['open'] ?? 0], 'late' => ['Quá hạn', $cnt['late'] ?? 0], 'week' => ['Hạn trong 7 ngày', $cnt['week'] ?? 0], 'doing' => ['Đang làm', $cnt['doing'] ?? 0], 'done' => ['Đã xong', $cnt['done'] ?? 0], 'all' => ['Tất cả', $cnt['total'] ?? 0]] as $k => [$label, $n]) {
-        $seg .= '<a href="' . e(pj_url($id, 'tasks', array_filter(['f' => $k, 'cat' => $cat]))) . '"' . ($k === $f ? ' class="on"' : '') . '>' . e($label) . ' <span>' . lc_n((int) $n) . '</span></a>';
+        $seg .= '<a href="' . e(pj_url($id, 'tasks', array_filter(['f' => $k, 'cat' => $cat]))) . '" class="pj-seg-' . $k . ((int) $n > 0 ? ' pj-has' : '') . ($k === $f ? ' on' : '') . '">' . e($label) . ' <span>' . lc_n((int) $n) . '</span></a>';
     }
     $cats = '<option value="">Mọi nhóm việc</option>';
     foreach (PJ_TASK_CATS as $k => $label) {

@@ -106,17 +106,22 @@ function page_sr_list(): void
         . '<label class="chk"><input type="checkbox" name="want_auth" value="1" checked> Điểm uy tín tên miền (' . SR_COST[SR_AUTH] . ' credit mỗi tên miền)</label>'
         . '<p class="hint">' . sr_credit_line() . ' Một lô không được vượt ' . lc_n(sr_max_credits()) . ' credit. Tên miền đã lấy trong ' . SR_FRESH_DAYS . ' ngày gần đây được dùng lại, không tốn credit.</p>'
         . '<p class="lc-actions"><button class="btn"' . (sr_enabled() ? '' : ' disabled') . '>Tạo lô và bắt đầu lấy</button></p></form></section>';
-    $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã tạo <span class="muted">(' . lc_n($total) . ')</span></h2></div><table class="lc-list"><thead><tr><th>Ngày tạo</th><th>Lô</th><th class="num">Số tên miền</th><th class="num">Có ref domain</th><th class="num">Có traffic</th><th class="num">Credit đã dùng</th><th>Tình trạng</th></tr></thead><tbody>';
+    $h .= '<form method="post" action="' . e(url('/domain-metrics/delete')) . '" data-dc-bulk>' . csrf_field()
+        . '<section class="panel flush"><div class="panelhead pad"><h2>Các lô đã tạo <span class="muted">(' . lc_n($total) . ')</span></h2></div>'
+        . ($list ? '<div class="bulkbar lc-bulkbar"><span class="lc-idle hint">Tick ô đầu dòng để xóa nhiều lô cùng lúc.</span><span class="lc-on">Đã chọn <b data-dc-picked>0</b> lô.</span>'
+            . '<button class="btn quiet lc-danger" type="submit" data-dc-need disabled data-lc-confirm="Xóa các lô đã chọn cùng toàn bộ kết quả? Không hoàn tác được. Credit đã dùng không được trả lại.">Xóa lô đã chọn</button></div>' : '')
+        . '<table class="lc-table lc-list"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả lô trên trang này"></th><th>Ngày tạo</th><th>Lô</th><th class="num">Số tên miền</th><th class="num">Có ref domain</th><th class="num">Có traffic</th><th class="num">Credit đã dùng</th><th>Tình trạng</th><th><span class="sr-only">Xóa</span></th></tr></thead><tbody>';
     foreach ($list as $b) {
         $s  = sr_stats((int) $b['id']);
         $st = $s['queue'] ? lc_badge('Đang lấy ' . lc_n($s['total'] - $s['queue']) . '/' . lc_n($s['total']), 'warning') : ($s['error'] ? lc_badge('Xong, ' . lc_n($s['error']) . ' chưa lấy được', 'warning') : lc_badge('Xong', 'good'));
-        $h .= '<tr><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(sr_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($b['note'] ? '<small class="cellnote">' . e($b['note']) . '</small>' : '') . '</td>'
-            . '<td class="num">' . lc_n($s['total']) . '</td><td class="num">' . lc_n($s['with_links']) . '</td><td class="num">' . lc_n($s['with_traffic']) . '</td><td class="num">' . lc_n((int) $b['credits']) . '</td><td class="nowrap">' . $st . '</td></tr>';
+        $h .= '<tr data-dc-row="' . (int) $b['id'] . '"><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $b['id'] . '" aria-label="Chọn lô ' . e($b['name']) . '"></td><td class="nowrap">' . e(lc_dt($b['created_at'], 'd/m/Y')) . '</td><td class="lc-name"><a href="' . e(sr_url((int) $b['id'])) . '"><b>' . e($b['name']) . '</b></a>' . ($b['note'] ? '<small class="cellnote">' . e($b['note']) . '</small>' : '') . '</td>'
+            . '<td class="num">' . lc_n($s['total']) . '</td><td class="num">' . lc_n($s['with_links']) . '</td><td class="num">' . lc_n($s['with_traffic']) . '</td><td class="num">' . lc_n((int) $b['credits']) . '</td><td class="nowrap">' . $st . '</td>'
+            . '<td class="nowrap"><button class="textbtn danger" type="submit" name="one" value="' . (int) $b['id'] . '" data-lc-confirm="Xóa lô “' . e($b['name']) . '” (' . lc_n($s['total']) . ' tên miền) cùng toàn bộ kết quả? Không hoàn tác được.">Xóa</button></td></tr>';
     }
     if (!$list) {
-        $h .= '<tr><td colspan="7" class="muted">Chưa có lô nào. Dán danh sách tên miền ở ô phía trên để bắt đầu.</td></tr>';
+        $h .= '<tr><td colspan="9" class="muted">Chưa có lô nào. Dán danh sách tên miền ở ô phía trên để bắt đầu.</td></tr>';
     }
-    $h .= '</tbody></table></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/domain-metrics', $p > 1 ? ['p' => $p] : []));
+    $h .= '</tbody></table></section></form>' . lc_pager($total, $page, $per, fn(int $p) => url('/domain-metrics', $p > 1 ? ['p' => $p] : []));
     sr_render('Phân tích tên miền', $h, [], '', $user['is_admin'] ? '<a class="btn quiet" href="' . e(url('/settings/seranking')) . '">Cài đặt SE Ranking</a>' : '');
 }
 
@@ -300,6 +305,27 @@ function do_sr_retry(int $id): never
     }
     flash($n ? 'Đang lấy lại ' . lc_n($n) . ' tên miền.' : 'Không còn tên miền nào cần lấy lại.');
     redirect('/domain-metrics/' . $id);
+}
+
+/** Xóa lô từ danh sách: một lô (nút Xóa trên dòng) hoặc các lô đã tick. Chỉ xóa lô của chính tài khoản. */
+function do_sr_delete_many(): never
+{
+    $user = require_login();
+    $ids  = isset($_POST['one']) && ctype_digit((string) $_POST['one']) ? [(int) $_POST['one']]
+        : array_values(array_unique(array_map('intval', array_filter((array) ($_POST['ids'] ?? []), fn($x) => is_string($x) && ctype_digit($x)))));
+    $own  = $ids ? array_column(rows('SELECT id, name FROM sr_batches WHERE user_id = ? AND id IN (' . implode(',', array_slice($ids, 0, 500)) . ')', [$user['id']]), 'name', 'id') : [];
+    if (!$own) {
+        flash('Chưa chọn lô nào để xóa.', 'err');
+        redirect('/domain-metrics');
+    }
+    db()->beginTransaction();
+    foreach (array_keys($own) as $id) {
+        q('DELETE FROM sr_items WHERE batch_id = ?', [$id]);
+        q('DELETE FROM sr_batches WHERE id = ?', [$id]);
+    }
+    db()->commit();
+    flash((count($own) === 1 ? 'Đã xóa lô “' . reset($own) . '”.' : 'Đã xóa ' . lc_n(count($own)) . ' lô.') . ' Kết quả của từng tên miền vẫn được giữ ' . SR_FRESH_DAYS . ' ngày để dùng lại.');
+    redirect('/domain-metrics');
 }
 
 function do_sr_delete(int $id): never

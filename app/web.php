@@ -82,6 +82,7 @@ function route(): void
         (bool) preg_match('#^/emails/(\d+)$#', $path, $m) => page_em_batch((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/export$#', $path, $m) => do_em_export((int) $m[1]),
         (bool) preg_match('#^/emails/(\d+)/(tick|recheck|remove|add|update|delete)$#', $path, $m) && $post => ('do_em_' . $m[2])((int) $m[1]),
+        $path === '/domain-metrics/delete' && $post => do_sr_delete_many(),
         $path === '/domain-metrics' => $post ? do_sr_create() : page_sr_list(),
         (bool) preg_match('#^/domain-metrics/(\d+)$#', $path, $m) => page_sr_batch((int) $m[1]),
         (bool) preg_match('#^/domain-metrics/(\d+)/export$#', $path, $m) => do_sr_export((int) $m[1]),
