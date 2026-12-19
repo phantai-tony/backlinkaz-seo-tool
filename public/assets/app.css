@@ -1240,3 +1240,20 @@ details.pj-editbox>summary{cursor:pointer}
 .aw-chart .l1{stroke:#1d4ed8}.aw-chart .l2{stroke:#c2410c}
 .ads-legend .sw.aw1{background:#1d4ed8}.ads-legend .sw.aw2{background:#c2410c}
 @media (max-width:600px){.aw-chart text{font-size:24px}.aw-chart polyline{stroke-width:4}}
+/* v0.41.0: thu gọn menu bên trái (nút ở góc trên, cạnh tên BacklinkAZ) */
+.sidetoggle{position:absolute;top:18px;right:10px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:none;color:#9fb0cf;cursor:pointer}
+.sidetoggle:hover{background:rgba(255,255,255,.08);color:#fff}
+.sidetoggle:focus-visible{outline:2px solid #f0a32b;outline-offset:1px}
+.sidetoggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (min-width:821px){
+  .side{transition:width .18s ease,padding .18s ease}
+  body.sidemini .side{width:68px;padding:16px 8px 14px;overflow-x:hidden}
+  body.sidemini .brand{justify-content:center;padding:2px 0 10px}
+  body.sidemini .sidetoggle{position:static;flex:none;align-self:center;margin:0 0 8px}
+  body.sidemini .sidetoggle .ic{transform:scaleX(-1)}
+  body.sidemini .brand>span:not(.logo),body.sidemini .mainnav a span,body.sidemini .sidefoot a span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  body.sidemini .mainnav a,body.sidemini .sidefoot a{justify-content:center;padding:9px 0}
+  body.sidemini .soonpill,body.sidemini .planbox{display:none}
+  body.sidemini .navhead{font-size:0;padding:0;margin:8px 6px 4px;height:0;overflow:hidden}
+}
+@media (max-width:820px){.sidetoggle{display:none}}

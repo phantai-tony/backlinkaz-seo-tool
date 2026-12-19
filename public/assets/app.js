@@ -56,6 +56,19 @@
   if (menuBtn) {
     menuBtn.addEventListener('click', function (ev) { ev.stopPropagation(); setNav(!document.body.classList.contains('navopen')); });
   }
+  // Thu gọn / mở rộng menu bên trái (máy tính); nhớ bằng cookie để trang sau không nhấp nháy
+  var fold = document.querySelector('.sidetoggle');
+  if (fold) {
+    fold.addEventListener('click', function () {
+      var mini = !document.body.classList.contains('sidemini');
+      document.body.classList.toggle('sidemini', mini);
+      document.cookie = 'side=' + (mini ? 'mini; max-age=31536000' : '; max-age=0') + '; path=/; SameSite=Lax';
+      var say = mini ? 'Mở rộng menu' : 'Thu gọn menu';
+      fold.setAttribute('aria-expanded', mini ? 'false' : 'true');
+      fold.setAttribute('title', say);
+      var lab = fold.querySelector('span'); if (lab) { lab.textContent = say; }
+    });
+  }
   // Menu thả xuống (Tạo mới, tài khoản): bấm ra ngoài thì đóng; mở cái này thì đóng cái kia.
   var drops = Array.prototype.slice.call(document.querySelectorAll('details.dropdown'));
   drops.forEach(function (d) {

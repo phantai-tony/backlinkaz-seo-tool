@@ -47,7 +47,7 @@ function render(string $title, string $body, array|bool $opts = []): void
     } else {
         $nav = (string) ($opts['nav'] ?? 'home');
         $nav = $nav === 'google' ? 'gsc' : $nav;
-        echo '<body class="app"><a class="skip" href="#main">Tới nội dung</a><div class="shell">' . app_sidebar($user, $nav) . '<div class="appmain">' . app_topbar($user);
+        echo '<body class="app' . (side_mini() ? ' sidemini' : '') . '"><a class="skip" href="#main">Tới nội dung</a><div class="shell">' . app_sidebar($user, $nav) . '<div class="appmain">' . app_topbar($user);
         $crumbs = '';
         if (!empty($opts['crumbs'])) {
             $crumbs = '<nav class="crumbs" aria-label="Vị trí">';
@@ -73,14 +73,24 @@ function brand_mark(): string
     return '<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></span>';
 }
 
+/** Menu bên trái đang thu gọn (cookie side=mini, đặt bởi nút Thu gọn menu). */
+function side_mini(): bool
+{
+    return ($_COOKIE['side'] ?? '') === 'mini';
+}
+
 /** Menu bên trái: Tổng quan, Tất cả công cụ, rồi từng nhóm công cụ của danh mục; công cụ chưa ra mắt dẫn tới thẻ của nó ở trang Tất cả công cụ. */
 function app_sidebar(array $user, string $nav): string
 {
     $link = function (string $key, string $label, string $path, string $extra = '', bool $soon = false) use ($nav): string {
         $on = $key === $nav;
-        return '<a href="' . e(url($path)) . '" class="' . ($on ? 'on' : '') . ($soon ? ' soon' : '') . '"' . ($on ? ' aria-current="page"' : '') . '>' . svg_icon($key) . '<span>' . e($label) . '</span>' . $extra . '</a>';
+        return '<a href="' . e(url($path)) . '" class="' . ($on ? 'on' : '') . ($soon ? ' soon' : '') . '"' . ($on ? ' aria-current="page"' : '') . ' title="' . e($label) . '">' . svg_icon($key) . '<span>' . e($label) . '</span>' . $extra . '</a>';
     };
-    $h = '<aside class="side" id="side"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ<small>SEO Tool</small></span></a><nav class="mainnav" aria-label="Menu chính">';
+    // v0.41.0: nút thu gọn menu còn cột biểu tượng để màn hình rộng hơn; nhớ bằng cookie "side" (máy tính, không áp dụng trên điện thoại)
+    $mini = side_mini();
+    $h    = '<aside class="side" id="side"><a class="brand" href="' . e(url('/')) . '">' . brand_mark() . '<span>BacklinkAZ<small>SEO Tool</small></span></a>'
+        . '<button type="button" class="sidetoggle" aria-controls="side" aria-expanded="' . ($mini ? 'false' : 'true') . '" title="' . ($mini ? 'Mở rộng menu' : 'Thu gọn menu') . '">'
+        . svg_icon('sidefold') . '<span>' . ($mini ? 'Mở rộng menu' : 'Thu gọn menu') . '</span></button><nav class="mainnav" aria-label="Menu chính">';
     $h .= $link('home', 'Tổng quan', '/') . $link('tools', 'Tất cả công cụ', '/tools');
     $tools = Catalog::visible($user);
     foreach (Catalog::groups() as $g => $group) {
