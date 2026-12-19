@@ -89,7 +89,7 @@
           if (items.length) (S.Rb[dom] = S.Rb[dom] || {})[iso] = [j['4'] || '', j['5'] || '', 0];
         }
         const k = dom + '|' + iso, o = RC[k] || { n: 0 };
-        RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now() };
+        RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now(), keys: Object.keys(f).join(',') };
         S.coolStreak = 0;
       } else if (adv) {
         const geo = f['8'] && f['8'].length ? String(f['8'][0]) : '';
@@ -102,7 +102,7 @@
           else { const c = (S.Wc[adv] = S.Wc[adv] || {})[iso] = S.Wc[adv][iso] || [0, '', '', 0]; c[0] += items.length; c[1] = c[1] || j['4'] || ''; c[2] = c[2] || j['5'] || ''; }
           if (iso === '*') S.Wb[adv] = [j['4'] || '', j['5'] || '', 0];
           const k = 'adv:' + adv + '|' + iso, o = RC[k] || { n: 0 };
-          RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now() };
+          RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now(), keys: Object.keys(f).join(',') };
           S.coolStreak = 0;
         }
       }
@@ -179,7 +179,7 @@
     const adv = dom.startsWith('adv:') ? dom.slice(4) : '';
     const path = adv ? '/advertiser/' + adv + '?region=' + (iso === '*' ? 'anywhere' : iso) : '/?region=' + (iso === '*' ? 'anywhere' : iso) + '&domain=' + encodeURIComponent(dom);
     // thử lại khi trang không phản hồi hoặc không tải hết (tối đa 3 lần); lần gặp 429 không tính, cool() tự dừng khi Google giới hạn liên tục
-    let hard = false;
+    let hard = false, empties = 0;
     for (let fails = 0; fails < 3;) {
       check();
       await cool();
@@ -194,7 +194,18 @@
         if (++fails < 3) log(tag + ': trang không phản hồi, thử lại');
         continue;
       }
-      if (!RC[k].tok) return true; // một trang là hết
+      if (!RC[k].tok) {
+        // v0.47.2: Google đôi khi trả danh sách rỗng ({}) ở lần tải đầu dù tài khoản / tên miền có quảng cáo. Danh sách "Anywhere" rỗng
+        // thì nghỉ 5 giây, tải lại cả trang rồi xét lại (tên miền: 1 lần; tài khoản theo dõi: 2 lần) trước khi tin là không có mẫu.
+        const got = iso === '*' ? Object.keys((adv ? S.W[adv] : S.C[dom]) || {}).length : 1;
+        if (!got && empties < (adv ? 2 : 1)) {
+          empties++;
+          log(tag + ': Google trả danh sách rỗng (bộ lọc ' + (RC[k].keys || '') + '), tải lại trang để chắc chắn');
+          await w(5000); hard = true; continue;
+        }
+        if (!got && adv) throw new Blocked('empty');
+        return true; // một trang là hết
+      }
       let win, doc;
       try { win = f.contentWindow; doc = f.contentDocument; } catch (e) { fails++; continue; }
       const btn = [...doc.querySelectorAll('material-button,button,[role=button]')].find(b => /See all ads|Xem tất cả quảng cáo/i.test(b.innerText || ''));
@@ -306,7 +317,7 @@
       S.phase = 'finished'; S.auto = false;
     } catch (e) {
       if (e instanceof Stop) { S.phase = 'stopped'; S.auto = false; S.msg = 'Đã dừng.'; log('đã dừng theo yêu cầu'); }
-      else if (e instanceof Blocked) { S.phase = 'blocked'; S.auto = false; S.msg = 'Google đang giới hạn (báo 429 nhiều lần liên tiếp). Hãy quét tiếp sau vài giờ hoặc ngày mai.'; log('dừng vì Google giới hạn'); }
+      else if (e instanceof Blocked) { S.phase = 'blocked'; S.auto = false; S.msg = e.message === 'empty' ? 'Google trả danh sách mẫu rỗng cho tài khoản này dù đã tải lại 3 lần, trong khi trang Transparency Center có thể vẫn hiện quảng cáo. Thường là Google chặn ngầm máy quét; quét lại sau hoặc để máy kia quét.' : 'Google đang giới hạn (báo 429 nhiều lần liên tiếp). Hãy quét tiếp sau vài giờ hoặc ngày mai.'; log(e.message === 'empty' ? 'dừng: danh sách mẫu rỗng 3 lần' : 'dừng vì Google giới hạn'); }
       else { S.phase = 'error'; S.auto = false; S.msg = 'Lỗi: ' + e.message; log('lỗi: ' + e.message); }
     }
     clearInterval(beat);

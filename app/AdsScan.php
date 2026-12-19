@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_COLLECTOR_VERSION = '2.3.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
+const ADS_COLLECTOR_VERSION = '2.4.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
 const ADS_TYPE_OWN     = 'Chủ dự án (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chủ dự án';
 const ADS_TYPE_THIRD   = 'Đối thủ';
