@@ -1165,6 +1165,13 @@ details.pj-editbox>summary{cursor:pointer}
 .ads-filters label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut);flex:1 1 150px;max-width:230px;margin:0}
 .ads-filters select{margin:0;min-width:0;width:100%}
 .ads-fbtns{display:flex;gap:8px;align-items:flex-end}
+.ads-filters input[type=search],.ads-filters input[type=date]{margin:0;width:100%;min-width:0}
+.ads-filters .ads-fq{flex:2 1 220px;max-width:320px}
+.ads-filters .ads-fchk{flex-direction:row;align-items:center;gap:6px;flex:0 1 auto;max-width:none;color:var(--ink);padding-bottom:8px}
+.ads-filters .ads-fchk input{margin:0}
+.ads-tf{padding:4px 18px 12px}
+.ads-tf .hint{margin:0 0 8px;flex-basis:100%}
+section.panel>.ads-filters.panel{box-shadow:none;border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
 .ads-lead{font-size:15px;margin:0 0 12px;max-width:80ch}
 .ads-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:16px}
 .ads-grid2 .panel{margin:0;min-width:0}

@@ -2,6 +2,23 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.44.0 (19/12/2026)
+
+**Lọc và sắp xếp kết quả quét Google Ads.**
+
+- **Các lần quét** (`/ads/scans`):
+  - bấm tiêu đề cột để sắp xếp theo ngày quét, tên miền, số tên miền, số tài khoản, số mẫu, số mẫu đã mở, tình trạng; quản trị viên xếp được theo người quét;
+  - bộ lọc theo tên miền (gõ một phần, vd. "deriv"), tình trạng (Xong, Đang quét tiếp, Dừng giữa chừng), máy quét (máy chủ, máy ở nhà, extension cũ), từ ngày đến ngày (giờ Việt Nam), và người quét với quản trị viên;
+  - dòng tổng: số tài khoản và số mẫu cộng lại của các lần quét đang lọc;
+  - thêm cột Số tên miền; lần quét trên máy ở nhà ghi đúng "Quét trên máy ở nhà" (trước ghi nhầm là extension).
+- **Trang một lần quét:**
+  - bảng tài khoản có bộ lọc như dashboard (sàn, quốc gia đang chạy, nước đăng ký, loại, còn chạy, thời gian chạy tối thiểu), sắp xếp theo mọi cột và chia trang;
+  - nút Tải Excel cạnh bảng tải đúng các tài khoản đang lọc;
+  - bảng Tổng quan theo tên miền, Quốc gia chạy, Mẫu quảng cáo đã mở: bấm tiêu đề cột để sắp xếp ngay trên trang;
+  - bảng Quốc gia chạy lọc ngay trên trang theo tên miền, tìm tên nước (gõ không dấu được, hoặc mã nước như VN) và chỉ hiện nước có quảng cáo.
+- **Ô tìm tài khoản** (tên, pháp nhân hoặc mã AR) ở cả dashboard và trang một lần quét.
+- **Sửa lỗi:** tài khoản có số ngày chạy không hợp lệ bị ẩn khỏi bảng dù không chọn "Thời gian chạy tối thiểu". Bộ lọc này giờ chỉ áp dụng khi được chọn.
+
 ## v0.43.0 (19/12/2026)
 
 **Quét một sàn nhanh hơn mà số liệu vẫn chính xác.** Ba thay đổi:
