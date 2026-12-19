@@ -2,6 +2,17 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.37.1 (19/12/2026)
+
+**Gỡ hẳn extension Chrome quét quảng cáo.** Quét nhiều đối thủ chỉ còn chạy trên máy chủ (ô Quét trên máy chủ ở trang Google ADS → Quét nhiều đối thủ).
+
+- Bỏ trang Cài extension, nút Extension ở đầu trang, tải extension (zip), tạo và thu hồi khóa. Đường dẫn cũ `/ads/extension…` đưa về trang Quét nhiều đối thủ kèm lời nhắn đã gỡ.
+- Bỏ API nhận kết quả của extension: mọi đường dẫn `/api/...` trả 410 kèm lời nhắn, không đọc khóa, không lưu gì. Extension còn cài trên máy nào thì báo lỗi đó, không gửi được dữ liệu.
+- Xóa bảng `api_keys` (schema 40). Mọi khóa extension đã tạo, kể cả khóa từng lộ, không dùng lại được.
+- Bộ thu thập chuyển từ `extension/collector.js` sang `app/ads-collector.js` (không nằm trong thư mục web), cách quét giữ nguyên. Thư mục `extension/` đã xóa khỏi mã nguồn.
+- Máy chủ chưa có Chrome: ô Quét chỉ báo cần cài Chrome (không còn gợi ý dùng extension).
+- Lần quét cũ bằng extension vẫn xem, lọc, xuất Excel và xóa như trước; trang Các lần quét vẫn ghi "Quét bằng extension" cho các lần đó.
+
 ## v0.37.0 (19/12/2026)
 
 **Quét nhiều đối thủ chạy trên máy chủ, không cần cài extension.** Gõ tên miền sàn ngay trên trang Google ADS → Quét nhiều đối thủ, bấm Quét; máy chủ tự quét bằng Chrome chạy ngầm và lưu kết quả như lần quét bằng extension (dashboard, Excel 4 trang). Không phải giữ cửa sổ nào mở, đóng trang cũng được.
@@ -11,7 +22,7 @@ Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài t�
 - Trang Quét nhiều đối thủ có ô **Quét trên máy chủ** (tên miền, số mẫu mỗi tài khoản) và bảng các lần quét đang chờ / đang chạy / vừa xong trong 24 giờ: tiến độ theo tên miền và theo mẫu, thời gian ước tính, nút **Dừng** (lưu các tên miền đã quét xong), **Xem kết quả**. Trang tự tải lại 15 giây một lần khi có lần quét đang chạy (không tải lại khi đang gõ).
 - Giới hạn: tối đa 30 tên miền mỗi lần, 5 lần quét chờ / chạy mỗi người, một lần quét tối đa 6 giờ, 15 phút không tiến triển thì dừng. Tiến trình bị ngắt (máy chủ khởi động lại) thì lần quét được chạy lại một lần.
 - Quyền như các lần quét khác: mỗi người thấy và dừng được lần quét của mình; quản trị viên thấy và dừng được tất cả.
-- Máy chủ chưa có Chrome: ô Quét báo lý do và tắt nút; extension Chrome vẫn dùng được (nút Extension ở đầu trang).
+- Máy chủ chưa có Chrome: ô Quét báo lý do và tắt nút; extension Chrome vẫn dùng được (nút Extension ở đầu trang; gỡ ở v0.37.1).
 - Trang Các lần quét ghi rõ "Quét trên máy chủ" hay "Quét bằng extension".
 - Cơ sở dữ liệu: schema 39, thêm bảng `ads_jobs`.
 

@@ -70,6 +70,10 @@ app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
 app/views_projects3.php giao diện Dự án SEO giai đoạn 3: Đối thủ
 app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo /pr/…)
+app/AdsScan.php    Google ADS → Quét nhiều đối thủ: lưu, phân loại, dashboard, Excel 4 trang, hàng đợi quét trên máy chủ
+app/ads-collector.js  bộ thu thập chạy trong trang Ads Transparency Center (nạp bằng Chrome không giao diện)
+app/views_ads.php  giao diện Quét nhiều đối thủ
+bin/ads-worker.php tiến trình nền quét quảng cáo (cron bật khi có lần quét chờ)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
 app/views_audit.php  giao diện audit, lịch sử quét, nạp index, báo cáo khách
@@ -129,6 +133,19 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.37.1
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.37.1:
+
+```bash
+# VPS 116.118.2.13
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 40 ở lần mở trang đầu tiên: xóa bảng `api_keys` (khóa của extension), không đụng bảng nào khác. Các lần quét cũ, kể cả lần quét bằng extension, giữ nguyên.
+
+Bản này gỡ hẳn extension Chrome: quét quảng cáo chỉ còn chạy trên máy chủ (cần Chrome trên VPS, xem mục v0.37.0). Trên từng máy từng cài extension, mở `chrome://extensions`, bấm **Xóa** ở thẻ "BacklinkAZ: Quét quảng cáo đối thủ", rồi xóa thư mục đã giải nén. Extension còn cài thì cũng không gửi được gì nữa: tool trả lời "đã gỡ".
 
 ## Nâng cấp lên v0.37.0
 

@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.37.0';
-const APP_SCHEMA  = 39;
+const APP_VERSION = '0.37.1';
+const APP_SCHEMA  = 40;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -173,7 +173,7 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, pj4_schema($pk, $tail));
     // Schema 37: Trợ lý AI
     $tables = array_merge($tables, ai_schema($pk, $tail));
-    // Schema 38 (v0.36.0): Quét quảng cáo đối thủ, khóa extension (app/AdsScan.php)
+    // Schema 38 (v0.36.0): Quét quảng cáo đối thủ (app/AdsScan.php); schema 39: hàng đợi quét trên máy chủ
     $tables = array_merge($tables, ads_schema($pk, $tail));
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
@@ -294,6 +294,11 @@ function db_migrate(PDO $pdo): void
     // Schema 38 (v0.36.0): danh sách chính sàn dùng chung có sẵn (chinh-san.csv)
     if ($have < 38) {
         ads_seed($pdo);
+    }
+    // Schema 40 (v0.37.1): gỡ extension Chrome. Bảng khóa của extension (chỉ chứa bản băm khóa) không còn dùng, xóa luôn
+    // để các khóa cũ, kể cả khóa từng lộ, không thể dùng lại nếu sau này có API mới.
+    if ($have < 40) {
+        $pdo->exec('DROP TABLE IF EXISTS api_keys');
     }
     $pdo->prepare('DELETE FROM meta WHERE k = ?')->execute(['schema']);
     $pdo->prepare('INSERT INTO meta (k, v) VALUES (?, ?)')->execute(['schema', (string) APP_SCHEMA]);

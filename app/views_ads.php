@@ -1,6 +1,7 @@
 <?php
 /**
- * Google ADS → Quét nhiều đối thủ (v0.36.0, đổi tên ở v0.36.1): dashboard, các lần quét, một lần quét, cài extension, API cho extension.
+ * Google ADS → Quét nhiều đối thủ (v0.36.0, đổi tên ở v0.36.1): dashboard, các lần quét, một lần quét, quét trên máy chủ.
+ * Extension Chrome và API của nó đã gỡ ở v0.37.1; đường dẫn cũ chỉ còn báo đã gỡ.
  * Quyền: mỗi người chỉ thấy lần quét của mình; quản trị viên thấy và xóa được mọi lần quét.
  */
 declare(strict_types=1);
@@ -104,7 +105,7 @@ function ads_jobs_panel(array $user, bool $open = true): string
     $live  = (bool) array_filter($jobs, fn($j) => in_array($j['status'], ADS_JOB_ACTIVE, true));
     $h     = '<section class="panel" id="quet"' . ($live ? ' data-autoreload="15"' : '') . '><h2>Quét trên máy chủ</h2>';
     if (!$ready) {
-        $h .= '<div class="flash warn">Máy chủ chưa quét được: ' . e($why) . ($admin ? ' Cài Chrome trên VPS theo README (mục Nâng cấp lên v0.37.0), cron tự kiểm tra lại trong 1 phút.' : ' Báo quản trị viên cài Chrome trên máy chủ.') . ' Trong lúc chờ, dùng <a href="' . e(url('/ads/extension')) . '">extension Chrome</a>.</div>';
+        $h .= '<div class="flash warn">Máy chủ chưa quét được: ' . e($why) . ($admin ? ' Cài Chrome trên VPS theo README (mục Nâng cấp lên v0.37.0), cron tự kiểm tra lại trong 1 phút.' : ' Báo quản trị viên cài Chrome trên máy chủ.') . '</div>';
     }
     $h .= '<form method="post" action="' . e(url('/ads/jobs')) . '" class="ads-jobform">' . csrf_field()
         . '<label>Tên miền sàn, mỗi dòng một tên miền (tối đa ' . ADS_MAX_DOMAINS . ')<textarea name="domains" rows="3" required spellcheck="false" placeholder="deriv.com&#10;exness.com"></textarea></label>'
@@ -124,7 +125,7 @@ function ads_jobs_panel(array $user, bool $open = true): string
         }
         $h .= '</tbody></table></div>';
     }
-    return $h . '<p class="hint">Cách khác: <a href="' . e(url('/ads/extension')) . '">extension Chrome</a> quét bằng trình duyệt của bạn (cần để cửa sổ quét hiện trên màn hình).</p></section>';
+    return $h . '</section>';
 }
 
 function do_ads_job_create(): void
@@ -175,7 +176,7 @@ function page_ads(): void
     $rows  = ads_apply($all, $f);
     $link  = fn(array $over = []): string => url('/ads', ads_query($f, $over));
 
-    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a><a class="btn quiet" href="' . e(url('/ads/extension')) . '">Extension</a>'
+    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a>'
         . ($rows ? '<a class="btn" href="' . e(url('/ads/export', ads_query($f))) . '">Tải Excel</a>' : '');
     if (!$pairs) {
         ads_render('Quét nhiều đối thủ', ads_jobs_panel($user) . '<p class="muted">Chưa có kết quả nào. Gõ tên miền sàn ở ô phía trên rồi bấm Quét; xong thì dashboard, bảng tài khoản và file Excel 4 trang hiện ở đây.</p>', [], '', $acts);
@@ -433,7 +434,7 @@ function page_ads_scans(): void
         $h .= '<tr><td colspan="' . ($admin ? 8 : 7) . '" class="muted">Chưa có lần quét nào. Gõ tên miền ở trang <a href="' . e(url('/ads')) . '#quet">Quét nhiều đối thủ</a> rồi bấm Quét.</td></tr>';
     }
     $h .= '</tbody></table></div></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/ads/scans', $p > 1 ? ['p' => $p] : []));
-    ads_render('Các lần quét', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">' . ($admin ? 'Lần quét của mọi người (bạn là quản trị viên).' : 'Lần quét của bạn. Mỗi lần quét do extension gửi về.') . '</p>',
+    ads_render('Các lần quét', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">' . ($admin ? 'Lần quét của mọi người (bạn là quản trị viên).' : 'Lần quét của bạn.') . '</p>',
         '<a class="btn" href="' . e(url('/ads')) . '#quet">Quét mới</a>');
 }
 
@@ -465,7 +466,7 @@ function page_ads_scan(int $id): void
     }
     $h .= '</tbody></table></div></section>';
     if ($miss) {
-        $h .= '<div class="flash warn">' . $miss . ' tên miền lấy được ít mẫu hơn số Google báo, nên danh sách tài khoản có thể thiếu. Thường gặp nhất khi cửa sổ Transparency Center bị ẩn hoặc thu nhỏ lúc quét (extension từ bản 1.0.1 tự tạm dừng khi bị ẩn). Quét lại tên miền đó và để cửa sổ quét hiện trên màn hình.</div>';
+        $h .= '<div class="flash warn">' . $miss . ' tên miền lấy được ít mẫu hơn số Google báo, nên danh sách tài khoản có thể thiếu. Thường gặp khi Google giới hạn giữa chừng, hoặc ở lần quét cũ bằng extension có cửa sổ quét bị ẩn. Quét lại tên miền đó ở ô Quét trên máy chủ.</div>';
     }
     $f  = ads_filters([]);
     $h .= '<section class="panel flush" id="bang"><div class="panelhead pad"><h2>Tài khoản nhà quảng cáo <span class="muted">(' . lc_n(count($flat)) . ')</span></h2></div>'
@@ -543,167 +544,25 @@ function do_ads_mark(): void
     exit;
 }
 
-/* ---------------- extension: khóa, tải về, hướng dẫn ---------------- */
+/* ---------------- đường dẫn cũ của extension (đã gỡ ở v0.37.1) ---------------- */
 
-/** Gốc địa chỉ của tool mà extension gửi kết quả về (https://tool.backlinkaz.com). */
-function ads_tool_origin(): string
-{
-    $b = base_url();
-    if ($b !== '' && preg_match('#^(https?://[^/]+)#', $b, $m)) {
-        return $m[1];
-    }
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-    return ($https ? 'https' : 'http') . '://' . preg_replace('/[^A-Za-z0-9.:\-\[\]]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-}
+const ADS_EXT_GONE = 'Extension Chrome quét quảng cáo đã gỡ từ bản 0.37.1. Quét ngay trên tool: Google ADS → Quét nhiều đối thủ → Quét trên máy chủ. Gỡ extension khỏi Chrome ở chrome://extensions.';
 
-/** Đường dẫn đầy đủ (có https://tên-miền) tới một trang của tool. */
-function ads_abs(string $path): string
-{
-    $u = url($path);
-    return preg_match('#^https?://#', $u) ? $u : ads_tool_origin() . $u;
-}
-
-function page_ads_extension(?string $newKey = null): void
-{
-    $user = require_login();
-    $keys = rows('SELECT * FROM api_keys WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC', [$user['id']]);
-    $h    = '';
-    if ($newKey !== null) {
-        $h .= '<section class="panel ads-newkey" aria-live="polite"><h2>Khóa mới của bạn</h2><p>Sao chép khóa này và dán vào extension ngay bây giờ. <b>Khóa chỉ hiện một lần</b>; tool chỉ lưu bản mã hóa nên không xem lại được.</p>'
-            . '<div class="copyrow"><input id="ads-key" readonly value="' . e($newKey) . '" aria-label="Khóa extension" spellcheck="false"><button class="btn" type="button" data-copy="ads-key">Sao chép</button></div></section>';
-    }
-    $h .= '<ol class="steps">'
-        . '<li class="step' . ($keys ? ' done' : '') . '"><span class="n">' . ($keys ? icon('check') : '1') . '</span><div><h2>Tạo khóa cho extension</h2>'
-        . '<p>Extension dùng khóa này để gửi kết quả quét về tài khoản của bạn. Khóa chỉ dùng được cho việc gửi kết quả quét quảng cáo, thu hồi được bất cứ lúc nào.</p>'
-        . '<form method="post" action="' . e(url('/ads/extension/key')) . '" class="ads-keyform">' . csrf_field() . '<label>Tên gợi nhớ<input name="name" maxlength="100" placeholder="Ví dụ: Chrome máy văn phòng"></label><button class="btn">Tạo khóa</button></form>';
-    if ($keys) {
-        $h .= '<div class="ads-tablewrap"><table class="lc-table ads-keys"><thead><tr><th>Tên</th><th>Khóa</th><th>Tạo lúc</th><th>Dùng gần nhất</th><th><span class="sr-only">Thu hồi</span></th></tr></thead><tbody>';
-        foreach ($keys as $k) {
-            $h .= '<tr><td>' . e($k['name']) . '</td><td><code>' . e($k['prefix']) . '…</code></td><td class="nowrap">' . e(lc_dt($k['created_at'])) . '</td><td class="nowrap">' . ($k['last_used_at'] ? e(lc_dt($k['last_used_at'])) : '<span class="muted">Chưa dùng</span>') . '</td>'
-                . '<td><form method="post" action="' . e(url('/ads/extension/key/' . $k['id'] . '/revoke')) . '" class="inline" data-confirm="Thu hồi khóa ' . e($k['name']) . '? Extension đang dùng khóa này sẽ không gửi được kết quả nữa.">' . csrf_field() . '<button class="textbtn danger">Thu hồi</button></form></td></tr>';
-        }
-        $h .= '</tbody></table></div>';
-    }
-    $h .= '</div></li>'
-        . '<li class="step"><span class="n">2</span><div><h2>Tải và cài extension vào Chrome</h2>'
-        . '<p><a class="btn" href="' . e(url('/ads/extension.zip')) . '">' . icon('indexing') . 'Tải extension (zip)</a></p><ol class="plain-ol">'
-        . '<li>Giải nén file zip vừa tải vào một thư mục cố định (đừng xóa thư mục này sau khi cài).</li>'
-        . '<li>Mở <code>chrome://extensions</code>, bật <b>Developer mode</b> (Chế độ dành cho nhà phát triển) ở góc trên bên phải.</li>'
-        . '<li>Bấm <b>Load unpacked</b> (Tải tiện ích đã giải nén), chọn thư mục vừa giải nén.</li>'
-        . '<li>Bấm biểu tượng mảnh ghép trên thanh Chrome, ghim <b>BacklinkAZ: Quét quảng cáo đối thủ</b>.</li></ol>'
-        . '<p class="hint">Extension chỉ có quyền trên adstransparency.google.com và ' . e(parse_url(ads_tool_origin(), PHP_URL_HOST) ?: '') . '. Bản extension: ' . ADS_EXT_VERSION . '. Khi tool có bản extension mới, tải lại zip, giải nén đè lên thư mục cũ rồi bấm nút tải lại ở chrome://extensions.</p></div></li>'
-        . '<li class="step"><span class="n">3</span><div><h2>Quét</h2><ol class="plain-ol">'
-        . '<li>Mở extension, dán khóa vào ô <b>Khóa</b>, bấm Lưu (chỉ làm một lần).</li>'
-        . '<li>Gõ tên miền sàn, mỗi dòng một tên miền (ví dụ <code>deriv.com</code>), chọn số mẫu mở mỗi tài khoản (mặc định 3), bấm <b>Quét</b>. Extension tự mở Transparency Center trong một cửa sổ riêng.</li>'
-        . '<li><b>Để cửa sổ đó hiện trên màn hình</b> (không thu nhỏ, không bị cửa sổ khác che kín) cho tới khi xong; bạn làm việc ở cửa sổ khác. Cửa sổ bị ẩn thì Chrome gần như dừng trang, nên extension tạm dừng và quét tiếp khi cửa sổ hiện lại. Extension mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi Google báo 429; Google báo 429 liên tiếp nhiều lần thì extension dừng và báo quét lại sau.</li>'
-        . '<li>Xong, kết quả tự gửi về trang <a href="' . e(url('/ads')) . '">Quét nhiều đối thủ</a>. Bấm Dừng giữa chừng thì có thể gửi phần đã quét xong.</li></ol>'
-        . '<p class="hint">Extension chỉ đọc dữ liệu mà trang Transparency Center tự tải về trong Chrome của bạn, không tự gửi yêu cầu tới Google và không đọc token đăng nhập. Máy chủ của tool không gọi Transparency Center.</p></div></li></ol>';
-    ads_render('Cài extension', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">Quét chạy trong Chrome của bạn; tool chỉ nhận kết quả.</p>');
-}
-
-function do_ads_key_create(): void
-{
-    $user = require_login();
-    if ((int) val('SELECT COUNT(*) FROM api_keys WHERE user_id = ? AND revoked_at IS NULL', [$user['id']]) >= 10) {
-        flash('Mỗi người tối đa 10 khóa đang dùng. Thu hồi khóa cũ trước khi tạo khóa mới.', 'err');
-        redirect('/ads/extension');
-    }
-    $key = api_key_create((int) $user['id'], trim((string) ($_POST['name'] ?? '')));
-    session_release();
-    header('Cache-Control: no-store');
-    page_ads_extension($key); // hiện khóa ngay trong trang trả về, không đưa qua phiên hay đường dẫn
-}
-
-function do_ads_key_revoke(int $id): void
-{
-    $user = require_login();
-    q('UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL', [now(), $id, $user['id']]);
-    flash('Đã thu hồi khóa.');
-    redirect('/ads/extension');
-}
-
-/** Gói extension: thư mục extension/ của tool, điền sẵn địa chỉ tool. */
-function do_ads_extension_zip(): void
+/** Trang và nút cũ của extension: về trang Quét nhiều đối thủ kèm lời nhắn. */
+function page_ads_extension_gone(): void
 {
     require_login();
-    if (!class_exists('ZipArchive')) {
-        http_response_code(500);
-        exit('Máy chủ thiếu phần mở rộng zip của PHP.');
-    }
-    $dir   = dirname(__DIR__) . '/extension';
-    $atc   = ads_atc_origin();
-    $speed = $atc === ADS_ATC ? 1 : max(1, min(50, (int) cfg('ads_test_speed', 1))); // chỉ trang giả lập mới chạy nhanh hơn
-    $repl  = ['__TOOL_ORIGIN__' => ads_tool_origin(), '__ATC_ORIGIN__' => $atc, '__EXT_VERSION__' => ADS_EXT_VERSION, '__SPEED__' => (string) $speed];
-    $tmp   = tempnam(sys_get_temp_dir(), 'ext');
-    $zip   = new ZipArchive();
-    $zip->open($tmp, ZipArchive::OVERWRITE);
-    foreach (scandir($dir) ?: [] as $f) {
-        if ($f[0] === '.' || !is_file("$dir/$f")) {
-            continue;
-        }
-        $body = (string) file_get_contents("$dir/$f");
-        if (preg_match('/\.(js|json|html|css)$/', $f)) {
-            $body = strtr($body, $repl);
-        }
-        $zip->addFromString('backlinkaz-quet-ads/' . $f, $body);
-    }
-    $zip->close();
-    header('Content-Type: application/zip');
-    header('Content-Disposition: attachment; filename="backlinkaz-quet-ads-v' . ADS_EXT_VERSION . '.zip"');
-    header('Content-Length: ' . filesize($tmp));
-    header('Cache-Control: no-store');
-    readfile($tmp);
-    @unlink($tmp);
-    exit;
+    flash(ADS_EXT_GONE, 'warn');
+    redirect('/ads');
 }
 
-/* ---------------- API cho extension (không dùng phiên, không CSRF; xác thực bằng khóa) ---------------- */
-
-function api_json(int $code, array $data): never
+/** Mọi đường dẫn /api/... (extension cũ còn cài trong Chrome gọi tới): 410, không đọc khóa, không lưu gì. */
+function api_route(string $path): void
 {
-    http_response_code($code);
+    http_response_code(410);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode(['ok' => false, 'error' => ADS_EXT_GONE], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
-}
-
-function api_user(): array
-{
-    $auth = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
-    $key  = preg_match('/^Bearer\s+(\S+)$/i', $auth, $m) ? $m[1] : (string) ($_SERVER['HTTP_X_API_KEY'] ?? '');
-    $u    = $key !== '' ? api_key_user($key) : null;
-    if (!$u) {
-        api_json(401, ['ok' => false, 'error' => 'Khóa không đúng hoặc đã bị thu hồi. Tạo khóa mới ở trang Cài extension của tool.']);
-    }
-    return $u;
-}
-
-function api_route(string $path): void
-{
-    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-    if ($path === '/api/ads/ping' && $method === 'GET') {
-        $u = api_user();
-        api_json(200, ['ok' => true, 'email' => $u['email'], 'version' => APP_VERSION, 'extension' => ADS_EXT_VERSION]);
-    }
-    if ($path === '/api/ads/scans' && $method === 'POST') {
-        $u   = api_user();
-        $len = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        if ($len > ADS_MAX_BYTES) {
-            api_json(413, ['ok' => false, 'error' => 'Dữ liệu quá lớn.']);
-        }
-        $raw  = (string) file_get_contents('php://input', false, null, 0, ADS_MAX_BYTES + 1);
-        $body = strlen($raw) <= ADS_MAX_BYTES ? json_decode($raw, true) : null;
-        if (!is_array($body)) {
-            api_json(400, ['ok' => false, 'error' => 'Dữ liệu gửi lên không đúng định dạng JSON.']);
-        }
-        [$sid, $err] = ads_store((int) $u['id'], $body);
-        if (!$sid) {
-            api_json(422, ['ok' => false, 'error' => $err]);
-        }
-        $s = row('SELECT * FROM ads_scans WHERE id = ?', [$sid]);
-        api_json(201, ['ok' => true, 'scan_id' => $sid, 'url' => ads_abs('/ads/scans/' . $sid), 'extension' => ADS_EXT_VERSION, 'accounts' => (int) $s['n_accounts'], 'creatives' => (int) $s['n_creatives'], 'opened' => (int) $s['n_opened']]);
-    }
-    api_json(404, ['ok' => false, 'error' => 'Không có đường dẫn này.']);
 }
