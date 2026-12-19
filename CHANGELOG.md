@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.38.0 (19/12/2026)
+
+**Quét nhiều đối thủ lấy đủ mẫu và quốc gia chạy chính xác theo từng nước.** Trước đây deriv.com chỉ ra 160 mẫu, 45 tài khoản; thực tế Transparency Center có 1.113 mẫu, 115 tài khoản.
+
+- **Sửa lỗi liệt kê thiếu mẫu.** Transparency Center chỉ tải thêm 40 mẫu khi trang được cuộn từ trên xuống chạm đáy. Bản trước cứ đặt trang ở đáy, nên dừng sau vài trang (160 mẫu). Bộ thu thập giờ kéo lên một đoạn rồi mới cuộn xuống đáy, và chỉ coi là đủ khi trang cuối không còn trang sau. Đã thử trên Chrome thật với deriv.com: đủ 1.113 mẫu.
+- **Bỏ việc mở mẫu.** Ô "Số mẫu mở mỗi tài khoản" và cột "Bên trả tiền" không còn. Tổng số mẫu, số tài khoản, số mẫu của từng tài khoản, định dạng, ngày bắt đầu và ngày gần nhất, tài khoản còn chạy (7 ngày) đều lấy từ danh sách mẫu, nên chính xác khi danh sách đủ. Tên pháp nhân, nước đăng ký, tổng quảng cáo lấy từ trang của từng tài khoản.
+- **Quốc gia chạy chính xác.** Với mỗi tên miền, tool liệt kê lại danh sách mẫu với bộ lọc vùng của Transparency Center cho từng nước (250 nước và vùng lãnh thổ), tới trang cuối. Kết quả là số mẫu thật hiển thị ở mỗi nước, cho tên miền và cho từng tài khoản. Trước đây chỉ biết quốc gia của vài mẫu đã mở.
+- **Biết chắc số liệu đã đủ hay chưa.** Trang một lần quét có cột "Đủ chưa" và bảng **Quốc gia chạy**; Excel có cột "Đã liệt kê đủ mẫu và đủ nước". Google giới hạn giữa chừng hoặc trang không tải hết thì ghi "Chưa" kèm nước nào thiếu.
+- **Excel:** trang "Mẫu quảng cáo đã mở" thay bằng trang **Quốc gia chạy** (tên miền, quốc gia, số mẫu, số tài khoản, số Google báo, đã liệt kê đủ). Thêm cột "Số quốc gia chạy". Lần quét cũ vẫn xuất được như trước.
+- Thời gian: khoảng 20 đến 30 phút một tên miền (lâu hơn với sàn nhiều quảng cáo), vì phải xét từng nước. Mở trang cách nhau ít nhất 2 giây; gặp 429 thì nghỉ 30 giây rồi làm lại, không tính là lỗi. Một lần quét tối đa 12 giờ (trước là 6).
+- Sửa: hết giờ hoặc không tiến triển thì tiến trình nền dừng bộ thu thập rồi lưu các tên miền đã quét xong (trước đây có thể không lưu).
+- Cơ sở dữ liệu: schema 41, thêm bảng `ads_countries`, `ads_geo` và cột `ads_scans.geo_mode`, `ads_domains.list_end`, `ads_domains.geo_end`.
+
 ## v0.37.1 (19/12/2026)
 
 **Gỡ hẳn extension Chrome quét quảng cáo.** Quét nhiều đối thủ chỉ còn chạy trên máy chủ (ô Quét trên máy chủ ở trang Google ADS → Quét nhiều đối thủ).

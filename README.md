@@ -134,6 +134,19 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.38.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.38.0 (đã gồm v0.37.1):
+
+```bash
+# VPS 116.118.2.13
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 41 ở lần mở trang đầu tiên: thêm 2 bảng và 3 cột, không sửa dữ liệu cũ.
+
+Lần quét cũ (trước v0.38.0) thiếu mẫu và quốc gia chỉ theo vài mẫu đã mở: quét lại các sàn cần số liệu chính xác. Mỗi tên miền mất khoảng 20 đến 30 phút; trong lúc quét, Chrome trên VPS chiếm khoảng 300–500 MB RAM.
+
 ## Nâng cấp lên v0.37.1
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.37.1:

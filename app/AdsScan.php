@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_COLLECTOR_VERSION = '1.0.1'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
+const ADS_COLLECTOR_VERSION = '2.0.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
 const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';
@@ -50,6 +50,12 @@ function ads_schema(string $pk, string $tail): array
         // kind: own = đã xác nhận là chính sàn, third = đã xác nhận là bên thứ ba. user_id 0 = danh sách chung (chỉ quản trị viên sửa).
         "CREATE TABLE IF NOT EXISTS ads_own (id $pk, user_id BIGINT NOT NULL DEFAULT 0, domain VARCHAR(190) NOT NULL, adv_id VARCHAR(40) NOT NULL,
             kind VARCHAR(8) NOT NULL DEFAULT 'own', note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
+        // v0.38.0: quốc gia chạy theo bộ lọc vùng của Transparency Center. ads_countries: một dòng mỗi (tên miền, nước có mẫu hoặc
+        // chưa liệt kê đủ); ads_geo: số mẫu của từng tài khoản ở từng nước. country là mã ISO 2 chữ.
+        "CREATE TABLE IF NOT EXISTS ads_countries (id $pk, scan_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, country CHAR(2) NOT NULL,
+            n INT NOT NULL DEFAULT 0, bound_lo VARCHAR(20) NOT NULL DEFAULT '', bound_hi VARCHAR(20) NOT NULL DEFAULT '', list_end TINYINT NOT NULL DEFAULT 0)$tail",
+        "CREATE TABLE IF NOT EXISTS ads_geo (id $pk, scan_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, country CHAR(2) NOT NULL,
+            adv_id VARCHAR(40) NOT NULL, n INT NOT NULL DEFAULT 0)$tail",
         // v0.37.0: hàng đợi quét trên máy chủ (Chrome không giao diện). status: queued | running | done | stopped | blocked | error
         "CREATE TABLE IF NOT EXISTS ads_jobs (id $pk, user_id BIGINT NOT NULL, domains VARCHAR(2000) NOT NULL, per_adv INT NOT NULL DEFAULT 3,
             status VARCHAR(12) NOT NULL DEFAULT 'queued', stop_req TINYINT NOT NULL DEFAULT 0, progress TEXT NULL, msg VARCHAR(500) NOT NULL DEFAULT '',
@@ -67,6 +73,8 @@ function ads_indexes(): array
         'ads_adv_scan' => 'CREATE INDEX ads_adv_scan ON ads_advertisers (scan_id, adv_id)',
         'ads_cr_scan' => 'CREATE INDEX ads_cr_scan ON ads_creatives (scan_id, adv_id)',
         'ads_own_key' => 'CREATE UNIQUE INDEX ads_own_key ON ads_own (user_id, domain, adv_id)',
+        'ads_countries_scan' => 'CREATE INDEX ads_countries_scan ON ads_countries (scan_id, domain)',
+        'ads_geo_scan' => 'CREATE INDEX ads_geo_scan ON ads_geo (scan_id, domain, adv_id)',
         'ads_jobs_status' => 'CREATE INDEX ads_jobs_status ON ads_jobs (status, id)',
         'ads_jobs_user' => 'CREATE INDEX ads_jobs_user ON ads_jobs (user_id, id)',
     ];
@@ -135,6 +143,19 @@ function ads_geo(string $gid): string
     return $iso ? ads_country($iso) : 'Mã vùng ' . $gid;
 }
 
+/** Các nước bộ thu thập xét lần lượt: [[mã ISO, mã vùng Google], ...] theo mã ISO. */
+function ads_geo_list(): array
+{
+    $out = [];
+    foreach (ads_ct()['geo'] as $gid => $iso) {
+        if (preg_match('/^[A-Z]{2}$/', (string) $iso) && isset(ads_ct()['countries'][$iso])) {
+            $out[$iso] = [(string) $iso, (int) $gid];
+        }
+    }
+    ksort($out);
+    return array_values($out);
+}
+
 /* ---------------- nhận dữ liệu từ bộ thu thập ---------------- */
 
 function ads_norm_domain(string $d): string
@@ -147,12 +168,14 @@ function ads_norm_domain(string $d): string
 }
 
 /**
- * Đọc các dòng G/O/A/D/B/T. Trả về [dữ liệu, lỗi]. Dòng hỏng bị bỏ qua; mọi ô được cắt độ dài.
- * Dữ liệu: ['T' => int, 'G' => [...], 'O' => [...], 'A' => [adv => ...], 'D' => [cr => ...], 'B' => [dom => [lo, hi]], 'order' => [...]].
+ * Đọc các dòng T/G/A/B/Q/R (và O/D của bản trước v0.38.0). Dòng hỏng bị bỏ qua; mọi ô được cắt độ dài.
+ * Dữ liệu: ['T' => int, 'G' => [...], 'O' => [...], 'A' => [adv => ...], 'D' => [cr => ...], 'B' => [dom => [lo, hi, đủ|null]],
+ *   'Q' => [dom => [nước => [lo, hi, đủ]]], 'Qall' => [dom => true], 'R' => [dom => [nước => [adv => n]]], 'order' => [...]].
  */
 function ads_parse(array $lines): array
 {
-    $out = ['T' => 0, 'G' => [], 'O' => [], 'A' => [], 'D' => [], 'B' => [], 'order' => []];
+    $out = ['T' => 0, 'G' => [], 'O' => [], 'A' => [], 'D' => [], 'B' => [], 'Q' => [], 'Qall' => [], 'R' => [], 'order' => []];
+    $iso = fn(string $s): string => preg_match('/^[A-Z]{2}$/', $s) && isset(ads_ct()['countries'][$s]) ? $s : '';
     $adv = fn(string $s): string => preg_match('/^AR\d{5,30}$/', $s) ? $s : '';
     $cr  = fn(string $s): string => preg_match('/^CR\d{5,30}$/', $s) ? $s : '';
     $int = fn(string $s): int => preg_match('/^\d{1,12}$/', $s) ? (int) $s : 0;
@@ -209,7 +232,22 @@ function ads_parse(array $lines): array
                 break;
             case 'B':
                 if (count($p) >= 4 && ($dom = ads_norm_domain($p[1])) !== '') {
-                    $out['B'][$dom] = [$big($p[2]), $big($p[3])];
+                    $out['B'][$dom] = [$big($p[2]), $big($p[3]), isset($p[4]) && in_array($p[4], ['0', '1'], true) ? (int) $p[4] : null];
+                }
+                break;
+            case 'Q':
+                if (count($p) < 6 || ($dom = ads_norm_domain($p[1])) === '') {
+                    break;
+                }
+                if ($p[2] === '*') {
+                    $out['Qall'][$dom] = $p[5] === '1';
+                } elseif (($c = $iso($p[2])) !== '') {
+                    $out['Q'][$dom][$c] = [$big($p[3]), $big($p[4]), $p[5] === '1' ? 1 : 0];
+                }
+                break;
+            case 'R':
+                if (count($p) >= 5 && ($dom = ads_norm_domain($p[1])) !== '' && ($c = $iso($p[2])) !== '' && ($a = $adv($p[3])) !== '' && ($n = $int($p[4])) > 0) {
+                    $out['R'][$dom][$c][$a] = min($n, 1000000);
                 }
                 break;
         }
@@ -257,18 +295,32 @@ function ads_store(int $userId, array $payload): array
     $T      = $d['T'] > 946684800 && $d['T'] < time() + 86400 ? $d['T'] : time();
     $status = ($payload['status'] ?? '') === 'partial' ? 'partial' : 'finished';
     $opened = array_values(array_filter($d['O'], fn($o) => isset($d['D'][$o['cr']])));
+    $geo    = $d['Q'] || $d['Qall'] || $d['R'] ? 1 : 0;
     $pdo    = db();
     $pdo->beginTransaction();
     try {
-        q('INSERT INTO ads_scans (user_id, created_at, scanned_at, per_adv, domains, status, err429, ext_version, n_accounts, n_creatives, n_opened) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
-            $userId, now(), gmdate('Y-m-d H:i:s', $T), max(1, min(20, (int) ($payload['per_adv'] ?? 3))), short(implode(', ', $doms), 2000), $status,
-            max(0, min(100000, (int) ($payload['err429'] ?? 0))), short((string) ($payload['ext_version'] ?? ''), 20), count($d['G']), array_sum(array_column($d['G'], 'n')), count($opened),
+        q('INSERT INTO ads_scans (user_id, created_at, scanned_at, per_adv, domains, status, err429, ext_version, n_accounts, n_creatives, n_opened, geo_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [
+            $userId, now(), gmdate('Y-m-d H:i:s', $T), $geo ? 0 : max(1, min(20, (int) ($payload['per_adv'] ?? 3))), short(implode(', ', $doms), 2000), $status,
+            max(0, min(100000, (int) ($payload['err429'] ?? 0))), short((string) ($payload['ext_version'] ?? ''), 20), count($d['G']), array_sum(array_column($d['G'], 'n')), count($opened), $geo,
         ]);
         $sid = (int) $pdo->lastInsertId();
-        $ins = $pdo->prepare('INSERT INTO ads_domains (scan_id, domain, creatives, accounts, bound_lo, bound_hi) VALUES (?,?,?,?,?,?)');
+        $ins = $pdo->prepare('INSERT INTO ads_domains (scan_id, domain, creatives, accounts, bound_lo, bound_hi, list_end, geo_end) VALUES (?,?,?,?,?,?,?,?)');
         foreach ($doms as $dom) {
             $gs = array_filter($d['G'], fn($g) => $g['domain'] === $dom);
-            $ins->execute([$sid, $dom, array_sum(array_column($gs, 'n')), count($gs), $d['B'][$dom][0] ?? '', $d['B'][$dom][1] ?? '']);
+            // đã xét đủ mọi nước: có dòng "Q|tên miền|*" và mọi nước có mẫu đều liệt kê đủ
+            $ge = $geo ? (int) (!empty($d['Qall'][$dom]) && !in_array(0, array_column($d['Q'][$dom] ?? [], 2), true)) : null;
+            $ins->execute([$sid, $dom, array_sum(array_column($gs, 'n')), count($gs), $d['B'][$dom][0] ?? '', $d['B'][$dom][1] ?? '', $d['B'][$dom][2] ?? null, $ge]);
+        }
+        $insC = $pdo->prepare('INSERT INTO ads_countries (scan_id, domain, country, n, bound_lo, bound_hi, list_end) VALUES (?,?,?,?,?,?,?)');
+        $insG = $pdo->prepare('INSERT INTO ads_geo (scan_id, domain, country, adv_id, n) VALUES (?,?,?,?,?)');
+        foreach ($doms as $dom) {
+            foreach ($d['Q'][$dom] ?? [] as $c => [$lo, $hi, $end]) {
+                $per = $d['R'][$dom][$c] ?? [];
+                $insC->execute([$sid, $dom, $c, array_sum($per), $lo, $hi, $end]);
+                foreach ($per as $a => $n) {
+                    $insG->execute([$sid, $dom, $c, $a, $n]);
+                }
+            }
         }
         $ins = $pdo->prepare('INSERT INTO ads_accounts (scan_id, domain, adv_id, name, n, f_text, f_img, f_vid, active, first_ts, last_ts, max_days) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
         foreach ($d['G'] as $g) {
@@ -299,7 +351,7 @@ function ads_delete(int $scanId): void
 {
     $pdo = db();
     $pdo->beginTransaction();
-    foreach (['ads_creatives', 'ads_advertisers', 'ads_accounts', 'ads_domains'] as $t) {
+    foreach (['ads_geo', 'ads_countries', 'ads_creatives', 'ads_advertisers', 'ads_accounts', 'ads_domains'] as $t) {
         q("DELETE FROM $t WHERE scan_id = ?", [$scanId]);
     }
     q('DELETE FROM ads_scans WHERE id = ?', [$scanId]);
@@ -406,6 +458,27 @@ function ads_collect(array $pairs): array
         $marks = ads_marks((int) $scan['user_id']);
         $ref   = strtotime($scan['scanned_at'] . ' UTC');
         $crs   = rows('SELECT * FROM ads_creatives WHERE scan_id = ? AND domain = ? ORDER BY id', [$sid, $dom]);
+        $gmode = !empty($scan['geo_mode']);
+        $dr    = row('SELECT * FROM ads_domains WHERE scan_id = ? AND domain = ?', [$sid, $dom]) ?: [];
+        // v0.38.0: số mẫu thật ở từng nước (bộ lọc vùng của Transparency Center), của tên miền và của từng tài khoản
+        $geoAdv = $countries = [];
+        if ($gmode) {
+            foreach (rows('SELECT country, adv_id, n FROM ads_geo WHERE scan_id = ? AND domain = ?', [$sid, $dom]) as $r) {
+                $geoAdv[$r['adv_id']][$r['country']] = (int) $r['n'];
+            }
+            $nAcc = [];
+            foreach ($geoAdv as $byC) {
+                foreach ($byC as $c => $_) {
+                    $nAcc[$c] = ($nAcc[$c] ?? 0) + 1;
+                }
+            }
+            foreach (rows('SELECT * FROM ads_countries WHERE scan_id = ? AND domain = ?', [$sid, $dom]) as $r) {
+                $countries[] = ['iso' => $r['country'], 'name' => ads_country($r['country']), 'n' => (int) $r['n'], 'accs' => $nAcc[$r['country']] ?? 0,
+                    'bound' => $r['bound_lo'] !== '' && $r['bound_hi'] !== '' && $r['bound_lo'] !== $r['bound_hi'] ? $r['bound_lo'] . '–' . $r['bound_hi'] : $r['bound_lo'], 'end' => (bool) (int) $r['list_end'],
+                    'link' => ADS_ATC . '/?region=' . $r['country'] . '&domain=' . $dom];
+            }
+            usort($countries, fn($a, $b) => ($b['n'] <=> $a['n']) ?: strcmp($a['name'], $b['name']));
+        }
         $accs  = [];
         foreach (rows('SELECT * FROM ads_accounts WHERE scan_id = ? AND domain = ? ORDER BY id', [$sid, $dom]) as $g) {
             $adv    = $g['adv_id'];
@@ -414,13 +487,22 @@ function ads_collect(array $pairs): array
             $legal  = $a['legal'] ?? '';
             $typ    = ads_type($dom, $adv, $name, $legal, $marks);
             $opened = array_values(array_filter($crs, fn($c) => $c['adv_id'] === $adv));
-            $geos   = [];
-            foreach ($opened as $c) {
-                foreach (array_filter(explode(',', $c['geo'])) as $gid) {
-                    $geos[] = ads_geo($gid);
+            if ($gmode) {
+                $geoMc = [];
+                $byC   = $geoAdv[$adv] ?? [];
+                uksort($byC, fn($a, $b) => ($byC[$b] <=> $byC[$a]) ?: strcmp(ads_country($a), ads_country($b)));
+                foreach ($byC as $c => $n) {
+                    $geoMc[ads_country($c)] = $n;
                 }
+            } else {
+                $geos = [];
+                foreach ($opened as $c) {
+                    foreach (array_filter(explode(',', $c['geo'])) as $gid) {
+                        $geos[] = ads_geo($gid);
+                    }
+                }
+                $geoMc = ads_most_common($geos);
             }
-            $geoMc  = ads_most_common($geos);
             $lo     = $a['total_lo'] ?? '';
             $hi     = $a['total_hi'] ?? '';
             $first  = (int) $g['first_ts'];
@@ -448,26 +530,46 @@ function ads_collect(array $pairs): array
                 'country_iso' => $a['country'] ?? '', 'country' => ads_country($a['country'] ?? ''), 'type' => $typ, 'n' => (int) $g['n'], 'formats' => implode(', ', $fmts),
                 'act' => (int) $g['active'], 'first' => ads_day($first), 'last' => ads_day($last), 'first_ts' => $first, 'last_ts' => $last,
                 'span' => $first && $last ? intdiv($last - $last % 86400 - ($first - $first % 86400), 86400) + 1 : null, 'max_days' => (int) $g['max_days'],
-                'geo' => implode(', ', array_keys($geoMc)), 'geo_list' => array_keys($geoMc), 'n_opened' => count($opened),
+                'geo' => $gmode ? ads_count_text($geoMc) : implode(', ', array_keys($geoMc)), 'geo_list' => array_map('strval', array_keys($geoMc)), 'geo_mc' => $geoMc,
+                'n_opened' => count($opened), 'geo_mode' => $gmode,
                 'total' => $lo !== '' && $hi !== '' && $lo !== $hi ? $lo . ' đến ' . $hi : $lo,
                 'link' => ADS_ATC . '/advertiser/' . $adv . '?region=anywhere', 'creatives' => $creatives,
                 'mark' => $marks[$dom . '|' . $adv] ?? null, 'scan_id' => (int) $scan['id'], 'domain' => $dom, 'scanned_at' => $scan['scanned_at'],
             ];
         }
-        $out[] = ['scan' => $scan, 'domain' => $dom, 'accounts' => $accs];
+        $out[] = ['scan' => $scan, 'domain' => $dom, 'accounts' => $accs, 'geo_mode' => $gmode, 'countries' => $countries,
+            'list_end' => isset($dr['list_end']) ? (int) $dr['list_end'] : null, 'geo_end' => isset($dr['geo_end']) ? (int) $dr['geo_end'] : null];
     }
     return $out;
 }
 
-/* ---------------- Excel đúng mẫu 4 trang ---------------- */
+/* ---------------- Excel ---------------- */
+
+/** Câu "đủ chưa" của một tên miền: liệt kê đủ mẫu và đủ nước (lần quét từ v0.38.0). */
+function ads_complete_text(array $sl): string
+{
+    if (!$sl['geo_mode']) {
+        return 'Bản quét cũ: quốc gia chỉ theo các mẫu đã mở';
+    }
+    $miss = [];
+    if ($sl['list_end'] !== 1) {
+        $miss[] = 'danh sách mẫu chưa chắc đủ';
+    }
+    if ($sl['geo_end'] !== 1) {
+        $bad    = array_column(array_filter($sl['countries'], fn($c) => !$c['end']), 'name');
+        $miss[] = $bad ? 'chưa liệt kê đủ ở ' . implode(', ', array_slice($bad, 0, 8)) . (count($bad) > 8 ? '…' : '') : 'chưa xét hết các nước';
+    }
+    return $miss ? 'Chưa: ' . implode('; ', $miss) : 'Có';
+}
 
 /** $slices: kết quả ads_collect (có thể đã lọc tài khoản). Trả về [bytes, tên file]. */
 function ads_excel(array $slices): array
 {
     $rank = [ADS_TYPE_OWN => 0, ADS_TYPE_MAYBE => 1, ADS_TYPE_THIRD => 2];
-    $over = $accRows = $crRows = [];
+    $over = $accRows = $crRows = $geoRows = [];
     $dates = [];
     $order = [];
+    $anyOld = false;
     foreach ($slices as $sl) {
         $accs = $sl['accounts'];
         if (!$accs) {
@@ -476,7 +578,8 @@ function ads_excel(array $slices): array
         $dom      = $sl['domain'];
         $order[]  = $dom;
         $dates[]  = substr($sl['scan']['scanned_at'], 0, 10);
-        foreach ($accs as $x) { // mẫu đã mở: theo thứ tự tài khoản của dữ liệu, mẫu gần nhất trước
+        $anyOld   = $anyOld || !$sl['geo_mode'];
+        foreach ($accs as $x) { // mẫu đã mở (bản quét cũ): theo thứ tự tài khoản của dữ liệu, mẫu gần nhất trước
             $crs = $x['creatives'];
             usort($crs, fn($a, $b) => $b['last_ts'] <=> $a['last_ts']);
             foreach ($crs as $c) {
@@ -488,54 +591,75 @@ function ads_excel(array $slices): array
         usort($sorted, fn($a, $b) => ($rank[$a['type']] <=> $rank[$b['type']]) ?: ($b['n'] <=> $a['n']));
         foreach ($sorted as $x) {
             $accRows[] = [$dom, $x['name'], $x['legal'], $x['verified'], $x['country'], $x['type'], $x['n'], $x['formats'], $x['act'], $x['first'], $x['last'], $x['span'],
-                $x['max_days'], $x['geo'] !== '' ? $x['geo'] : null, $x['n_opened'], $x['total'], $x['adv'], ['link' => $x['link']]];
+                $x['max_days'], $x['geo'] !== '' ? $x['geo'] : null, count($x['geo_list']), $x['total'], $x['adv'], ['link' => $x['link']]];
         }
-        $geoDom = $reg = [];
+        $reg = [];
         foreach ($accs as $x) {
-            foreach ($x['creatives'] as $c) {
-                foreach ($c['geo'] !== '' ? explode(', ', $c['geo']) : [] as $g) {
-                    $geoDom[] = $g;
+            $reg[] = $x['country'] !== '' ? $x['country'] : 'Chưa rõ';
+        }
+        if ($sl['geo_mode']) {
+            $geoMc = [];
+            foreach ($sl['countries'] as $c) {
+                if ($c['n'] > 0) {
+                    $geoMc[$c['name']] = $c['n'];
+                }
+                $geoRows[] = [$dom, $c['name'], $c['iso'], $c['n'], $c['accs'], $c['bound'] !== '' ? $c['bound'] : null, $c['end'] ? 'Có' : 'Chưa', ['link' => $c['link']]];
+            }
+        } else {
+            $geoDom = [];
+            foreach ($accs as $x) {
+                foreach ($x['creatives'] as $c) {
+                    foreach ($c['geo'] !== '' ? explode(', ', $c['geo']) : [] as $g) {
+                        $geoDom[] = $g;
+                    }
                 }
             }
-            $reg[] = $x['country'] !== '' ? $x['country'] : 'Chưa rõ';
+            $geoMc = ads_most_common($geoDom);
         }
         $ownN   = count(array_filter($accs, fn($x) => $x['type'] !== ADS_TYPE_THIRD));
         $firsts = array_filter(array_column($accs, 'first_ts'));
         $over[] = [$dom, array_sum(array_column($accs, 'n')), count($accs), $ownN, count($accs) - $ownN, count(array_filter($accs, fn($x) => $x['act'] > 0)),
-            ads_count_text(ads_most_common($reg)), ($t = ads_count_text(ads_most_common($geoDom))) !== '' ? $t : null,
-            $firsts ? ads_day(min($firsts)) : null, ads_day(max(array_column($accs, 'last_ts'))), ['link' => ADS_ATC . '/?region=anywhere&domain=' . $dom]];
+            ads_count_text(ads_most_common($reg)), count($geoMc), ($t = ads_count_text($geoMc)) !== '' ? $t : null,
+            $firsts ? ads_day(min($firsts)) : null, ads_day(max(array_column($accs, 'last_ts'))), ads_complete_text($sl), ['link' => ADS_ATC . '/?region=anywhere&domain=' . $dom]];
     }
     $scanDate = $dates ? max($dates) : gmdate('Y-m-d');
-    $nOpen    = count($crRows);
     $sheets   = [
-        'Tổng quan' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [18, 12, 14, 14, 12, 16, 60, 80, 14, 14, 12], 'rows' => array_merge([[
+        'Tổng quan' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [18, 12, 14, 14, 12, 16, 60, 10, 80, 14, 14, 24, 12], 'rows' => array_merge([[
             'Tên miền', 'Số mẫu quảng cáo', 'Số tài khoản nhà quảng cáo', 'Tài khoản có thể là chính sàn', 'Tài khoản bên thứ ba', 'Tài khoản còn chạy (' . ADS_ACTIVE_DAYS . ' ngày gần đây)',
-            'Nước đăng ký của các tài khoản', 'Quốc gia chạy (số trong ngoặc là số mẫu đã mở có hiển thị ở nước đó)', 'Mẫu chạy sớm nhất bắt đầu', 'Ngày hiển thị gần nhất', 'Xem trên Transparency Center',
+            'Nước đăng ký của các tài khoản', 'Số quốc gia chạy', 'Quốc gia chạy (số trong ngoặc là số mẫu hiển thị ở nước đó)', 'Mẫu chạy sớm nhất bắt đầu', 'Ngày hiển thị gần nhất',
+            'Đã liệt kê đủ mẫu và đủ nước', 'Xem trên Transparency Center',
         ]], $over)],
-        'Tài khoản nhà quảng cáo' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [14, 34, 34, 9, 14, 18, 10, 22, 12, 13, 13, 12, 12, 50, 10, 16, 24, 10], 'rows' => array_merge([[
-            'Tên miền', 'Tên tài khoản nhà quảng cáo', 'Tên pháp nhân đã xác minh', 'Đã xác minh', 'Nước đăng ký', 'Loại (Claude suy đoán theo tên)', 'Số mẫu trên tên miền này', 'Định dạng',
+        'Tài khoản nhà quảng cáo' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [14, 34, 34, 9, 14, 18, 10, 22, 12, 13, 13, 12, 12, 60, 10, 16, 24, 10], 'rows' => array_merge([[
+            'Tên miền', 'Tên tài khoản nhà quảng cáo', 'Tên pháp nhân đã xác minh', 'Đã xác minh', 'Nước đăng ký', 'Loại (tool đoán theo tên)', 'Số mẫu trên tên miền này', 'Định dạng',
             'Số mẫu còn chạy (' . ADS_ACTIVE_DAYS . ' ngày gần đây)', 'Ngày bắt đầu sớm nhất', 'Ngày hiển thị gần nhất', 'Thời gian chạy (ngày, từ đầu đến gần nhất)', 'Mẫu chạy lâu nhất (số ngày có hiển thị)',
-            'Quốc gia chạy (theo các mẫu đã mở)', 'Số mẫu đã mở để lấy quốc gia', 'Tổng số quảng cáo của tài khoản (mọi tên miền)', 'Mã tài khoản', 'Xem mọi quảng cáo của tài khoản',
+            'Quốc gia chạy (số trong ngoặc là số mẫu của tài khoản ở nước đó)', 'Số quốc gia chạy', 'Tổng số quảng cáo của tài khoản (mọi tên miền)', 'Mã tài khoản', 'Xem mọi quảng cáo của tài khoản',
         ]], $accRows)],
-        'Mẫu quảng cáo đã mở' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [14, 34, 14, 10, 13, 13, 10, 10, 10, 60, 30, 26, 10], 'rows' => array_merge([[
+    ];
+    if ($geoRows) {
+        $sheets['Quốc gia chạy'] = ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [18, 26, 8, 14, 14, 14, 12, 12], 'rows' => array_merge([[
+            'Tên miền', 'Quốc gia', 'Mã nước', 'Số mẫu hiển thị ở nước này', 'Số tài khoản chạy ở nước này', 'Google báo (ước lượng)', 'Đã liệt kê đủ', 'Xem trên Transparency Center',
+        ]], $geoRows)];
+    }
+    if ($crRows) {
+        $sheets['Mẫu quảng cáo đã mở'] = ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [14, 34, 14, 10, 13, 13, 10, 10, 10, 60, 30, 26, 10], 'rows' => array_merge([[
             'Tên miền', 'Tài khoản nhà quảng cáo', 'Nước đăng ký', 'Định dạng', 'Ngày bắt đầu chạy', 'Ngày hiển thị gần nhất', 'Thời gian chạy (ngày)', 'Số ngày có hiển thị',
             'Còn chạy (' . ADS_ACTIVE_DAYS . ' ngày gần đây)', 'Quốc gia chạy', 'Bên trả tiền quảng cáo', 'Mã mẫu', 'Xem mẫu quảng cáo',
-        ]], $crRows)],
-        'Ghi chú' => ['boldFirstCol' => true, 'widths' => [32, 120], 'rows' => [
-            ['Nguồn', 'Google Ads Transparency Center, vùng "Anywhere", mọi thời gian. Quét ngày ' . date('d/m/Y', (int) strtotime($scanDate)) . (count(array_unique($dates)) > 1 ? ' (mỗi tên miền lấy lần quét mới nhất)' : '') . '. Tạo bằng tool.backlinkaz.com, mục Quét quảng cáo đối thủ'],
-            ['Số mẫu quảng cáo', 'Số mẫu (creative) Transparency Center còn lưu cho tên miền. Một mẫu có thể có nhiều biến thể'],
-            ['Tài khoản nhà quảng cáo', 'Mỗi dòng là một tài khoản Google Ads có quảng cáo trỏ về tên miền'],
-            ['Tên pháp nhân, nước đăng ký', 'Lấy từ trang Advertiser Details: Legal name và Based in'],
-            ['Loại', 'Tên tài khoản hoặc pháp nhân chứa thương hiệu sàn thì ghi "Có thể là chính sàn", còn lại là "Bên thứ ba". Tài khoản bạn đã xác nhận trên tool (nút Chính sàn / Bên thứ ba) được ưu tiên: chính sàn ghi "Chính sàn (đã xác nhận)"'],
-            ['Ngày bắt đầu, ngày gần nhất', 'Ngày hiển thị đầu tiên và gần nhất của mẫu mà Transparency Center ghi nhận. Dữ liệu chỉ lùi về tới thời điểm Google còn lưu'],
-            ['Còn chạy', 'Có ngày hiển thị gần nhất trong ' . ADS_ACTIVE_DAYS . ' ngày trước ngày quét'],
-            ['Số ngày có hiển thị', 'Trường số đi kèm mỗi mẫu trong dữ liệu Transparency Center. Tool hiểu là số ngày mẫu thực sự được hiển thị; Google không công bố định nghĩa'],
-            ['Quốc gia chạy', 'Lấy từ danh sách vùng của từng mẫu đã mở. Lần quét này mở ' . $nOpen . ' mẫu: với mỗi tài khoản, mẫu mới nhất, rồi mẫu đang chạy và mẫu chạy lâu nhất (số mẫu mỗi tài khoản đặt khi quét). Mẫu chưa mở thì chưa biết nước, nên danh sách quốc gia có thể thiếu'],
-            ['Giới hạn tốc độ', 'Transparency Center trả lỗi 429 (quá nhiều yêu cầu) khi mở mẫu quá nhanh, nên tool mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi gặp lỗi'],
-            ['Nội dung mẫu quảng cáo', 'Transparency Center hiển thị mẫu dưới dạng ảnh, không có chữ để chép ra bảng. Bấm "Mở" ở cột cuối để xem từng mẫu'],
-            ['Tổng số quảng cáo của tài khoản', 'Khoảng số quảng cáo của tài khoản trên mọi tên miền. Số lớn và nhiều tên miền khác nhau thường là agency hoặc affiliate'],
-        ]],
-    ];
+        ]], $crRows)];
+    }
+    $sheets['Ghi chú'] = ['boldFirstCol' => true, 'widths' => [32, 120], 'rows' => array_values(array_filter([
+        ['Nguồn', 'Google Ads Transparency Center, mọi thời gian. Quét ngày ' . date('d/m/Y', (int) strtotime($scanDate)) . (count(array_unique($dates)) > 1 ? ' (mỗi tên miền lấy lần quét mới nhất)' : '') . '. Tạo bằng tool.backlinkaz.com, mục Google ADS → Quét nhiều đối thủ'],
+        ['Số mẫu quảng cáo', 'Số mẫu (creative) Transparency Center còn lưu cho tên miền ở vùng "Anywhere". Tool cuộn hết danh sách tới trang cuối (trang không còn trang sau), nên đây là số đếm thật, không phải số ước lượng "~2K" Google hiện ở đầu trang'],
+        ['Tài khoản nhà quảng cáo', 'Mỗi dòng là một tài khoản Google Ads có quảng cáo trỏ về tên miền'],
+        ['Tên pháp nhân, nước đăng ký', 'Lấy từ trang Advertiser Details: Legal name và Based in'],
+        ['Loại', 'Tên tài khoản hoặc pháp nhân chứa thương hiệu sàn thì ghi "Có thể là chính sàn", còn lại là "Bên thứ ba". Tài khoản bạn đã xác nhận trên tool (nút Chính sàn / Bên thứ ba) được ưu tiên: chính sàn ghi "Chính sàn (đã xác nhận)"'],
+        ['Ngày bắt đầu, ngày gần nhất', 'Ngày hiển thị đầu tiên và gần nhất của mẫu mà Transparency Center ghi nhận. Dữ liệu chỉ lùi về tới thời điểm Google còn lưu'],
+        ['Còn chạy', 'Có ngày hiển thị gần nhất trong ' . ADS_ACTIVE_DAYS . ' ngày trước ngày quét'],
+        ['Số ngày có hiển thị', 'Trường số đi kèm mỗi mẫu trong dữ liệu Transparency Center. Tool hiểu là số ngày mẫu thực sự được hiển thị; Google không công bố định nghĩa'],
+        ['Quốc gia chạy', 'Tool liệt kê lại danh sách mẫu của tên miền với bộ lọc vùng của Transparency Center cho từng nước (' . count(ads_geo_list()) . ' nước và vùng lãnh thổ), tới trang cuối. Số trong ngoặc là số mẫu thật hiển thị ở nước đó; một mẫu chạy ở nhiều nước được đếm ở mỗi nước. Không cần mở từng mẫu'],
+        ['Đã liệt kê đủ', '"Có" khi danh sách mẫu và mọi nước đều được cuộn tới trang cuối. "Chưa" khi Google giới hạn giữa chừng hoặc trang không tải hết: số liệu của tên miền đó có thể thiếu, nên quét lại'],
+        $anyOld ? ['Bản quét cũ', 'Lần quét trước v0.38.0 (có trang "Mẫu quảng cáo đã mở"): danh sách mẫu có thể chưa đủ và quốc gia chỉ lấy từ vài mẫu đã mở mỗi tài khoản, số trong ngoặc là số mẫu đã mở. Nên quét lại'] : null,
+        ['Tổng số quảng cáo của tài khoản', 'Khoảng số quảng cáo của tài khoản trên mọi tên miền (số ước lượng của Google). Số lớn và nhiều tên miền khác nhau thường là agency hoặc affiliate'],
+    ]))];
     $name = 'bao-cao-ads-' . $scanDate . '-' . ($order[0] ?? 'trong') . (count($order) > 1 ? '-va-' . (count($order) - 1) . '-mien-khac' : '') . '.xlsx';
     return [Xlsx::buildRich($sheets), $name];
 }
@@ -591,11 +715,11 @@ function ads_flat(array $slices): array
  * Tiến trình nền bin/ads-worker.php mở Chrome không giao diện (lớp Chrome trong app/Render.php,
  * điều khiển qua đường ống, chạy dưới tài khoản không có quyền khi cron là root), nạp app/ads-collector.js vào trang
  * Transparency Center, giao tên miền rồi đọc tiến độ và kết quả. Cách lấy dữ liệu: chỉ nghe phản hồi
- * trang tự tải về, không đọc token, không tự gửi RPC; 1 mẫu mỗi 7 đến 10 giây; Google giới hạn liên tục thì dừng.
+ * trang tự tải về, không đọc token, không tự gửi RPC; mở trang cách nhau ít nhất 2 giây; Google giới hạn liên tục thì dừng.
  * Chrome giữ nguyên dấu hiệu "HeadlessChrome", không giả làm trình duyệt người dùng. Mỗi lúc chỉ một lần quét.
  */
 const ADS_JOB_ACTIVE   = ['queued', 'running'];
-const ADS_JOB_MAX_HRS  = 6;    // một lần quét tối đa 6 giờ
+const ADS_JOB_MAX_HRS  = 12;   // một lần quét tối đa 12 giờ (từ v0.38.0 mỗi tên miền xét khoảng 250 nước)
 const ADS_JOB_IDLE_MIN = 15;   // 15 phút không có tiến triển nào thì dừng
 const ADS_JOB_PER_USER = 5;    // mỗi người tối đa 5 lần quét đang chờ / đang chạy
 
@@ -609,7 +733,7 @@ function ads_server_ready(): array
     return !empty($st['ok']) ? [true, 'Chrome ' . ($st['ver'] ?? '')] : [false, (string) ($st['why'] ?? 'Chrome chưa chạy được trên máy chủ')];
 }
 
-function ads_job_create(int $userId, array $domains, int $perAdv): array
+function ads_job_create(int $userId, array $domains): array
 {
     $doms = [];
     foreach ($domains as $d) {
@@ -626,7 +750,7 @@ function ads_job_create(int $userId, array $domains, int $perAdv): array
     if ((int) val("SELECT COUNT(*) FROM ads_jobs WHERE user_id = ? AND status IN ('queued','running')", [$userId]) >= ADS_JOB_PER_USER) {
         return [0, 'Bạn đang có ' . ADS_JOB_PER_USER . ' lần quét chờ hoặc đang chạy. Đợi xong bớt rồi thêm.'];
     }
-    q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at) VALUES (?,?,?,?,?)', [$userId, implode(', ', $doms), max(1, min(10, $perAdv)), 'queued', now()]);
+    q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at) VALUES (?,?,?,?,?)', [$userId, implode(', ', $doms), 0, 'queued', now()]); // per_adv: bỏ từ v0.38.0 (không mở mẫu)
     return [(int) db()->lastInsertId(), null];
 }
 
@@ -651,15 +775,16 @@ function ads_job_line(array $job): string
     $done = count((array) ($p['done'] ?? []));
     $tot  = count((array) ($p['req'] ?? [])) ?: 1;
     $line = 'Tên miền ' . min($tot, $done + 1) . '/' . $tot;
+    $pr = (array) ($p['prog'] ?? []);
     if (($p['phase'] ?? '') === 'list') {
         $line .= ': đang liệt kê mẫu của ' . $cur . ' (' . $n . ' mẫu' . $gb . ')';
-    } elseif (($p['phase'] ?? '') === 'detail') {
-        $pr    = (array) ($p['prog'] ?? []);
-        $line .= ': đang mở mẫu của ' . $cur . ' (' . $n . ' mẫu' . $gb . ')';
-        if (!empty($pr['plan'])) {
-            $left  = max(0, (int) $pr['plan'] - (int) $pr['did']);
-            $line .= ', tài khoản ' . (int) $pr['i'] . '/' . (int) $pr['n'] . ', mẫu ' . (int) $pr['did'] . '/' . (int) $pr['plan'] . ($left ? ', còn khoảng ' . (int) ceil($left * 9 / 60) . ' phút cho tên miền này' : '');
-        }
+    } elseif (($p['phase'] ?? '') === 'adv') {
+        $line .= ': ' . $cur . ' có ' . $n . ' mẫu; đang đọc trang tài khoản ' . (int) ($pr['i'] ?? 0) . '/' . (int) ($pr['n'] ?? 0);
+    } elseif (($p['phase'] ?? '') === 'geo') {
+        $left  = max(0, (int) ($pr['n'] ?? 0) - (int) ($pr['i'] ?? 0));
+        $line .= ': ' . $cur . ' có ' . $n . ' mẫu; đang xét quốc gia ' . (int) ($pr['i'] ?? 0) . '/' . (int) ($pr['n'] ?? 0)
+            . (!empty($pr['iso']) ? ' (' . ads_country((string) $pr['iso']) . ')' : '') . ', đã thấy ' . (int) ($pr['found'] ?? 0) . ' nước có quảng cáo'
+            . ($left ? ', còn khoảng ' . max(1, (int) ceil($left * 4 / 60)) . ' phút cho tên miền này' : '');
     } else {
         $line .= ': ' . (string) ($p['phase'] ?? '');
     }
@@ -732,7 +857,8 @@ function ads_page_script(): string
 {
     $atc   = ads_atc_origin();
     $speed = $atc === ADS_ATC ? 1 : max(1, min(50, (int) cfg('ads_test_speed', 1)));
-    $src   = strtr((string) file_get_contents(__DIR__ . '/ads-collector.js'), ['__COLLECTOR_VERSION__' => ADS_COLLECTOR_VERSION, '__SPEED__' => (string) $speed]);
+    $src   = strtr((string) file_get_contents(__DIR__ . '/ads-collector.js'), ['__COLLECTOR_VERSION__' => ADS_COLLECTOR_VERSION, '__SPEED__' => (string) $speed,
+        '__GEO_LIST__' => json_encode(ads_geo_list()), '__GEO_MAP__' => json_encode(array_filter(ads_ct()['geo'], fn($iso) => isset(ads_ct()['countries'][$iso])), JSON_FORCE_OBJECT)]);
     return "if (window.top === window) {\n(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
         . " if (ev.source !== window || !ev.data || ev.data.__bz !== 'evt') return; if (ev.data.kind === 'status') window.__bzSrv.status = ev.data.status;"
         . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
@@ -769,7 +895,7 @@ function ads_job_run(array $job): void
         }
         usleep(2000000);
         $doms = array_values(array_filter(array_map('trim', explode(',', (string) $job['domains']))));
-        $ok   = ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "start", domains: ' . json_encode($doms) . ', perAdv: ' . (int) $job['per_adv'] . '}, location.origin), !!window.__bzAtc');
+        $ok   = ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "start", domains: ' . json_encode($doms) . '}, location.origin), !!window.__bzAtc');
         if ($ok !== true) {
             $end('error', 'Trang Transparency Center không tải được trên máy chủ (có thể Google chặn địa chỉ IP của máy chủ).');
             return;
@@ -826,15 +952,15 @@ function ads_job_run(array $job): void
                 }
             }
             // không tiến triển, quá giờ
-            $sig = json_encode([$st['phase'] ?? '', $st['cur'] ?? '', $st['mau'] ?? [], $st['daMo'] ?? 0, $st['done'] ?? [], $st['prog'] ?? null, $st['loi429'] ?? 0]);
+            $sig = json_encode([$st['phase'] ?? '', $st['cur'] ?? '', $st['mau'] ?? [], $st['done'] ?? [], $st['prog'] ?? null, $st['loi429'] ?? 0, $st['tk'] ?? 0]);
             if ($sig !== $lastSig) {
                 $lastSig = $sig;
                 $lastAt  = time();
             }
             if (time() - $lastAt > ADS_JOB_IDLE_MIN * 60 || time() - $t0 > ADS_JOB_MAX_HRS * 3600) {
-                if (!empty($st['done']) && !$askedP) {
-                    $askedP = true;
-                    $lastAt = time();
+                if (!empty($st['done']) && !$stopped) { // dừng bộ thu thập; vòng sau xin phần đã quét xong
+                    $stopped = true;
+                    $lastAt  = time();
                     ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "stop"}, location.origin), true');
                     continue;
                 }

@@ -1,30 +1,31 @@
-// BacklinkAZ: Quét quảng cáo đối thủ. Bộ thu thập chạy trong trang Google Ads Transparency Center (ATC).
-// Dựa trên atc-collector.js phiên bản 5: mỗi bước tải một trang ATC trong khung (iframe) cùng tên miền, vá XMLHttpRequest
-// của khung trước khi tải, rồi chỉ đọc phản hồi mà chính trang tự tải về (SearchCreatives, GetAdvertiserById, GetCreativeById).
-// Không tự gửi yêu cầu tới Google, không đọc token. Chạy ở "MAIN world" để nhìn thấy XMLHttpRequest của trang;
-// báo trạng thái và kết quả qua window.postMessage; tiến trình nền bin/ads-worker.php nghe các tin này (xem ads_page_script trong
-// app/AdsScan.php). Từ v0.37.1 chỉ chạy trên máy chủ (extension Chrome đã gỡ). Trạng thái giữ trong localStorage nên tab tải lại vẫn quét tiếp.
+// BacklinkAZ: Quét quảng cáo đối thủ. Bộ thu thập chạy trong trang Google Ads Transparency Center (ATC), nạp bằng Chrome không giao diện
+// trên máy chủ (bin/ads-worker.php, xem ads_page_script trong app/AdsScan.php). Mỗi bước tải một trang ATC trong khung (iframe) cùng
+// tên miền, vá XMLHttpRequest của khung trước khi tải, rồi chỉ đọc phản hồi mà chính trang tự tải về (SearchCreatives, GetAdvertiserById).
+// Không tự gửi yêu cầu tới Google, không đọc token. Báo trạng thái và kết quả qua window.postMessage.
+//
+// v0.38.0: không mở mẫu nữa. Với mỗi tên miền:
+//   1. liệt kê hết mẫu ở vùng "Anywhere": cuộn lên một đoạn rồi cuộn xuống đáy (trang chỉ tải thêm khi có sự kiện cuộn chạm đáy),
+//      dừng khi phản hồi cuối không còn mã trang sau (trường "2") → biết chắc đã đủ;
+//   2. mở trang từng tài khoản: tên pháp nhân, nước đăng ký, tổng số quảng cáo;
+//   3. liệt kê lại theo từng nước (bộ lọc vùng của ATC, khoảng 250 nước): số mẫu thật ở mỗi nước, của tên miền và của từng tài khoản.
 (() => {
   if (window.__bzAtc) return;
   const VERSION = '__COLLECTOR_VERSION__';
   const SPEED = Math.max(1, Number('__SPEED__') || 1); // luôn 1 với Transparency Center thật; chỉ trang giả lập để thử mới nhanh hơn
-  const KEY = 'bzAtcScanV1', LOCK = 'bzAtcLock';
+  const GEO = __GEO_LIST__;                            // [[mã nước ISO, mã vùng Google], ...]: các nước xét lần lượt
+  const G2I = __GEO_MAP__;                             // mọi mã vùng Google → mã nước (một nước có thể có hai mã, như Sudan)
+  const KEY = 'bzAtcScanV2';
   const COOL = 30000 / SPEED;      // nghỉ 30 giây khi Google báo 429
   const MAX_COOL = 5;              // 5 lần nghỉ liên tiếp mà chưa có phản hồi tốt: dừng, quét lại sau
-  // mã của tab này; giữ trong sessionStorage nên tab tải lại vẫn là "tab này" (khóa chống chạy hai tab cùng lúc)
-  let TAB = sessionStorage.getItem('bzAtcTab');
-  if (!TAB) { TAB = Math.random().toString(36).slice(2); sessionStorage.setItem('bzAtcTab', TAB); }
+  const GAP = 2000;                // tối thiểu 2 giây giữa hai lần mở trang
+  const STALE = 8;                 // 8 lần cuộn liền không có trang mẫu mới (khoảng 50 giây): coi như trang không tải thêm
   const w = ms => new Promise(r => setTimeout(r, ms / SPEED));
-  const fresh = () => ({ runId: '', req: [], queue: [], perAdv: 3, done: [], phase: 'idle', cur: null, C: {}, Cbound: {}, A: {}, D: {}, tries: {},
-    log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '', paused: false });
+  const fresh = () => ({ runId: '', req: [], queue: [], done: [], phase: 'idle', cur: null, C: {}, Cb: {}, A: {}, R: {}, Rb: {}, gi: {}, ai: {},
+    log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '' });
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
-  let running = false, last429 = 0, hides = 0, wake = null;
-  const LOCK_STALE = 150000; // tab đang quét bị ẩn thì nhịp giữ chỗ chậm (Chrome hãm hẹn giờ), nên chờ lâu trước khi coi là đã đóng
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hides++; post(); });
-  const save = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; }
-    if (running) localStorage.setItem(LOCK, JSON.stringify({ id: TAB, t: Date.now() }));
-  };
+  let running = false, last429 = 0, lastOpen = 0;
+  const RC = {};                   // phản hồi SearchCreatives theo "tên miền|nước": số trang đã nhận, mã trang sau của trang cuối
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; } };
   const log = m => { S.log.push(new Date().toLocaleTimeString('vi-VN', { hour12: false }) + ' ' + m); if (S.log.length > 60) S.log.shift(); save(); post(); };
   const clean = s => String(s == null ? '' : s).replace(/[|\n\r]/g, ' ').trim();
   class Stop extends Error {}
@@ -33,25 +34,22 @@
 
   // ---- báo trạng thái, kết quả cho tiến trình nền ----
   function status() {
-    return { version: VERSION, runId: S.runId, phase: S.phase, cur: S.cur, req: S.req, queue: S.queue, done: S.done, perAdv: S.perAdv,
-      mau: Object.fromEntries(Object.entries(S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.Cbound, tk: Object.keys(S.A).length,
-      daMo: Object.keys(S.D).length, loi429: S.err429, chay: running, prog: S.prog, msg: S.msg, log: S.log.slice(-6), started: S.started, sent: S.sent,
-      hidden: document.hidden, paused: !!S.paused };
+    return { version: VERSION, runId: S.runId, phase: S.phase, cur: S.cur, req: S.req, queue: S.queue, done: S.done,
+      mau: Object.fromEntries(Object.entries(S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.Cb, tk: Object.keys(S.A).length,
+      loi429: S.err429, chay: running, prog: S.prog, msg: S.msg, log: S.log.slice(-6), started: S.started, sent: S.sent };
   }
   const post = () => window.postMessage({ __bz: 'evt', kind: 'status', status: status() }, location.origin);
   function sendResult(mode) {
     const doms = mode === 'partial' ? S.done.slice() : S.done.concat(S.queue);
     window.postMessage({ __bz: 'evt', kind: 'result', payload: { runId: S.runId + (mode === 'partial' ? ':p' + S.done.length : ''), status: mode, domains: mode === 'partial' ? doms : S.req,
-      per_adv: S.perAdv, err429: S.err429, ext_version: VERSION, lines: lines(doms) } }, location.origin);
+      err429: S.err429, ext_version: VERSION, lines: lines(doms) } }, location.origin);
   }
   window.addEventListener('message', ev => {
     if (ev.source !== window || !ev.data || ev.data.__bz !== 'cmd') return;
     const m = ev.data;
-    if (m.cmd === 'start') start(m.domains || [], m.perAdv);
-    else if (m.cmd === 'resume') { S.stopReq = false; S.auto = true; S.msg = ''; save(); run(); }
-    else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); if (wake) wake(); } else { S.auto = false; save(); } post(); }
-    else if (m.cmd === 'partial') { if (S.done.length) sendResult('partial'); else { S.msg = 'Chưa quét xong tên miền nào để gửi.'; save(); post(); } }
-    else if (m.cmd === 'sent') { if (m.runId === S.runId) { S.sent = S.runId; save(); } post(); }
+    if (m.cmd === 'start') start(m.domains || []);
+    else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); } post(); }
+    else if (m.cmd === 'partial') { if (S.done.length) sendResult('partial'); }
     else if (m.cmd === 'status') post();
   });
 
@@ -65,19 +63,28 @@
       const dom = f['12'] && f['12']['1'];
       const adv = f['13'] && f['13']['1'] && f['13']['1'][0];
       if (dom) {
-        S.C[dom] = S.C[dom] || {};
-        for (const it of (j['1'] || [])) S.C[dom][it['2']] = [it['1'], it['4'] || 0, +(it['6'] || {})['1'] || 0, +(it['7'] || {})['1'] || 0, it['13'] || 0, clean(it['12'])];
-        S.Cbound[dom] = [j['4'] || '', j['5'] || ''];
-        S.coolStreak = 0; // liệt kê mẫu có phản hồi tốt
+        const geo = f['8'] && f['8'].length ? String(f['8'][0]) : '';
+        const iso = geo ? G2I[geo] : '*';
+        if (!iso) return; // vùng lạ: không thuộc danh sách nước đang quét
+        const items = j['1'] || [];
+        if (iso === '*') {
+          const C = S.C[dom] = S.C[dom] || {};
+          for (const it of items) C[it['2']] = [it['1'], it['4'] || 0, +(it['6'] || {})['1'] || 0, +(it['7'] || {})['1'] || 0, it['13'] || 0, clean(it['12'])];
+          S.Cb[dom] = [j['4'] || '', j['5'] || ''];
+        } else {
+          const R = (S.R[dom] = S.R[dom] || {})[iso] = S.R[dom][iso] || {};
+          for (const it of items) R[it['2']] = it['1'];
+          if (items.length) (S.Rb[dom] = S.Rb[dom] || {})[iso] = [j['4'] || '', j['5'] || '', 0];
+        }
+        const k = dom + '|' + iso, o = RC[k] || { n: 0 };
+        RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now() };
+        S.coolStreak = 0;
       } else if (adv) {
         S.A[adv] = Object.assign(S.A[adv] || {}, { lo: j['4'] || '', hi: j['5'] || '' });
       }
     } else if (name === 'GetAdvertiserById') {
       const a = j['1'] || {}; const v = a['9'] || null;
-      if (a['1']) S.A[a['1']] = Object.assign(S.A[a['1']] || {}, { name: clean(a['2']), legal: clean(v && v['1']), verified: v ? 1 : 0, country: a['3'] || a['11'] || '' });
-    } else if (name === 'GetCreativeById') {
-      const c = j['1'] || {};
-      if (c['2']) { S.D[c['2']] = { adv: c['1'], geo: (c['17'] || []).map(g => g['1']).join(','), funded: clean((c['22'] || {})['1']) }; S.coolStreak = 0; } // mở mẫu có phản hồi tốt
+      if (a['1']) { S.A[a['1']] = Object.assign(S.A[a['1']] || {}, { name: clean(a['2']), legal: clean(v && v['1']), verified: v ? 1 : 0, country: a['3'] || a['11'] || '', got: 1 }); S.coolStreak = 0; }
     } else return;
     save();
   }
@@ -94,34 +101,30 @@
     };
   }
 
-  // tải một trang ATC trong khung mới
-  async function openFrame(path, waitMs) {
+  // tải một trang ATC trong khung mới; giữ khoảng cách tối thiểu giữa hai lần mở trang
+  async function openFrame(path) {
+    const gap = lastOpen + GAP / SPEED - Date.now(); if (gap > 0) await new Promise(r => setTimeout(r, gap));
+    lastOpen = Date.now();
     const old = document.getElementById('bz-atc-frame'); if (old) old.remove();
     const f = document.createElement('iframe'); f.id = 'bz-atc-frame';
     f.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:900px;opacity:0.02;pointer-events:none;z-index:-1;border:0';
     document.body.appendChild(f);
     patch(f.contentWindow);           // cửa sổ about:blank được giữ lại khi khung tải trang cùng tên miền
     const iv = setInterval(() => { try { patch(f.contentWindow); } catch (e) {} }, 20);
+    setTimeout(() => clearInterval(iv), 8000 / SPEED);
     f.src = path;
-    await w(waitMs);
-    clearInterval(iv);
     return f;
   }
-  // Tab bị ẩn: Chrome gần như dừng trang (hẹn giờ 1 lần mỗi phút, không vẽ, không tải thêm khi cuộn), dữ liệu sẽ thiếu.
-  // Nên tạm dừng cho tới khi tab hiện lại. Trả về true nếu đã phải chờ.
-  async function awake() {
-    if (!document.hidden) return false;
-    S.paused = true; S.msg = 'Tạm dừng vì tab Transparency Center đang bị ẩn. Mở lại tab (hoặc cửa sổ) đó để quét tiếp.'; save(); post();
-    log('tạm dừng: tab bị ẩn');
-    while (document.hidden) {
-      await new Promise(r => { const f = () => { document.removeEventListener('visibilitychange', f); wake = null; r(); }; wake = f; document.addEventListener('visibilitychange', f); setTimeout(f, 60000); });
-      if (S.stopReq) break;
-      save(); // giữ chỗ để tab khác không chạy chồng
+  // chờ tới khi cond() đúng, Google báo 429, hoặc hết giờ; trả về 'ok' | '429' | 'timeout'
+  async function until(cond, ms) {
+    const t0 = Date.now(), end = t0 + ms / SPEED;
+    while (Date.now() < end) {
+      if (cond()) return 'ok';
+      if (last429 >= t0) return '429';
+      check();
+      await new Promise(r => setTimeout(r, 100));
     }
-    S.paused = false; S.msg = ''; save();
-    log('tiếp tục: tab đã hiện lại');
-    check();
-    return true;
+    return cond() ? 'ok' : (last429 >= t0 ? '429' : 'timeout');
   }
 
   async function cool() {
@@ -129,98 +132,110 @@
     S.coolStreak = (S.coolStreak || 0) + 1; save();
     if (S.coolStreak >= MAX_COOL) throw new Blocked('429');
     log('Google báo quá nhiều yêu cầu (429), nghỉ 30 giây');
-    while (Date.now() - last429 < COOL) { check(); await new Promise(r => setTimeout(r, Math.min(5000, COOL))); }
+    while (Date.now() - last429 < COOL) { check(); await new Promise(r => setTimeout(r, Math.min(2000, COOL))); }
+  }
+
+  /** Liệt kê hết mẫu của tên miền ở một vùng (iso '*' = Anywhere). Trả về true nếu chắc chắn đã đủ (trang cuối không còn mã trang sau). */
+  async function listAll(dom, iso, tag) {
+    const k = dom + '|' + iso;
+    const path = '/?region=' + (iso === '*' ? 'anywhere' : iso) + '&domain=' + encodeURIComponent(dom);
+    // thử lại khi trang không phản hồi hoặc không tải hết (tối đa 3 lần); lần gặp 429 không tính, cool() tự dừng khi Google giới hạn liên tục
+    for (let fails = 0; fails < 3;) {
+      check();
+      await cool();
+      if (iso === '*') S.C[dom] = {}; else { (S.R[dom] = S.R[dom] || {})[iso] = {}; }
+      delete RC[k];
+      const f = await openFrame(path);
+      const r = await until(() => RC[k], 25000);
+      if (r !== 'ok') {
+        if (r === '429') { log(tag + ': Google báo 429, thử lại'); continue; }
+        if (++fails < 3) log(tag + ': trang không phản hồi, thử lại');
+        continue;
+      }
+      if (!RC[k].tok) return true; // một trang là hết
+      let win, doc;
+      try { win = f.contentWindow; doc = f.contentDocument; } catch (e) { fails++; continue; }
+      const btn = [...doc.querySelectorAll('material-button,button,[role=button]')].find(b => /See all ads|Xem tất cả quảng cáo/i.test(b.innerText || ''));
+      if (btn) { btn.click(); await w(1500); }
+      let stale = 0, seen = RC[k].n, hit = false;
+      while (RC[k].tok && stale < STALE) {
+        check();
+        // kéo lên một đoạn rồi cuộn tới đáy: trang chỉ tải trang mẫu tiếp theo khi có sự kiện cuộn chạm đáy
+        try { win.scrollBy(0, -1200); } catch (e) {}
+        await w(300);
+        try { win.scrollTo(0, win.document.scrollingElement.scrollHeight); } catch (e) {}
+        const r2 = await until(() => RC[k].n > seen, 6000);
+        if (r2 === '429') { hit = true; await cool(); stale = 0; continue; }
+        if (RC[k].n > seen) { seen = RC[k].n; stale = 0; } else stale++;
+        if (iso === '*') { S.prog = { phase: 'list', n: Object.keys(S.C[dom] || {}).length }; post(); }
+      }
+      if (!RC[k].tok) return true;
+      fails++;
+      log(tag + ': trang không tải thêm mẫu' + (hit ? ' sau khi Google báo 429' : '') + (fails < 3 ? ', liệt kê lại' : ''));
+    }
+    return false;
   }
 
   async function listDomain(dom) {
-    S.cur = dom; S.phase = 'list'; S.prog = null; save(); post();
-    // Google báo 429 lúc đang liệt kê: nghỉ rồi liệt kê lại (tối đa 3 lần), để không nhầm thành "không có quảng cáo"
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      let hit = false;
-      const f = await openFrame('/?region=anywhere&domain=' + encodeURIComponent(dom), 6000);
-      const doc = f.contentDocument, win = f.contentWindow;
-      let stable = 0, prev = -1, tick = 0;
-      const STABLE = 10; // 10 lần cuộn liền (khoảng 25 giây) không thêm mẫu nào thì coi là hết
-      if (Date.now() - last429 < COOL) { hit = true; await cool(); stable = STABLE; } // trang báo 429 ngay khi mở: bỏ qua cuộn, xét lại bên dưới
-      const btn = stable < STABLE && [...doc.querySelectorAll('material-button,button,[role=button]')].find(b => /See all ads|Xem tất cả quảng cáo/i.test(b.innerText));
-      if (btn) { btn.click(); await w(3000); }
-      while (stable < STABLE) {
-        check();
-        if (await awake()) { stable = 0; continue; }
-        // cuộn tới cuối danh sách: trang tự tải thêm một trang mẫu (khoảng 40 mẫu) mỗi lần chạm cuối
-        try { win.scrollTo(0, win.document.scrollingElement.scrollHeight); } catch (e) { win.scrollBy(0, 1500); }
-        await w(2500);
-        if (document.hidden) continue; // bị ẩn giữa chừng: không tính lần này
-        if (Date.now() - last429 < COOL) { hit = true; await cool(); stable = 0; continue; }
-        const n = Object.keys(S.C[dom] || {}).length;
-        if (n === prev) stable++; else { stable = 0; prev = n; }
-        const b = S.Cbound[dom];
-        if (b && b[0] && b[0] === b[1] && n >= +b[0]) break;
-        S.prog = { list: n }; if (++tick % 2 === 0) post();
-      }
-      const n = Object.keys(S.C[dom] || {}).length, b = S.Cbound[dom];
-      if (!hit || (b && b[0] && n >= +b[0])) break;
-      if (attempt === 3) {
-        if (!n) throw new Blocked('429');
-        log(dom + ': Google giới hạn khi liệt kê, chỉ lấy được ' + n + ' mẫu');
-      } else log(dom + ': gặp 429 khi liệt kê, liệt kê lại (lần ' + (attempt + 1) + ')');
-    }
-    const got = Object.keys(S.C[dom] || {}).length, bnd = S.Cbound[dom] || [];
-    log(dom + ': ' + got + ' mẫu (Google báo ' + bnd.filter(Boolean).join('–') + ')' + (bnd[0] && got < +bnd[0] ? '. Thiếu so với số Google báo' : ''));
+    S.cur = dom; S.phase = 'list'; S.prog = { phase: 'list', n: 0 }; save(); post();
+    const ok = await listAll(dom, '*', dom);
+    S.Cb[dom] = (S.Cb[dom] || ['', '']).slice(0, 2).concat(ok ? 1 : 0);
+    const n = Object.keys(S.C[dom] || {}).length;
+    if (!ok && !n) throw new Blocked('list');
+    log(dom + ': ' + n + ' mẫu' + (ok ? ' (đủ)' : ' (chưa chắc đủ: trang không tải hết)'));
   }
 
-  async function detailDomain(dom) {
-    S.phase = 'detail'; save();
-    const now = Date.now() / 1000, recent = r => now - r[3] < 7 * 86400;
-    const byAdv = {};
-    for (const [cr, r] of Object.entries(S.C[dom] || {})) (byAdv[r[0]] = byAdv[r[0]] || []).push([cr, r]);
-    const advs = Object.entries(byAdv).sort((a, b) => b[1].length - a[1].length);
-    const plan = advs.reduce((t, [, l]) => t + Math.min(S.perAdv, l.length), 0);
-    let i = 0, did = 0;
-    for (const [adv, list] of advs) {
-      i++; S.prog = { i, n: advs.length, plan, did }; post();
-      // mẫu mới nhất, rồi mẫu còn chạy, rồi mẫu chạy lâu nhất
-      const newest = list.slice().sort((a, b) => b[1][2] - a[1][2])[0];
-      const rest = list.slice().sort((a, b) => (recent(b[1]) - recent(a[1])) || (b[1][4] - a[1][4]) || (b[1][3] - a[1][3]));
-      const chosen = [];
-      for (const x of [newest, ...rest]) { if (!chosen.includes(x[0])) chosen.push(x[0]); if (chosen.length >= S.perAdv) break; }
-      for (const cr of chosen) {
-        // mỗi mẫu tối đa 3 lần; mở lại chỉ khi lần trước gặp 429 (sau khi đã nghỉ 30 giây)
-        while (!S.D[cr] && (S.tries[cr] || 0) < 3) {
-          check();
-          await awake();
-          S.tries[cr] = (S.tries[cr] || 0) + 1; save();
-          await cool();
-          const t = Date.now(), h0 = hides;
-          await openFrame('/advertiser/' + adv + '/creative/' + cr + '?region=anywhere', 7000);
-          if (!S.D[cr]) await w(3000);
-          if (hides !== h0 && !S.D[cr]) { S.tries[cr]--; continue; } // bị ẩn giữa chừng: mở lại, không tính lần thử
-          if (S.D[cr] || last429 < t) break;
-        }
-        did++; S.prog = { i, n: advs.length, plan, did }; post();
+  async function advDomain(dom) {
+    S.phase = 'adv'; save();
+    const cnt = {};
+    for (const r of Object.values(S.C[dom] || {})) cnt[r[0]] = (cnt[r[0]] || 0) + 1;
+    const advs = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+    for (let i = S.ai[dom] || 0; i < advs.length; i++) {
+      const adv = advs[i];
+      S.prog = { phase: 'adv', i: i + 1, n: advs.length }; post();
+      for (let t = 0; t < 3 && !(S.A[adv] && S.A[adv].got); t++) {
+        await cool();
+        await openFrame('/advertiser/' + adv + '?region=anywhere');
+        const r = await until(() => S.A[adv] && S.A[adv].got, 15000);
+        if (r === 'ok') await until(() => S.A[adv].lo !== undefined, 3000);
       }
-      log(dom + ' [' + i + '/' + advs.length + '] ' + ((S.A[adv] || {}).name || adv) + ': đã mở ' + chosen.filter(c => S.D[c]).length + '/' + chosen.length);
+      S.ai[dom] = i + 1; save();
     }
   }
 
-  function lockedElsewhere() {
-    try { const l = JSON.parse(localStorage.getItem(LOCK) || 'null'); return l && l.id !== TAB && Date.now() - l.t < LOCK_STALE; } catch (e) { return false; }
+  async function geoDomain(dom) {
+    S.phase = 'geo'; save();
+    if (!Object.keys(S.C[dom] || {}).length) { S.gi[dom] = GEO.length; return; } // không có quảng cáo nào: không cần xét từng nước
+    let found = 0;
+    for (let i = S.gi[dom] || 0; i < GEO.length; i++) {
+      const iso = GEO[i][0];
+      S.prog = { phase: 'geo', i: i + 1, n: GEO.length, iso, found: Object.keys(S.Rb[dom] || {}).length }; post();
+      const ok = await listAll(dom, iso, dom + ' ' + iso);
+      const R = (S.R[dom] || {})[iso] || {};
+      if (Object.keys(R).length || !ok) {
+        const b = (S.Rb[dom] = S.Rb[dom] || {})[iso] || ['', '', 0];
+        S.Rb[dom][iso] = [b[0], b[1], ok ? 1 : 0];
+        found++;
+      } else { if (S.R[dom]) delete S.R[dom][iso]; if (S.Rb[dom]) delete S.Rb[dom][iso]; }
+      S.gi[dom] = i + 1; save();
+    }
   }
 
   async function run() {
     if (running) return;
-    if (lockedElsewhere()) { S.msg = 'Đang quét ở một tab Transparency Center khác.'; post(); return; }
     running = true; S.stopReq = false; S.msg = ''; save(); post();
-    const beat = setInterval(() => { save(); post(); }, 3000);
+    const beat = setInterval(post, 3000);
     try {
       while (S.queue.length) {
         const dom = S.queue[0];
-        if (S.phase !== 'detail' || S.cur !== dom) await listDomain(dom);
-        await detailDomain(dom);
-        S.done.push(dom); S.queue.shift(); S.phase = 'idle'; S.prog = null; save();
+        if (S.cur !== dom || S.phase === 'list' || S.phase === 'idle') await listDomain(dom);
+        if (S.phase === 'list') S.phase = 'adv';
+        if (S.phase === 'adv') { await advDomain(dom); S.phase = 'geo'; }
+        if (S.phase === 'geo') await geoDomain(dom);
+        S.done.push(dom); S.queue.shift(); S.phase = 'idle'; S.cur = null; S.prog = null; save();
         log('xong ' + dom);
       }
-      S.phase = 'finished'; S.auto = false; S.cur = null;
+      S.phase = 'finished'; S.auto = false;
     } catch (e) {
       if (e instanceof Stop) { S.phase = 'stopped'; S.auto = false; S.msg = 'Đã dừng.'; log('đã dừng theo yêu cầu'); }
       else if (e instanceof Blocked) { S.phase = 'blocked'; S.auto = false; S.msg = 'Google đang giới hạn (báo 429 nhiều lần liên tiếp). Hãy quét tiếp sau vài giờ hoặc ngày mai.'; log('dừng vì Google giới hạn'); }
@@ -229,16 +244,14 @@
     clearInterval(beat);
     const f = document.getElementById('bz-atc-frame'); if (f) f.remove();
     running = false; S.stopReq = false; save();
-    localStorage.removeItem(LOCK);
     post();
   }
 
-  function start(domains, perAdv) {
-    if (running) { S.msg = 'Đang quét, hãy dừng trước khi quét lần mới.'; post(); return; }
+  function start(domains) {
+    if (running) { S.msg = 'Đang quét.'; post(); return; }
     S = fresh();
     S.runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     S.started = new Date().toISOString();
-    S.perAdv = Math.max(1, Math.min(10, parseInt(perAdv, 10) || 3));
     for (const d of domains.map(x => String(x).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, ''))) {
       if (/^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{2,63}$/.test(d) && !S.queue.includes(d) && S.queue.length < 30) S.queue.push(d);
     }
@@ -249,35 +262,42 @@
     run();
   }
 
-  // Dòng dữ liệu gửi về tool (như ATC.dump của atc-collector.js), thêm dòng B: số mẫu Google báo.
+  // Dòng dữ liệu gửi về tool:
   //   T|thời điểm   G|tên miền|mã TK|tên TK|số mẫu|văn bản|hình ảnh|video|còn chạy 7 ngày|bắt đầu|gần nhất|số ngày hiển thị lớn nhất
-  //   O|tên miền|mã mẫu|mã TK|định dạng|bắt đầu|gần nhất|số ngày hiển thị   A|mã TK|tên|pháp nhân|đã xác minh|nước|tổng QC từ|đến
-  //   D|mã mẫu|mã TK|mã vùng|bên trả tiền   B|tên miền|Google báo từ|đến
+  //   B|tên miền|Google báo từ|đến|đã liệt kê đủ (1/0)   A|mã TK|tên|pháp nhân|đã xác minh|nước|tổng QC từ|đến
+  //   Q|tên miền|nước|Google báo từ|đến|đã liệt kê đủ (1/0)   R|tên miền|nước|mã TK|số mẫu ở nước đó
+  //   (Q|tên miền|*|||1 = đã xét xong mọi nước)
   function lines(doms) {
     const now = Math.floor(Date.now() / 1000), out = ['T|' + now];
     const advs = new Set();
     for (const dom of doms) {
       const g = {};
-      for (const [cr, r] of Object.entries(S.C[dom] || {})) {
+      for (const r of Object.values(S.C[dom] || {})) {
         const [adv, fmt, first, last, days, name] = r; advs.add(adv);
         const x = g[adv] = g[adv] || { name, n: 0, f: [0, 0, 0], act: 0, first: Infinity, last: 0, days: 0 };
         x.n++; if (fmt >= 1 && fmt <= 3) x.f[fmt - 1]++; if (now - last < 7 * 86400) x.act++;
         x.first = Math.min(x.first, first || Infinity); x.last = Math.max(x.last, last); x.days = Math.max(x.days, days);
-        if (S.D[cr]) out.push(['O', dom, cr, adv, fmt, first, last, days].join('|'));
       }
       for (const [adv, x] of Object.entries(g)) out.push(['G', dom, adv, x.name, x.n, ...x.f, x.act, x.first === Infinity ? 0 : x.first, x.last, x.days].join('|'));
-      const b = S.Cbound[dom]; if (b) out.push(['B', dom, b[0], b[1]].join('|'));
+      const b = S.Cb[dom]; if (b) out.push(['B', dom, b[0], b[1], b[2] ? 1 : 0].join('|'));
+      for (const [iso, rb] of Object.entries(S.Rb[dom] || {})) {
+        out.push(['Q', dom, iso, rb[0], rb[1], rb[2] ? 1 : 0].join('|'));
+        const per = {};
+        for (const adv of Object.values((S.R[dom] || {})[iso] || {})) per[adv] = (per[adv] || 0) + 1;
+        for (const [adv, n] of Object.entries(per)) out.push(['R', dom, iso, adv, n].join('|'));
+      }
+      if ((S.gi[dom] || 0) >= GEO.length) out.push(['Q', dom, '*', '', '', 1].join('|'));
     }
     for (const [id, a] of Object.entries(S.A)) if (advs.has(id)) out.push(['A', id, a.name || '', a.legal || '', a.verified || 0, a.country || '', a.lo || '', a.hi || ''].join('|'));
-    for (const [cr, d] of Object.entries(S.D)) if (advs.has(d.adv)) out.push(['D', cr, d.adv, d.geo, d.funded].join('|'));
     return out;
   }
 
   window.__bzAtc = { version: VERSION };
-  // tab tải lại giữa chừng: quét tiếp; quét xong mà chưa chuyển kết quả thì chuyển lại
-  setInterval(() => { if (!running && S.phase === 'finished' && S.runId && S.sent !== S.runId) sendResult('finished'); }, 5000);
+  // tab tải lại giữa chừng: quét tiếp
   window.addEventListener('load', () => {
     post();
-    if (S.auto && (S.phase === 'list' || S.phase === 'detail' || S.phase === 'idle') && S.queue.length) setTimeout(run, 1500);
+    if (S.auto && S.queue.length && !['finished', 'stopped', 'blocked', 'error'].includes(S.phase)) setTimeout(run, 1500);
   });
+  // quét xong thì giao kết quả (tiến trình nền đọc rồi đóng trang)
+  setInterval(() => { if (!running && S.phase === 'finished' && S.runId && S.sent !== S.runId) { S.sent = S.runId; save(); sendResult('finished'); } }, 2000);
 })();

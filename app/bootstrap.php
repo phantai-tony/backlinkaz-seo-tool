@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.37.1';
-const APP_SCHEMA  = 40;
+const APP_VERSION = '0.38.0';
+const APP_SCHEMA  = 41;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -197,6 +197,10 @@ function db_migrate(PDO $pdo): void
     }
     // Columns added after the first release. On a database that already has one, the statement fails and is skipped.
     $columns = [
+        // Schema 41 (v0.38.0): quét quảng cáo liệt kê đủ mẫu và quốc gia theo từng nước
+        'ALTER TABLE ads_scans ADD COLUMN geo_mode TINYINT NOT NULL DEFAULT 0',
+        'ALTER TABLE ads_domains ADD COLUMN list_end TINYINT NULL',
+        'ALTER TABLE ads_domains ADD COLUMN geo_end TINYINT NULL',
         "ALTER TABLE google_accounts ADD COLUMN scope VARCHAR(500) NOT NULL DEFAULT ''",
         "ALTER TABLE urls ADD COLUMN gsc_link VARCHAR(700) NOT NULL DEFAULT ''",
         "ALTER TABLE urls ADD COLUMN gsc_fetch VARCHAR(40) NOT NULL DEFAULT ''",
