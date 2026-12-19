@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.37.0 (19/12/2026)
+
+**Quét nhiều đối thủ chạy trên máy chủ, không cần cài extension.** Gõ tên miền sàn ngay trên trang Google ADS → Quét nhiều đối thủ, bấm Quét; máy chủ tự quét bằng Chrome chạy ngầm và lưu kết quả như lần quét bằng extension (dashboard, Excel 4 trang). Không phải giữ cửa sổ nào mở, đóng trang cũng được.
+
+- Tiến trình nền `bin/ads-worker.php`: cron mỗi phút bật khi có lần quét đang chờ; mỗi lúc một tiến trình, một lần quét, các lần khác xếp hàng. Dùng lại lớp Chrome của phần dựng trang (`app/Render.php`): Chrome không giao diện điều khiển qua đường ống, không mở cổng mạng, chạy dưới tài khoản không có quyền (`nobody`) khi cron là root, không tải ảnh; trước khi mở kiểm tra RAM trống (mặc định từ 600 MB, `ads_min_free_mb`).
+- Cách lấy dữ liệu giữ nguyên như extension: nạp đúng `extension/collector.js` vào trang Transparency Center, chỉ nghe phản hồi trang tự tải về, không đọc token, không tự gửi RPC; khoảng 1 mẫu mỗi 7 đến 10 giây, nghỉ 30 giây khi Google báo 429, mở lại mẫu và liệt kê lại sau 429, Google giới hạn liên tục thì dừng. Chrome giữ nguyên dấu hiệu HeadlessChrome, không giả làm trình duyệt người dùng; nếu Google chặn địa chỉ IP của máy chủ thì báo, không tìm cách vượt.
+- Trang Quét nhiều đối thủ có ô **Quét trên máy chủ** (tên miền, số mẫu mỗi tài khoản) và bảng các lần quét đang chờ / đang chạy / vừa xong trong 24 giờ: tiến độ theo tên miền và theo mẫu, thời gian ước tính, nút **Dừng** (lưu các tên miền đã quét xong), **Xem kết quả**. Trang tự tải lại 15 giây một lần khi có lần quét đang chạy (không tải lại khi đang gõ).
+- Giới hạn: tối đa 30 tên miền mỗi lần, 5 lần quét chờ / chạy mỗi người, một lần quét tối đa 6 giờ, 15 phút không tiến triển thì dừng. Tiến trình bị ngắt (máy chủ khởi động lại) thì lần quét được chạy lại một lần.
+- Quyền như các lần quét khác: mỗi người thấy và dừng được lần quét của mình; quản trị viên thấy và dừng được tất cả.
+- Máy chủ chưa có Chrome: ô Quét báo lý do và tắt nút; extension Chrome vẫn dùng được (nút Extension ở đầu trang).
+- Trang Các lần quét ghi rõ "Quét trên máy chủ" hay "Quét bằng extension".
+- Cơ sở dữ liệu: schema 39, thêm bảng `ads_jobs`.
+
 ## v0.36.2 (19/12/2026)
 
 Sửa lỗi quét chậm và thiếu dữ liệu khi tab Transparency Center bị ẩn (gặp ở lần quét thật đầu tiên: deriv.com chỉ liệt kê được 40 trên 1.000–2.000 mẫu, 9 phút mới mở được 7 mẫu). Tab bị ẩn thì Chrome gần như dừng trang: hẹn giờ chỉ chạy khoảng 1 lần mỗi phút, trang không vẽ nên cuộn không tải thêm mẫu. Cần **tải lại extension bản 1.0.1**.

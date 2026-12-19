@@ -50,6 +50,10 @@ function ads_schema(string $pk, string $tail): array
         // kind: own = đã xác nhận là chính sàn, third = đã xác nhận là bên thứ ba. user_id 0 = danh sách chung (chỉ quản trị viên sửa).
         "CREATE TABLE IF NOT EXISTS ads_own (id $pk, user_id BIGINT NOT NULL DEFAULT 0, domain VARCHAR(190) NOT NULL, adv_id VARCHAR(40) NOT NULL,
             kind VARCHAR(8) NOT NULL DEFAULT 'own', note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
+        // v0.37.0: hàng đợi quét trên máy chủ (Chrome không giao diện). status: queued | running | done | stopped | blocked | error
+        "CREATE TABLE IF NOT EXISTS ads_jobs (id $pk, user_id BIGINT NOT NULL, domains VARCHAR(2000) NOT NULL, per_adv INT NOT NULL DEFAULT 3,
+            status VARCHAR(12) NOT NULL DEFAULT 'queued', stop_req TINYINT NOT NULL DEFAULT 0, progress TEXT NULL, msg VARCHAR(500) NOT NULL DEFAULT '',
+            scan_id BIGINT NULL, created_at DATETIME NOT NULL, started_at DATETIME NULL, finished_at DATETIME NULL, beat_at DATETIME NULL)$tail",
         // Khóa cho extension: chỉ lưu bản băm SHA-256; khóa thật chỉ hiện một lần lúc tạo.
         "CREATE TABLE IF NOT EXISTS api_keys (id $pk, user_id BIGINT NOT NULL, name VARCHAR(100) NOT NULL DEFAULT '', prefix VARCHAR(16) NOT NULL DEFAULT '',
             key_hash CHAR(64) NOT NULL, scope VARCHAR(20) NOT NULL DEFAULT 'ads', created_at DATETIME NOT NULL, last_used_at DATETIME NULL, revoked_at DATETIME NULL)$tail",
@@ -68,6 +72,8 @@ function ads_indexes(): array
         'ads_own_key' => 'CREATE UNIQUE INDEX ads_own_key ON ads_own (user_id, domain, adv_id)',
         'api_keys_hash' => 'CREATE UNIQUE INDEX api_keys_hash ON api_keys (key_hash)',
         'api_keys_user' => 'CREATE INDEX api_keys_user ON api_keys (user_id)',
+        'ads_jobs_status' => 'CREATE INDEX ads_jobs_status ON ads_jobs (status, id)',
+        'ads_jobs_user' => 'CREATE INDEX ads_jobs_user ON ads_jobs (user_id, id)',
     ];
 }
 
@@ -82,6 +88,13 @@ function ads_seed(PDO $pdo): void
             $pdo->prepare("INSERT INTO ads_own (user_id, domain, adv_id, kind, note, created_at) VALUES (0, ?, ?, 'own', ?, ?)")->execute([$dom, $adv, $note, gmdate('Y-m-d H:i:s')]);
         }
     }
+}
+
+/** Gốc của Transparency Center; chỉ đổi được trong config.php để chạy thử với trang giả lập. */
+function ads_atc_origin(): string
+{
+    $o = rtrim((string) cfg('ads_atc_origin', ADS_ATC), '/');
+    return preg_match('#^https?://[A-Za-z0-9.\-]+(:\d+)?$#', $o) ? $o : ADS_ATC;
 }
 
 /* ---------------- quyền ---------------- */
@@ -603,4 +616,265 @@ function ads_flat(array $slices): array
         }
     }
     return $out;
+}
+
+
+/* ---------------- quét trên máy chủ (v0.37.0) ----------------
+ * Không cần extension: tiến trình nền bin/ads-worker.php mở Chrome không giao diện (lớp Chrome trong app/Render.php,
+ * điều khiển qua đường ống, chạy dưới tài khoản không có quyền khi cron là root), nạp đúng extension/collector.js vào trang
+ * Transparency Center, giao tên miền rồi đọc tiến độ và kết quả. Cách lấy dữ liệu giữ nguyên như extension: chỉ nghe phản hồi
+ * trang tự tải về, không đọc token, không tự gửi RPC; 1 mẫu mỗi 7 đến 10 giây; Google giới hạn liên tục thì dừng.
+ * Chrome giữ nguyên dấu hiệu "HeadlessChrome", không giả làm trình duyệt người dùng. Mỗi lúc chỉ một lần quét.
+ */
+const ADS_JOB_ACTIVE   = ['queued', 'running'];
+const ADS_JOB_MAX_HRS  = 6;    // một lần quét tối đa 6 giờ
+const ADS_JOB_IDLE_MIN = 15;   // 15 phút không có tiến triển nào thì dừng
+const ADS_JOB_PER_USER = 5;    // mỗi người tối đa 5 lần quét đang chờ / đang chạy
+
+/** Máy chủ quét được chưa: [được, lý do]. Đọc kết quả cron đã thử mở Chrome (Render::probe), không mở Chrome trong yêu cầu web. */
+function ads_server_ready(): array
+{
+    $st = Render::state();
+    if (!$st) {
+        return [false, 'Cron chưa kiểm tra Chrome trên máy chủ (đợi 1 phút sau khi cài).'];
+    }
+    return !empty($st['ok']) ? [true, 'Chrome ' . ($st['ver'] ?? '')] : [false, (string) ($st['why'] ?? 'Chrome chưa chạy được trên máy chủ')];
+}
+
+function ads_job_create(int $userId, array $domains, int $perAdv): array
+{
+    $doms = [];
+    foreach ($domains as $d) {
+        if (($n = ads_norm_domain((string) $d)) !== '' && !in_array($n, $doms, true)) {
+            $doms[] = $n;
+        }
+    }
+    if (!$doms) {
+        return [0, 'Chưa có tên miền hợp lệ.'];
+    }
+    if (count($doms) > ADS_MAX_DOMAINS) {
+        return [0, 'Một lần quét tối đa ' . ADS_MAX_DOMAINS . ' tên miền.'];
+    }
+    if ((int) val("SELECT COUNT(*) FROM ads_jobs WHERE user_id = ? AND status IN ('queued','running')", [$userId]) >= ADS_JOB_PER_USER) {
+        return [0, 'Bạn đang có ' . ADS_JOB_PER_USER . ' lần quét chờ hoặc đang chạy. Đợi xong bớt rồi thêm.'];
+    }
+    q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at) VALUES (?,?,?,?,?)', [$userId, implode(', ', $doms), max(1, min(10, $perAdv)), 'queued', now()]);
+    return [(int) db()->lastInsertId(), null];
+}
+
+/** Câu tiến độ dễ đọc từ trạng thái collector đã lưu. */
+function ads_job_line(array $job): string
+{
+    $p = (array) json_decode((string) $job['progress'], true);
+    if ($job['status'] === 'queued') {
+        $ahead = (int) val("SELECT COUNT(*) FROM ads_jobs WHERE status IN ('queued','running') AND id < ?", [$job['id']]);
+        return $ahead ? 'Đang chờ, trước còn ' . $ahead . ' lần quét' : ($job['msg'] !== '' ? $job['msg'] : 'Đang chờ máy chủ bắt đầu (tối đa 1 phút)');
+    }
+    if ($job['status'] !== 'running') {
+        return $job['msg'];
+    }
+    if (!$p) {
+        return 'Đang mở Chrome trên máy chủ…';
+    }
+    $cur  = (string) ($p['cur'] ?? '');
+    $n    = (int) (($p['mau'] ?? [])[$cur] ?? 0);
+    $b    = (array) (($p['bound'] ?? [])[$cur] ?? []);
+    $gb   = !empty($b[0]) ? ', Google báo ' . ($b[0] === ($b[1] ?? '') || empty($b[1]) ? $b[0] : $b[0] . '–' . $b[1]) : '';
+    $done = count((array) ($p['done'] ?? []));
+    $tot  = count((array) ($p['req'] ?? [])) ?: 1;
+    $line = 'Tên miền ' . min($tot, $done + 1) . '/' . $tot;
+    if (($p['phase'] ?? '') === 'list') {
+        $line .= ': đang liệt kê mẫu của ' . $cur . ' (' . $n . ' mẫu' . $gb . ')';
+    } elseif (($p['phase'] ?? '') === 'detail') {
+        $pr    = (array) ($p['prog'] ?? []);
+        $line .= ': đang mở mẫu của ' . $cur . ' (' . $n . ' mẫu' . $gb . ')';
+        if (!empty($pr['plan'])) {
+            $left  = max(0, (int) $pr['plan'] - (int) $pr['did']);
+            $line .= ', tài khoản ' . (int) $pr['i'] . '/' . (int) $pr['n'] . ', mẫu ' . (int) $pr['did'] . '/' . (int) $pr['plan'] . ($left ? ', còn khoảng ' . (int) ceil($left * 9 / 60) . ' phút cho tên miền này' : '');
+        }
+    } else {
+        $line .= ': ' . (string) ($p['phase'] ?? '');
+    }
+    return $line . (!empty($p['loi429']) ? '. Google đã báo 429: ' . (int) $p['loi429'] . ' lần' : '') . (!empty($p['msg']) ? '. ' . $p['msg'] : '');
+}
+
+/** Cron gọi mỗi phút: có lần quét đang chờ mà chưa có tiến trình nền thì bật tiến trình (chạy tách khỏi cron). */
+function ads_worker_kick(): void
+{
+    // lần quét "đang chạy" mà tiến trình đã chết (máy chủ khởi động lại…) thì trả về hàng đợi một lần, lần sau báo lỗi
+    foreach (rows("SELECT * FROM ads_jobs WHERE status = 'running' AND beat_at < ?", [gmdate('Y-m-d H:i:s', time() - 300)]) as $j) {
+        if (!ads_worker_alive()) {
+            $again = !str_contains((string) $j['msg'], 'chạy lại');
+            q('UPDATE ads_jobs SET status = ?, msg = ?, finished_at = ? WHERE id = ?', $again ? ['queued', 'Tiến trình quét bị ngắt, chạy lại từ đầu', null, $j['id']] : ['error', 'Tiến trình quét bị ngắt hai lần, đã dừng', now(), $j['id']]);
+        }
+    }
+    if (!val("SELECT id FROM ads_jobs WHERE status = 'queued' LIMIT 1") || ads_worker_alive() || !Chrome::canSpawn()) {
+        return;
+    }
+    $php = PHP_BINARY !== '' && !str_contains(PHP_BINARY, 'fpm') ? PHP_BINARY : 'php';
+    $cmd = 'nohup ' . escapeshellarg($php) . ' ' . escapeshellarg(APP_ROOT . '/bin/ads-worker.php') . ' >> ' . escapeshellarg(APP_ROOT . '/storage/ads-worker.log') . ' 2>&1 &';
+    $p   = @proc_open(['/bin/sh', '-c', $cmd], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+    if (is_resource($p)) {
+        proc_close($p); // sh thoát ngay sau khi đưa tiến trình nền ra chạy
+    }
+}
+
+function ads_worker_alive(): bool
+{
+    $f = @fopen(APP_ROOT . '/storage/ads-worker.lock', 'c');
+    if (!$f) {
+        return false;
+    }
+    $free = flock($f, LOCK_EX | LOCK_NB);
+    if ($free) {
+        flock($f, LOCK_UN);
+    }
+    fclose($f);
+    return !$free;
+}
+
+/** Tiến trình nền: chạy lần lượt các lần quét đang chờ. Gọi từ bin/ads-worker.php. */
+function ads_worker_run(): void
+{
+    $lock = fopen(APP_ROOT . '/storage/ads-worker.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        return;
+    }
+    Chrome::sweep();
+    while ($job = row("SELECT * FROM ads_jobs WHERE status = 'queued' ORDER BY id LIMIT 1")) {
+        $free = Render::freeMb();
+        if ($free !== null && $free < (int) cfg('ads_min_free_mb', 600)) {
+            q('UPDATE ads_jobs SET msg = ? WHERE id = ?', ['Đang chờ máy chủ còn đủ RAM (còn ' . $free . ' MB)', $job['id']]);
+            break; // cron thử lại phút sau
+        }
+        ads_job_run($job);
+    }
+    flock($lock, LOCK_UN);
+}
+
+/** Đánh giá một biểu thức trong trang, trả giá trị (JSON-được) hoặc null. */
+function ads_eval(Chrome $c, string $sid, string $expr, float $timeout = 20)
+{
+    $r = $c->call('Runtime.evaluate', ['expression' => $expr, 'returnByValue' => true, 'awaitPromise' => true], $sid, $timeout);
+    return $r && !isset($r['exceptionDetails']) ? ($r['result']['value'] ?? null) : null;
+}
+
+/** Mã chạy trong trang: nhận tin của collector (trạng thái, kết quả) cho tiến trình nền đọc, rồi chính collector.js. Chỉ ở khung trên cùng. */
+function ads_page_script(): string
+{
+    $atc   = ads_atc_origin();
+    $speed = $atc === ADS_ATC ? 1 : max(1, min(50, (int) cfg('ads_test_speed', 1)));
+    $src   = strtr((string) file_get_contents(APP_ROOT . '/extension/collector.js'), ['__EXT_VERSION__' => ADS_EXT_VERSION, '__SPEED__' => (string) $speed]);
+    return "if (window.top === window) {\n(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
+        . " if (ev.source !== window || !ev.data || ev.data.__bz !== 'evt') return; if (ev.data.kind === 'status') window.__bzSrv.status = ev.data.status;"
+        . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
+}
+
+function ads_job_run(array $job): void
+{
+    $id  = (int) $job['id'];
+    $set = function (array $f) use ($id): void {
+        $f['beat_at'] = now();
+        q('UPDATE ads_jobs SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $id]);
+    };
+    $end = function (string $status, string $msg, ?int $scan = null) use ($set): void {
+        $set(['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan, 'finished_at' => now()]);
+    };
+    $set(['status' => 'running', 'started_at' => now(), 'msg' => (string) $job['msg'], 'progress' => null]);
+    $c = Chrome::launch(ADS_JOB_MAX_HRS * 3600 + 600);
+    if (!$c) {
+        $end('error', 'Không mở được Chrome trên máy chủ: ' . Chrome::$lastError);
+        return;
+    }
+    try {
+        $tid = (string) (($c->call('Target.createTarget', ['url' => 'about:blank']) ?? [])['targetId'] ?? '');
+        $sid = $tid !== '' ? (string) (($c->call('Target.attachToTarget', ['targetId' => $tid, 'flatten' => true]) ?? [])['sessionId'] ?? '') : '';
+        if ($sid === '') {
+            $end('error', 'Không mở được tab trong Chrome');
+            return;
+        }
+        $c->call('Page.enable', [], $sid);
+        $c->call('Page.addScriptToEvaluateOnNewDocument', ['source' => ads_page_script()], $sid);
+        $c->call('Page.navigate', ['url' => ads_atc_origin() . '/?region=anywhere'], $sid, 30);
+        for ($i = 0; $i < 30 && ads_eval($c, $sid, 'document.readyState') !== 'complete'; $i++) {
+            usleep(500000);
+        }
+        usleep(2000000);
+        $doms = array_values(array_filter(array_map('trim', explode(',', (string) $job['domains']))));
+        $ok   = ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "start", domains: ' . json_encode($doms) . ', perAdv: ' . (int) $job['per_adv'] . '}, location.origin), !!window.__bzAtc');
+        if ($ok !== true) {
+            $end('error', 'Trang Transparency Center không tải được trên máy chủ (có thể Google chặn địa chỉ IP của máy chủ).');
+            return;
+        }
+        $t0      = time();
+        $lastSig = '';
+        $lastAt  = time();
+        $askedP  = false;
+        $stopped = false;
+        while (true) {
+            usleep(5000000);
+            $c->touchDir();
+            $raw = ads_eval($c, $sid, 'JSON.stringify(window.__bzSrv || null)');
+            if (!is_string($raw)) {
+                $end('error', 'Chrome trên máy chủ không còn trả lời.');
+                return;
+            }
+            $srv = (array) json_decode($raw, true);
+            $st  = (array) ($srv['status'] ?? []);
+            if ($st) {
+                unset($st['log']);
+                $set(['progress' => json_encode($st, JSON_UNESCAPED_UNICODE)]);
+            }
+            // kết quả
+            if (!empty($srv['result']) && is_array($srv['result'])) {
+                $res = $srv['result'];
+                [$scan, $err] = ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => 'máy chủ ' . ADS_EXT_VERSION]));
+                ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "sent", runId: ' . json_encode((string) ($res['runId'] ?? '')) . '}, location.origin), true');
+                $phase = (string) ($st['phase'] ?? '');
+                if (!$scan) {
+                    $end('error', 'Không lưu được kết quả: ' . $err);
+                } elseif (($res['status'] ?? '') === 'partial') {
+                    $end($phase === 'blocked' ? 'blocked' : 'stopped', ($phase === 'blocked' ? 'Google giới hạn giữa chừng; đã lưu các tên miền quét xong: ' : 'Đã dừng; đã lưu các tên miền quét xong: ') . implode(', ', (array) ($res['domains'] ?? [])), $scan);
+                } else {
+                    $end('done', 'Xong', $scan);
+                }
+                return;
+            }
+            $phase = (string) ($st['phase'] ?? '');
+            // dừng theo yêu cầu
+            if (!$stopped && (int) val('SELECT stop_req FROM ads_jobs WHERE id = ?', [$id])) {
+                $stopped = true;
+                ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "stop"}, location.origin), true');
+            }
+            if (in_array($phase, ['stopped', 'blocked', 'error'], true) && !($st['chay'] ?? false)) {
+                if (!empty($st['done']) && !$askedP) {
+                    $askedP = true;
+                    ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "partial"}, location.origin), true');
+                    continue;
+                }
+                if (!$askedP) {
+                    $end($phase === 'stopped' ? 'stopped' : $phase, $phase === 'stopped' ? 'Đã dừng trước khi quét xong tên miền nào.' : (string) ($st['msg'] ?? 'Có lỗi.'));
+                    return;
+                }
+            }
+            // không tiến triển, quá giờ
+            $sig = json_encode([$st['phase'] ?? '', $st['cur'] ?? '', $st['mau'] ?? [], $st['daMo'] ?? 0, $st['done'] ?? [], $st['prog'] ?? null, $st['loi429'] ?? 0]);
+            if ($sig !== $lastSig) {
+                $lastSig = $sig;
+                $lastAt  = time();
+            }
+            if (time() - $lastAt > ADS_JOB_IDLE_MIN * 60 || time() - $t0 > ADS_JOB_MAX_HRS * 3600) {
+                if (!empty($st['done']) && !$askedP) {
+                    $askedP = true;
+                    $lastAt = time();
+                    ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "stop"}, location.origin), true');
+                    continue;
+                }
+                $end('error', time() - $t0 > ADS_JOB_MAX_HRS * 3600 ? 'Quét quá ' . ADS_JOB_MAX_HRS . ' giờ, đã dừng.' : 'Không có tiến triển trong ' . ADS_JOB_IDLE_MIN . ' phút, đã dừng.');
+                return;
+            }
+        }
+    } finally {
+        $c->close();
+    }
 }

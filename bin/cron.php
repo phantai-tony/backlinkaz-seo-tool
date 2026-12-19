@@ -21,6 +21,8 @@ setting_save('cron_cli_at', (string) time()); // v0.26.0: cron dòng lệnh còn
 if (val('SELECT id FROM sites WHERE render_max > 0 LIMIT 1') || Chrome::binary() !== (Render::state()['bin'] ?? null)) {
     Render::probe();
 }
+// v0.37.0: quét quảng cáo đối thủ trên máy chủ: bật tiến trình nền khi có lần quét đang chờ (bin/ads-worker.php)
+ads_worker_kick();
 foreach (rows('SELECT id, last_sitemap_at FROM sites') as $s) {
     if (!$s['last_sitemap_at'] || strtotime($s['last_sitemap_at'] . ' UTC') < time() - (int) cfg('rescan_days', 7) * 86400) {
         Jobs::enqueue((int) $s['id'], 'sitemap');

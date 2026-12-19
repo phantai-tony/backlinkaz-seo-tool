@@ -35,6 +35,7 @@ return [
     // 'render_min_free_mb' => 500,      // không mở Chrome khi RAM trống dưới mức này
 
     // Phân tích tên miền bằng SE Ranking (v0.28.0). API key dán ở Cài đặt → Cài đặt SE Ranking, không ghi vào tệp này.
+    // 'ads_min_free_mb' => 600, // quét quảng cáo trên máy chủ: chỉ mở Chrome khi RAM trống còn từ chừng này MB
     // 'ads_atc_origin' => 'http://127.0.0.1:8099', 'ads_test_speed' => 10, // chỉ để chạy thử extension với Transparency Center giả lập; bản thật để trống
     // 'seranking_gap_ms' => 1200,  // số mili giây giữa hai yêu cầu tới Data API (tài khoản dùng thử: tối đa 1 yêu cầu mỗi giây)
 

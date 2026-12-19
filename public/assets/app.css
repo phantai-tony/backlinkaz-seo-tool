@@ -1216,3 +1216,14 @@ details.pj-editbox>summary{cursor:pointer}
   .ads-time .row{grid-template-columns:minmax(80px,34%) minmax(0,1fr)}
 }
 .btn.quiet.lc-danger{color:var(--bad);border-color:#f0beb8}
+
+/* v0.37.0: quét trên máy chủ */
+.ads-jobform label{display:block;margin:0 0 8px}
+.ads-jobform textarea{width:100%;max-width:640px}
+.ads-jobopts{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.ads-jobopts label{margin:0;max-width:220px}
+.ads-jobopts input{width:90px;margin:0}
+.ads-jobs{margin-top:12px}
+.ads-jobline{max-width:560px;white-space:normal}
+.ads-jobform label{display:flex;flex-direction:column;gap:4px;font-weight:500}
+.ads-jobopts label{flex:0 0 auto}
