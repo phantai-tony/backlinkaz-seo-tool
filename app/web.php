@@ -22,6 +22,7 @@ require_once __DIR__ . '/views_projects2.php';
 require_once __DIR__ . '/views_projects3.php';
 require_once __DIR__ . '/views_ads.php';
 require_once __DIR__ . '/views_adswatch.php';
+require_once __DIR__ . '/views_adscompare.php';
 
 function route(): void
 {
@@ -76,6 +77,11 @@ function route(): void
         $path === '/ads' => page_ads(),
         $path === '/ads/export' => do_ads_export(),
         $path === '/ads/scans' => page_ads_scans(),
+        $path === '/ads/site' => page_ads_site((string) ($_GET['d'] ?? '')),
+        $path === '/ads/groups' && $post => do_ads_group_save(null),
+        $path === '/ads/groups' => page_ads_groups(),
+        (bool) preg_match('#^/ads/groups/(\d+)$#', $path, $m) && $post => do_ads_group_save((int) $m[1]),
+        (bool) preg_match('#^/ads/groups/(\d+)/delete$#', $path, $m) && $post => do_ads_group_delete((int) $m[1]),
         $path === '/ads/mark' && $post => do_ads_mark(),
         $path === '/ads/jobs' && $post => do_ads_job_create(),
         $path === '/ads/watch' && $post => do_ads_watch_add(),

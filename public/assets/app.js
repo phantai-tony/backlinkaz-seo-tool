@@ -217,3 +217,33 @@
     run();
   });
 })();
+
+/* v0.45.0: biểu đồ so sánh các sàn, đổi chỉ số bằng nút (data-mchart; mỗi cột có data-v-<chỉ số>) */
+(function () {
+  'use strict';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mchart]'), function (box) {
+    var list = box.querySelector('.ads-bars');
+    if (!list) { return; }
+    var show = function (m) {
+      var bars = Array.prototype.slice.call(list.children);
+      var max = 1;
+      bars.forEach(function (b) { max = Math.max(max, +(b.getAttribute('data-v-' + m) || 0)); });
+      bars.sort(function (a, b) { return (+(b.getAttribute('data-v-' + m) || 0)) - (+(a.getAttribute('data-v-' + m) || 0)); });
+      bars.forEach(function (b) {
+        var v = +(b.getAttribute('data-v-' + m) || 0);
+        var i = b.querySelector('.track i'), val = b.querySelector('.val');
+        if (i) { i.style.width = (v / max * 100).toFixed(2) + '%'; }
+        if (val) { val.textContent = v.toLocaleString('vi-VN'); }
+        list.appendChild(b);
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-m]'), function (x) {
+        var on = x.getAttribute('data-m') === m;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-m]'), function (btn) {
+      btn.addEventListener('click', function () { show(btn.getAttribute('data-m')); });
+    });
+  });
+})();

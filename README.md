@@ -137,6 +137,16 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.45.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.45.0:
+
+```bash
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5 (đổi app.js, app.css). Cơ sở dữ liệu tự nâng lên schema 45 (thêm bảng `ads_groups`). Trang mới: `/ads/site?d=<tên miền>` (chi tiết website), `/ads/groups` (nhóm đối thủ).
+
 ## Nâng cấp lên v0.44.0
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.44.0:
