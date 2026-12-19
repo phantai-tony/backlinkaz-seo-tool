@@ -792,7 +792,7 @@ function ads_job_line(array $job): string
         $left  = max(0, (int) ($pr['n'] ?? 0) - (int) ($pr['i'] ?? 0));
         $line .= ': ' . $cur . ' có ' . $n . ' mẫu; đang xét quốc gia ' . (int) ($pr['i'] ?? 0) . '/' . (int) ($pr['n'] ?? 0)
             . (!empty($pr['iso']) ? ' (' . ads_country((string) $pr['iso']) . ')' : '') . ', đã thấy ' . (int) ($pr['found'] ?? 0) . ' nước có quảng cáo'
-            . ($left ? ', còn khoảng ' . max(1, (int) ceil($left / 60)) . ' phút cho tên miền này' : '');
+            . ($left ? ', còn khoảng ' . max(1, (int) ceil($left / 60)) . ' phút cho ' . (($job['kind'] ?? 'domain') === 'watch' ? 'tài khoản' : 'tên miền') . ' này' : '');
     } else {
         $line .= ': ' . (string) ($p['phase'] ?? '');
     }
