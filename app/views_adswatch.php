@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
  * Google ADS → Theo dõi tài khoản (v0.40.0): danh sách tài khoản đang theo dõi, trang một tài khoản (biểu đồ tổng mẫu,
- * mẫu mới, mẫu ngừng, quốc gia), nút Theo dõi ở kết quả Quét nhiều đối thủ. Mỗi người chỉ thấy tài khoản mình theo dõi;
+ * mẫu mới, mẫu ngừng, quốc gia), nút Theo dõi ở kết quả Quét dự án. Mỗi người chỉ thấy tài khoản mình theo dõi;
  * quản trị viên thấy hết.
  */
 
@@ -73,7 +73,7 @@ function page_ads_watch(): void
     $h     = '<section class="panel"><h2>Thêm tài khoản</h2><form method="post" action="' . e(url('/ads/watch')) . '" class="ads-jobform">' . csrf_field()
         . '<label>Mã tài khoản (AR…) hoặc link trang tài khoản trên Transparency Center, mỗi dòng một tài khoản<textarea name="advs" rows="3" required spellcheck="false" placeholder="AR05315522821986713601&#10;https://adstransparency.google.com/advertiser/AR01441183766595764225"></textarea></label>'
         . '<div class="ads-jobopts"><button class="btn">Theo dõi</button></div>'
-        . '<p class="hint">Tài khoản mới được quét ngay, sau đó mỗi ngày một lần từ 1 giờ sáng. Mỗi lần quét liệt kê hết mẫu của tài khoản rồi xét ' . count(ads_geo_list()) . ' nước. Tài khoản có hàng chục nghìn mẫu có thể mất 30 phút trở lên. Cũng có thể bấm <b>Theo dõi</b> ở bảng tài khoản trong Quét nhiều đối thủ. Tối đa ' . ADS_WATCH_MAX . ' tài khoản mỗi người.</p></form>'
+        . '<p class="hint">Tài khoản mới được quét ngay, sau đó mỗi ngày một lần từ 1 giờ sáng. Mỗi lần quét liệt kê hết mẫu của tài khoản rồi xét ' . count(ads_geo_list()) . ' nước. Tài khoản có hàng chục nghìn mẫu có thể mất 30 phút trở lên. Cũng có thể bấm <b>Theo dõi</b> ở bảng tài khoản trong Quét dự án. Tối đa ' . ADS_WATCH_MAX . ' tài khoản mỗi người.</p></form>'
         . ads_agent_line() . '</section>';
     $h .= aw_jobs($user);
     $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Đang theo dõi (' . count($ws) . ')</h2></div>';
@@ -249,7 +249,7 @@ function do_ads_watch_delete(int $id): void
     redirect('/ads/watch');
 }
 
-/** Nút Theo dõi / Đang theo dõi ở bảng tài khoản của Quét nhiều đối thủ. */
+/** Nút Theo dõi / Đang theo dõi ở bảng tài khoản của Quét dự án. */
 function aw_follow_btn(array $r, string $back, array $user): string
 {
     static $mine = null;

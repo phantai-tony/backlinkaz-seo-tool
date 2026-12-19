@@ -70,9 +70,9 @@ app/Projects.php     Dự án SEO: bảng, việc lặp lại, bộ việc mẫu
 app/views_projects.php  giao diện Dự án SEO (danh sách, tổng quan, việc cần làm, content, từ khóa, thông tin dự án)
 app/views_projects3.php giao diện Dự án SEO giai đoạn 3: Đối thủ
 app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & KPI, chi phí, backlink & tài sản, kho site đặt link, báo cáo /pr/…)
-app/AdsScan.php    Google ADS → Quét nhiều đối thủ: lưu, phân loại, dashboard, Excel 4 trang, hàng đợi quét trên máy chủ
+app/AdsScan.php    Google ADS → Quét dự án: lưu, phân loại, dashboard, Excel 4 trang, hàng đợi quét trên máy chủ
 app/ads-collector.js  bộ thu thập chạy trong trang Ads Transparency Center (nạp bằng Chrome không giao diện)
-app/views_ads.php  giao diện Quét nhiều đối thủ
+app/views_ads.php  giao diện Quét dự án
 app/AdsWatch.php   Google ADS → Theo dõi tài khoản: lưu lần quét, mẫu mới / ngừng, quét hằng ngày
 app/views_adswatch.php  giao diện Theo dõi tài khoản
 agent/             máy quét ở nhà (Node.js) và bộ cài Windows; tải về ở Google ADS → Máy ở nhà
@@ -136,6 +136,16 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.46.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.46.0:
+
+```bash
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5 (đổi app.css). Không đổi cơ sở dữ liệu. Mục Google ADS → "Quét nhiều đối thủ" giờ tên là "Quét dự án" (đường dẫn `/ads` giữ nguyên).
 
 ## Nâng cấp lên v0.45.2
 
@@ -212,7 +222,7 @@ bash /root/deploy-tool.sh
 Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 42 (thêm 1 bảng, 4 cột).
 
 Cài máy ở nhà (Windows, làm một lần):
-1. Trên tool: Google ADS → Quét nhiều đối thủ → **Máy ở nhà** → nhập tên máy → **Tạo khóa**, sao chép khóa (chỉ hiện một lần).
+1. Trên tool: Google ADS → Quét dự án → **Máy ở nhà** → nhập tên máy → **Tạo khóa**, sao chép khóa (chỉ hiện một lần).
 2. Tải bộ cài (zip) trên cùng trang, giải nén vào thư mục cố định, ví dụ `C:\BacklinkAZ-Agent`.
 3. Máy cần Node.js 22 trở lên (nodejs.org, bản LTS) và Chrome hoặc Edge. Kiểm tra: mở Command Prompt, gõ `node -v`.
 4. Nhấp đúp `cai-dat.cmd`, dán khóa, Enter. Thấy "Kết nối được tool" là xong; trang Máy ở nhà sẽ ghi "Đang kết nối".
@@ -262,7 +272,7 @@ Bản này gỡ hẳn extension Chrome: quét quảng cáo chỉ còn chạy tr�
    cd /www/wwwroot/tool.backlinkaz.com && php bin/render-check.php
    ```
 
-   Đúng thì có dòng "Phiên bản …, chạy dưới tài khoản nobody". Sau tối đa 1 phút, ô **Quét trên máy chủ** ở trang Google ADS → Quét nhiều đối thủ hết báo "Máy chủ chưa quét được".
+   Đúng thì có dòng "Phiên bản …, chạy dưới tài khoản nobody". Sau tối đa 1 phút, ô **Quét trên máy chủ** ở trang Google ADS → Quét dự án hết báo "Máy chủ chưa quét được".
 
 Nhật ký của tiến trình quét: `storage/ads-worker.log`. Mỗi lần quét, Chrome chiếm khoảng 300–500 MB RAM và tự đóng khi xong.
 
@@ -270,17 +280,17 @@ Nhật ký của tiến trình quét: `storage/ads-worker.log`. Mỗi lần qué
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu.
 
-Sau đó cập nhật extension lên 1.0.1 trên từng máy đang dùng: trang Google ADS → Quét nhiều đối thủ → Cài extension → Tải extension (zip), giải nén **đè lên thư mục cũ**, mở `chrome://extensions` và bấm nút tải lại (mũi tên vòng) ở thẻ extension. Khóa đã lưu trong extension vẫn giữ.
+Sau đó cập nhật extension lên 1.0.1 trên từng máy đang dùng: trang Google ADS → Quét dự án → Cài extension → Tải extension (zip), giải nén **đè lên thư mục cũ**, mở `chrome://extensions` và bấm nút tải lại (mũi tên vòng) ở thẻ extension. Khóa đã lưu trong extension vẫn giữ.
 
 ## Nâng cấp lên v0.36.1
 
-Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu. Công cụ quét quảng cáo nằm ở menu **Google ADS → Quét nhiều đối thủ**.
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu. Công cụ quét quảng cáo nằm ở menu **Google ADS → Quét dự án**.
 
 ## Nâng cấp lên v0.36.0
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS). Cơ sở dữ liệu tự nâng lên schema 38 ở lần mở trang đầu tiên: chỉ thêm 7 bảng mới, không sửa bảng cũ.
 
-Dùng thử: menu **Google ADS → Quét nhiều đối thủ** (từ v0.36.1; ở v0.36.0 là Tên miền → Quảng cáo đối thủ) → Cài extension: tạo khóa, tải zip, giải nén, mở `chrome://extensions`, bật Developer mode, Load unpacked chọn thư mục vừa giải nén. Mở extension, dán khóa, gõ tên miền sàn rồi bấm Quét. Kết quả tự gửi về trang Quảng cáo đối thủ.
+Dùng thử: menu **Google ADS → Quét dự án** (từ v0.36.1; ở v0.36.0 là Tên miền → Quảng cáo đối thủ) → Cài extension: tạo khóa, tải zip, giải nén, mở `chrome://extensions`, bật Developer mode, Load unpacked chọn thư mục vừa giải nén. Mở extension, dán khóa, gõ tên miền sàn rồi bấm Quét. Kết quả tự gửi về trang Quảng cáo đối thủ.
 
 Extension gửi kết quả tới `https://tool.backlinkaz.com/api/ads/...` kèm header `Authorization`. nginx của aaPanel chuyển header này cho PHP sẵn; nếu nút "Kiểm tra" trong extension báo khóa sai dù khóa đúng, kiểm tra cấu hình nginx có xóa header Authorization không.
 

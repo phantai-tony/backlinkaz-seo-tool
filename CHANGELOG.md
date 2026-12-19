@@ -2,6 +2,20 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.46.0 (19/12/2026)
+
+**"Quét nhiều đối thủ" đổi tên thành "Quét dự án"**, kèm cách gọi thống nhất trong toàn bộ phần Google ADS, cho đúng cách làm affiliate: mỗi tên miền quét là một **dự án**, còn **đối thủ** là các tài khoản quảng cáo khác đang chạy cho dự án đó.
+
+- Cách gọi mới:
+  - mục "Quét nhiều đối thủ" thành **Quét dự án**;
+  - "sàn" thành **dự án**;
+  - "Chính sàn" thành **Chủ dự án** (và "Có thể là chủ dự án");
+  - "Bên thứ ba" thành **Đối thủ**;
+  - "So sánh đối thủ" thành **So sánh dự án**, "Nhóm đối thủ" thành **Nhóm dự án**, "Tài khoản chạy cho nhiều sàn" thành **Đối thủ chạy cho nhiều dự án**.
+  - File Excel và nút xác nhận loại tài khoản dùng cùng cách gọi. Link cũ có bộ lọc "Bên thứ ba" / "Chính sàn" vẫn chạy.
+- **Bảng Quốc gia × dự án** có cột **Số đối thủ**: số tài khoản quảng cáo không phải chủ dự án có mẫu ở nước đó, không đếm trùng. Các nước được xếp theo số đối thủ. Cột số dự án có quảng cáo chỉ hiện khi so từ hai dự án.
+- **Sửa lỗi:** ở bảng "Quốc gia chạy của từng tài khoản", tên tài khoản dài (ví dụ tên pháp nhân của Viettel) đè lên các cột bên cạnh. Tên giờ xuống dòng, tối đa 2 dòng; rê chuột để xem đủ tên.
+
 ## v0.45.2 (19/12/2026)
 
 - Bảng **So sánh đối thủ** trên dashboard và trang lần quét: link Dashboard và Quét lại chuyển xuống dưới tên sàn, tiêu đề cột được xuống dòng. Bảng vừa màn hình hơn, nhãn "Chưa đủ" ở cột Đủ dữ liệu không còn bị link bên cạnh đè lên.
