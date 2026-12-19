@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.40.1 (19/12/2026)
+
+- Danh mục **Google ADS** chuyển lên đầu, nằm trên Quản lý dự án (Dự án SEO), ở thanh bên trái và trang Tất cả công cụ.
+
 ## v0.40.0 (19/12/2026)
 
 **Chức năng mới: Google ADS → Theo dõi tài khoản.** Theo dõi hằng ngày số lượng quảng cáo của từng tài khoản Google Ads (mã AR…).

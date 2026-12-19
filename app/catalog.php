@@ -25,13 +25,13 @@ final class Catalog
 {
     /** Màu của nhóm: [chữ / biểu tượng, nền nhạt]. */
     public const COLORS = [
+        'ads'     => ['#c2410c', '#fdeee6'],
         'project' => ['#4338ca', '#eceafd'],
         'audit'   => ['#1e40af', '#e6edfd'],
         'index'   => ['#15803d', '#e7f4ec'],
         'kw'      => ['#6d28d9', '#f1ebfd'],
         'content' => ['#b45309', '#fdf1dc'],
         'domain'  => ['#0f766e', '#e0f2f1'],
-        'ads'     => ['#c2410c', '#fdeee6'],
         'customer'=> ['#be185d', '#fce7f3'],
         'report'  => ['#334766', '#eef1f6'],
     ];
@@ -77,13 +77,13 @@ final class Catalog
     public static function groups(): array
     {
         return [
+            'ads'     => ['name' => ['vi' => 'Google ADS', 'en' => 'Google Ads'], 'desc' => ['vi' => 'Đối thủ đang chạy quảng cáo Google Ads trỏ về tên miền nào, ở nước nào, từ bao giờ']],
             'project' => ['name' => ['vi' => 'Quản lý dự án', 'en' => 'Projects'], 'desc' => ['vi' => 'Việc cần làm, content, từ khóa và chỉ số của từng dự án']],
             'audit'   => ['name' => ['vi' => 'Website & audit', 'en' => 'Website & audit'], 'desc' => ['vi' => 'Website của bạn có đủ điều kiện lên Google không, và vì sao']],
             'index'   => ['name' => ['vi' => 'Index & backlink', 'en' => 'Index & backlinks'], 'desc' => ['vi' => 'Backlink đã bàn giao có sống và lên Google chưa']],
             'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
             'content' => ['name' => ['vi' => 'Content', 'en' => 'Content'], 'desc' => ['vi' => 'Viết và tối ưu bài theo từ khóa']],
             'domain'  => ['name' => ['vi' => 'Tên miền', 'en' => 'Domains'], 'desc' => ['vi' => 'Tìm tên miền hết hạn để đăng ký']],
-            'ads'     => ['name' => ['vi' => 'Google ADS', 'en' => 'Google Ads'], 'desc' => ['vi' => 'Đối thủ đang chạy quảng cáo Google Ads trỏ về tên miền nào, ở nước nào, từ bao giờ']],
             'customer'=> ['name' => ['vi' => 'Khách hàng', 'en' => 'Customers'], 'desc' => ['vi' => 'Tìm thông tin liên hệ để chăm sóc khách hàng']],
             'report'  => ['name' => ['vi' => 'Báo cáo', 'en' => 'Reports'], 'desc' => ['vi' => 'Gửi kết quả cho khách']],
         ];
