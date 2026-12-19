@@ -137,6 +137,16 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.43.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.43.0:
+
+```bash
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 44 (thêm 3 cột cho bảng `ads_jobs`). Máy ở nhà không cần cài lại: bộ thu thập mới được tool gửi xuống mỗi lần quét. Muốn hai máy chia nước thì máy ở nhà phải đang kết nối.
+
 ## Nâng cấp lên v0.40.0
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.40.0 (đã gồm v0.38.0, v0.38.1, v0.39.0):

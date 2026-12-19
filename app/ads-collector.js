@@ -11,6 +11,8 @@
 // v0.38.1: ATC là ứng dụng một trang. Sau lần tải đầu, bộ thu thập đổi trang (nước, tài khoản) ngay trong khung bằng history.pushState
 // và sự kiện popstate, như khi bấm chọn nước: mỗi lần đổi chỉ một yêu cầu SearchCreatives (khoảng 0,5 giây) thay vì tải lại cả trang.
 // Đổi không được (trang không phản hồi) thì tải lại cả trang như trước.
+// v0.43.0: chia nước (start với isos: chỉ xét các nước này), phần nước cho máy kia (start với geoOnly: chỉ xét nước),
+// kết quả tạm (sự kiện "interim") sau khi liệt kê xong mỗi tên miền, và thông tin tài khoản đã biết (known: không mở lại trang tài khoản).
 // v0.40.0: chế độ theo dõi một tài khoản (lệnh start với advs: ["AR…"]): liệt kê hết mẫu trên trang tài khoản và số mẫu ở từng nước.
 (() => {
   if (window.__bzAtc) return;
@@ -26,7 +28,7 @@
   const STALE = 6;                 // 6 lần cuộn liền không có trang mẫu mới (khoảng 40 giây): coi như trang không tải thêm
   const w = ms => new Promise(r => setTimeout(r, ms / SPEED));
   const fresh = () => ({ runId: '', mode: 'dom', req: [], queue: [], done: [], phase: 'idle', cur: null, C: {}, Cb: {}, A: {}, R: {}, Rb: {}, gi: {}, ai: {},
-    W: {}, Wb: {}, Wc: {},
+    W: {}, Wb: {}, Wc: {}, gl: null, iseq: 0,
     log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '' });
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
   let running = false, last429 = 0, lastOpen = 0, lastSoft = 0;
@@ -34,6 +36,7 @@
   let lastSave = 0, saveT = null;
   const saveNow = () => { lastSave = Date.now(); clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; } };
   // tài khoản lớn có hàng chục nghìn mẫu: ghi bộ nhớ tối đa 3 giây một lần
+  const GL = () => S.gl || GEO.map(g => g[0]); // các nước bộ thu thập này phải xét
   const save = () => { if (Date.now() - lastSave > 3000) saveNow(); else if (!saveT) saveT = setTimeout(saveNow, 3000); };
   const log = m => { S.log.push(new Date().toLocaleTimeString('vi-VN', { hour12: false }) + ' ' + m); if (S.log.length > 60) S.log.shift(); save(); post(); };
   const clean = s => String(s == null ? '' : s).replace(/[|\n\r]/g, ' ').trim();
@@ -56,7 +59,7 @@
   window.addEventListener('message', ev => {
     if (ev.source !== window || !ev.data || ev.data.__bz !== 'cmd') return;
     const m = ev.data;
-    if (m.cmd === 'start') start(m.domains || [], m.advs || []);
+    if (m.cmd === 'start') start(m.domains || [], m.advs || [], m);
     else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); } post(); }
     else if (m.cmd === 'partial') { if (S.done.length) sendResult('partial'); }
     else if (m.cmd === 'status') post();
@@ -244,11 +247,12 @@
 
   async function geoDomain(dom) {
     S.phase = 'geo'; save();
-    if (!Object.keys(S.C[dom] || {}).length) { S.gi[dom] = GEO.length; return; } // không có quảng cáo nào: không cần xét từng nước
+    const list = GL();
+    if (S.mode !== 'geo' && !Object.keys(S.C[dom] || {}).length) { S.gi[dom] = list.length; return; } // không có quảng cáo nào: không cần xét từng nước
     let found = 0;
-    for (let i = S.gi[dom] || 0; i < GEO.length; i++) {
-      const iso = GEO[i][0];
-      S.prog = { phase: 'geo', i: i + 1, n: GEO.length, iso, found: Object.keys(S.Rb[dom] || {}).length }; post();
+    for (let i = S.gi[dom] || 0; i < list.length; i++) {
+      const iso = list[i];
+      S.prog = { phase: 'geo', i: i + 1, n: list.length, iso, found: Object.keys(S.Rb[dom] || {}).length }; post();
       const ok = await listAll(dom, iso, dom + ' ' + iso);
       const R = (S.R[dom] || {})[iso] || {};
       if (Object.keys(R).length || !ok) {
@@ -291,9 +295,10 @@
       while (S.queue.length) {
         const dom = S.queue[0];
         if (S.mode === 'adv') { await advRun(dom); S.done.push(dom); S.queue.shift(); S.phase = 'idle'; S.cur = null; S.prog = null; saveNow(); log('xong ' + dom); continue; }
-        if (S.cur !== dom || S.phase === 'list' || S.phase === 'idle') await listDomain(dom);
+        if (S.mode === 'geo') { S.cur = dom; if (S.phase !== 'geo') S.phase = 'geo'; }
+        if (S.cur !== dom || S.phase === 'list' || S.phase === 'idle') { await listDomain(dom); interim(dom); }
         if (S.phase === 'list') S.phase = 'adv';
-        if (S.phase === 'adv') { await advDomain(dom); S.phase = 'geo'; }
+        if (S.phase === 'adv') { await advDomain(dom); S.phase = 'geo'; interim(dom); }
         if (S.phase === 'geo') await geoDomain(dom);
         S.done.push(dom); S.queue.shift(); S.phase = 'idle'; S.cur = null; S.prog = null; save();
         log('xong ' + dom);
@@ -310,11 +315,24 @@
     post();
   }
 
-  function start(domains, advs) {
+  // kết quả tạm: các tên miền đã xong + tên miền đang quét (đã liệt kê xong, chưa có quốc gia)
+  function interim(dom) {
+    if (S.mode !== 'dom') return;
+    S.iseq = (S.iseq || 0) + 1; saveNow();
+    window.postMessage({ __bz: 'evt', kind: 'interim', payload: { seq: S.iseq, runId: S.runId, status: 'interim', domains: S.done.concat([dom]), err429: S.err429,
+      ext_version: VERSION, lines: lines(S.done.concat([dom]), [dom]) } }, location.origin);
+  }
+
+  function start(domains, advs, opt) {
+    opt = opt || {};
     if (running) { S.msg = 'Đang quét.'; post(); return; }
     S = fresh();
     S.runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     S.started = new Date().toISOString();
+    if (Array.isArray(opt.isos) && opt.isos.length) S.gl = opt.isos.filter(x => /^[A-Z]{2}$/.test(x));
+    if (opt.geoOnly) S.mode = 'geo';
+    // tài khoản đã biết (tool gửi kèm): không mở lại trang tài khoản
+    if (opt.known && typeof opt.known === 'object') for (const [id, a] of Object.entries(opt.known)) S.A[id] = Object.assign({}, a, { got: 1 });
     if (advs.length) { // theo dõi tài khoản: mỗi lần một tài khoản
       S.mode = 'adv';
       for (const a of advs) if (/^AR\d{10,30}$/.test(a) && !S.queue.includes(a) && S.queue.length < 1) S.queue.push(a);
@@ -348,7 +366,7 @@
     }
     return out;
   }
-  function lines(doms) {
+  function lines(doms, noGeo) {
     if (S.mode === 'adv') return advLines(doms);
     const now = Math.floor(Date.now() / 1000), out = ['T|' + now];
     const advs = new Set();
@@ -362,13 +380,13 @@
       }
       for (const [adv, x] of Object.entries(g)) out.push(['G', dom, adv, x.name, x.n, ...x.f, x.act, x.first === Infinity ? 0 : x.first, x.last, x.days].join('|'));
       const b = S.Cb[dom]; if (b) out.push(['B', dom, b[0], b[1], b[2] ? 1 : 0].join('|'));
-      for (const [iso, rb] of Object.entries(S.Rb[dom] || {})) {
+      for (const [iso, rb] of Object.entries(noGeo && noGeo.includes(dom) ? {} : S.Rb[dom] || {})) {
         out.push(['Q', dom, iso, rb[0], rb[1], rb[2] ? 1 : 0].join('|'));
         const per = {};
         for (const adv of Object.values((S.R[dom] || {})[iso] || {})) per[adv] = (per[adv] || 0) + 1;
         for (const [adv, n] of Object.entries(per)) out.push(['R', dom, iso, adv, n].join('|'));
       }
-      if ((S.gi[dom] || 0) >= GEO.length) out.push(['Q', dom, '*', '', '', 1].join('|'));
+      if (!(noGeo && noGeo.includes(dom)) && (S.gi[dom] || 0) >= GL().length) out.push(['Q', dom, '*', '', '', 1].join('|'));
     }
     for (const [id, a] of Object.entries(S.A)) if (advs.has(id)) out.push(['A', id, a.name || '', a.legal || '', a.verified || 0, a.country || '', a.lo || '', a.hi || ''].join('|'));
     return out;

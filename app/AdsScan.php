@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_COLLECTOR_VERSION = '2.2.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
+const ADS_COLLECTOR_VERSION = '2.3.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
 const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';
@@ -244,8 +244,8 @@ function ads_parse(array $lines): array
                 if (count($p) < 6 || ($dom = ads_norm_domain($p[1])) === '') {
                     break;
                 }
-                if ($p[2] === '*') {
-                    $out['Qall'][$dom] = $p[5] === '1';
+                if ($p[2] === '*') { // một phần nước đã xét xong (khi chia nước cho hai máy, mỗi phần gửi một dòng)
+                    $out['Qall'][$dom] = ($out['Qall'][$dom] ?? 0) + ($p[5] === '1' ? 1 : 0);
                 } elseif (($c = $iso($p[2])) !== '') {
                     $out['Q'][$dom][$c] = [$big($p[3]), $big($p[4]), $p[5] === '1' ? 1 : 0];
                 }
@@ -264,7 +264,7 @@ function ads_parse(array $lines): array
  * Lưu một lần quét. $payload: ['lines' => [...], 'domains' => [...], 'per_adv' => int, 'status' => 'finished'|'partial',
  * 'err429' => int, 'ext_version' => string]. Trả về [scan id, null] hoặc [0, câu báo lỗi].
  */
-function ads_store(int $userId, array $payload): array
+function ads_store(int $userId, array $payload, ?int $replaceId = null): array
 {
     $lines = $payload['lines'] ?? null;
     if (!is_array($lines) || !$lines) {
@@ -298,22 +298,30 @@ function ads_store(int $userId, array $payload): array
         return [0, 'Một lần gửi tối đa ' . ADS_MAX_DOMAINS . ' tên miền.'];
     }
     $T      = $d['T'] > 946684800 && $d['T'] < time() + 86400 ? $d['T'] : time();
-    $status = ($payload['status'] ?? '') === 'partial' ? 'partial' : 'finished';
+    $status = in_array($payload['status'] ?? '', ['partial', 'running'], true) ? $payload['status'] : 'finished';
     $opened = array_values(array_filter($d['O'], fn($o) => isset($d['D'][$o['cr']])));
-    $geo    = $d['Q'] || $d['Qall'] || $d['R'] ? 1 : 0;
+    $geo    = $d['Q'] || $d['Qall'] || $d['R'] || !empty($payload['geo_mode']) ? 1 : 0;
+    $parts  = max(1, (int) ($payload['geo_parts'] ?? 1)); // số phần nước phải xong (chia cho hai máy: 2)
     $pdo    = db();
     $pdo->beginTransaction();
     try {
-        q('INSERT INTO ads_scans (user_id, created_at, scanned_at, per_adv, domains, status, err429, ext_version, n_accounts, n_creatives, n_opened, geo_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [
-            $userId, now(), gmdate('Y-m-d H:i:s', $T), $geo ? 0 : max(1, min(20, (int) ($payload['per_adv'] ?? 3))), short(implode(', ', $doms), 2000), $status,
-            max(0, min(100000, (int) ($payload['err429'] ?? 0))), short((string) ($payload['ext_version'] ?? ''), 20), count($d['G']), array_sum(array_column($d['G'], 'n')), count($opened), $geo,
-        ]);
-        $sid = (int) $pdo->lastInsertId();
+        $vals = [gmdate('Y-m-d H:i:s', $T), $geo ? 0 : max(1, min(20, (int) ($payload['per_adv'] ?? 3))), short(implode(', ', $doms), 2000), $status,
+            max(0, min(100000, (int) ($payload['err429'] ?? 0))), short((string) ($payload['ext_version'] ?? ''), 20), count($d['G']), array_sum(array_column($d['G'], 'n')), count($opened), $geo];
+        if ($replaceId && val('SELECT id FROM ads_scans WHERE id = ?', [$replaceId])) { // v0.43.0: ghi đè lần quét tạm, giữ nguyên số lần quét
+            $sid = $replaceId;
+            foreach (['ads_geo', 'ads_countries', 'ads_creatives', 'ads_advertisers', 'ads_accounts', 'ads_domains'] as $t) {
+                q("DELETE FROM $t WHERE scan_id = ?", [$sid]);
+            }
+            q('UPDATE ads_scans SET scanned_at = ?, per_adv = ?, domains = ?, status = ?, err429 = ?, ext_version = ?, n_accounts = ?, n_creatives = ?, n_opened = ?, geo_mode = ? WHERE id = ?', [...$vals, $sid]);
+        } else {
+            q('INSERT INTO ads_scans (user_id, created_at, scanned_at, per_adv, domains, status, err429, ext_version, n_accounts, n_creatives, n_opened, geo_mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$userId, now(), ...$vals]);
+            $sid = (int) $pdo->lastInsertId();
+        }
         $ins = $pdo->prepare('INSERT INTO ads_domains (scan_id, domain, creatives, accounts, bound_lo, bound_hi, list_end, geo_end) VALUES (?,?,?,?,?,?,?,?)');
         foreach ($doms as $dom) {
             $gs = array_filter($d['G'], fn($g) => $g['domain'] === $dom);
             // đã xét đủ mọi nước: có dòng "Q|tên miền|*" và mọi nước có mẫu đều liệt kê đủ
-            $ge = $geo ? (int) (!empty($d['Qall'][$dom]) && !in_array(0, array_column($d['Q'][$dom] ?? [], 2), true)) : null;
+            $ge = $geo ? (int) (($d['Qall'][$dom] ?? 0) >= $parts && !in_array(0, array_column($d['Q'][$dom] ?? [], 2), true)) : null;
             $ins->execute([$sid, $dom, array_sum(array_column($gs, 'n')), count($gs), $d['B'][$dom][0] ?? '', $d['B'][$dom][1] ?? '', $d['B'][$dom][2] ?? null, $ge]);
         }
         $insC = $pdo->prepare('INSERT INTO ads_countries (scan_id, domain, country, n, bound_lo, bound_hi, list_end) VALUES (?,?,?,?,?,?,?)');
@@ -843,7 +851,7 @@ function ads_worker_run(): void
         return;
     }
     Chrome::sweep();
-    while ($job = row("SELECT * FROM ads_jobs WHERE status = 'queued' AND runner = 'server' ORDER BY CASE WHEN kind = 'watch' THEN 1 ELSE 0 END, id LIMIT 1")) {
+    while ($job = row("SELECT * FROM ads_jobs WHERE status = 'queued' AND runner = 'server' ORDER BY CASE kind WHEN 'geo' THEN 0 WHEN 'domain' THEN 1 ELSE 2 END, id LIMIT 1")) {
         $free = Render::freeMb();
         if ($free !== null && $free < (int) cfg('ads_min_free_mb', 600)) {
             q('UPDATE ads_jobs SET msg = ? WHERE id = ?', ['Đang chờ máy chủ còn đủ RAM (còn ' . $free . ' MB)', $job['id']]);
@@ -853,6 +861,7 @@ function ads_worker_run(): void
         if (q("UPDATE ads_jobs SET status = 'running', started_at = ?, beat_at = ? WHERE id = ? AND status = 'queued' AND runner = 'server'", [now(), now(), $job['id']])->rowCount() !== 1) {
             continue;
         }
+        $job = ads_job_split($job, 'server');
         ads_job_run($job);
     }
     flock($lock, LOCK_UN);
@@ -878,7 +887,7 @@ function ads_page_script(): string
     return "if (window.top === window) {\ntry { if (!sessionStorage.getItem('bzTab')) { localStorage.removeItem('bzAtcScanV2'); sessionStorage.setItem('bzTab', '1'); } } catch (e) {}\n"
         . "(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
         . " if (ev.source !== window || !ev.data || ev.data.__bz !== 'evt') return; if (ev.data.kind === 'status') window.__bzSrv.status = ev.data.status;"
-        . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
+        . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; else if (ev.data.kind === 'interim') window.__bzSrv.interim = ev.data.payload; }); })();\n" . $src . "\n}";
 }
 
 function ads_job_set(int $id, array $f): void
@@ -894,8 +903,9 @@ function ads_job_set(int $id, array $f): void
 function ads_job_end(array $job, string $status, string $msg, ?int $scan = null, array $doneDoms = [], bool $handoff = false): void
 {
     // Bị Google giới hạn: phần còn lại chuyển sang máy kia (máy chủ → máy ở nhà nếu đã cài; máy ở nhà → máy chủ), chỉ chuyển một lần
+    $kind = $job['kind'] ?? 'domain';
     $toPc = ($job['runner'] ?? 'server') === 'server';
-    if ($handoff && empty($job['parent_id']) && (!$toPc || ads_agent_count() > 0)) {
+    if ($handoff && $kind !== 'geo' && empty($job['parent_id']) && (!$toPc || ads_agent_count() > 0)) {
         $left = array_values(array_diff(array_filter(array_map('trim', explode(',', (string) $job['domains']))), $doneDoms));
         if ($left) {
             q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at, runner, parent_id, msg, kind, watch_id) VALUES (?,?,?,?,?,?,?,?,?,?)', [
@@ -906,7 +916,114 @@ function ads_job_end(array $job, string $status, string $msg, ?int $scan = null,
             $msg .= ' Phần còn lại (' . implode(', ', $left) . ') đã chuyển sang ' . ($toPc ? 'máy ở nhà' : 'máy chủ') . '.';
         }
     }
-    ads_job_set((int) $job['id'], ['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan, 'finished_at' => now(), 'rstate' => null]);
+    ads_job_set((int) $job['id'], ['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan ?? val('SELECT scan_id FROM ads_jobs WHERE id = ?', [$job['id']]), 'finished_at' => now(), 'rstate' => null]);
+    $parentSt = !empty($job['parent_id']) ? (string) val('SELECT status FROM ads_jobs WHERE id = ?', [$job['parent_id']]) : '';
+    if ($kind === 'geo' && $status !== 'done' && !empty($job['parent_id']) && in_array($parentSt, ['queued', 'running', 'done'], true)) {
+        // phần nước của máy kia không xong: giao lại cho máy còn lại một lần, rồi thôi (lần quét ghi "chưa đủ" ở các nước đó)
+        if (!(int) ($job['geo_try'] ?? 0)) {
+            q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at, runner, parent_id, msg, kind, isos, geo_try) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
+                (int) $job['user_id'], $job['domains'], 0, 'queued', now(), $toPc ? 'pc' : 'server', (int) $job['parent_id'], 'Xét nốt phần nước máy kia chưa xong', 'geo', $job['isos'], 1,
+            ]);
+        } else {
+            ads_job_rebuild((int) $job['parent_id']);
+        }
+    }
+    if ($kind === 'domain' && $status !== 'done') {
+        // lần quét chính dừng hoặc lỗi: dừng luôn phần nước giao cho máy kia. Riêng khi bị Google giới hạn thì để phần nước
+        // chạy nốt nếu đã có tên miền quét xong, để các tên miền đó vẫn đủ quốc gia (tên miền chuyển đi được quét lại đủ ở lần quét mới)
+        if (!$handoff || !$doneDoms) {
+            q("UPDATE ads_jobs SET status = 'stopped', msg = 'Lần quét chính đã dừng', finished_at = ? WHERE parent_id = ? AND kind = 'geo' AND status = 'queued'", [now(), (int) $job['id']]);
+            q("UPDATE ads_jobs SET stop_req = 1 WHERE parent_id = ? AND kind = 'geo' AND status = 'running'", [(int) $job['id']]);
+        }
+        if ($scan === null && val('SELECT payload FROM ads_jobs WHERE id = ?', [$job['id']])) {
+            ads_job_rebuild((int) $job['id']); // kết quả tạm đã có: ghi lại thành lần quét dở dang
+        }
+    }
+}
+
+/**
+ * v0.43.0: dựng (hoặc ghi đè) lần quét của một lần quét tên miền từ dữ liệu của nó và các phần nước máy kia đã xong.
+ * $status: 'running' (kết quả tạm), 'finished', 'partial'; null thì suy từ tình trạng lần quét chính.
+ */
+function ads_job_rebuild(int $mainId, ?string $status = null): array
+{
+    $main = row('SELECT * FROM ads_jobs WHERE id = ?', [$mainId]);
+    $p    = $main ? json_decode((string) ($main['payload'] ?? ''), true) : null;
+    if (!is_array($p) || empty($p['lines'])) {
+        return [null, 'Chưa có dữ liệu'];
+    }
+    $status ??= in_array($main['status'], ADS_JOB_ACTIVE, true) ? 'running' : ($main['status'] === 'done' ? 'finished' : 'partial');
+    $lines   = (array) $p['lines'];
+    $mine    = array_flip(array_map('strval', (array) ($p['domains'] ?? [])));
+    $sets    = [];
+    $pending = false;
+    foreach (rows("SELECT * FROM ads_jobs WHERE parent_id = ? AND kind = 'geo' ORDER BY id", [$mainId]) as $k) {
+        $sets[(string) $k['isos']] = true;
+        if (in_array($k['status'], ADS_JOB_ACTIVE, true)) {
+            $pending = true;
+        } elseif ($k['status'] === 'done') {
+            $kp = json_decode((string) ($k['payload'] ?? ''), true);
+            foreach ((array) ($kp['lines'] ?? []) as $ln) {
+                if (is_string($ln) && preg_match('/^[QR]\|([^|]+)\|/', $ln, $m) && isset($mine[$m[1]])) {
+                    $lines[] = $ln;
+                }
+            }
+        }
+    }
+    if ($status === 'finished' && $pending) {
+        $status = 'running';
+    }
+    $p = array_merge($p, ['lines' => $lines, 'geo_parts' => 1 + count($sets), 'geo_mode' => 1, 'status' => $status]);
+    [$sid, $err] = ads_store((int) $main['user_id'], $p, $main['scan_id'] ? (int) $main['scan_id'] : null);
+    if ($sid) {
+        q('UPDATE ads_jobs SET scan_id = ? WHERE id = ?', [$sid, $mainId]);
+    }
+    return [$sid, $err];
+}
+
+/**
+ * v0.43.0: nhận một lần quét tên miền thì, nếu máy kia đang rảnh, chia nước: máy nhận xét nửa số nước (thứ tự chẵn),
+ * máy kia nhận một phần "geo" xét nửa còn lại cùng lúc. Trả về dòng lần quét đã cập nhật.
+ */
+function ads_job_split(array $job, string $claimer): array
+{
+    if (($job['kind'] ?? 'domain') !== 'domain' || trim((string) ($job['isos'] ?? '')) !== '') {
+        return $job;
+    }
+    if ($claimer === 'server') {
+        if (!ads_agent_online() || val("SELECT id FROM ads_jobs WHERE status = 'running' AND runner = 'pc' LIMIT 1")) {
+            return $job;
+        }
+    } elseif (!Chrome::canSpawn() || !ads_server_ready()[0] || val("SELECT id FROM ads_jobs WHERE status = 'running' AND runner = 'server' LIMIT 1") || ads_worker_alive()) {
+        return $job;
+    }
+    $all = array_column(ads_geo_list(), 0);
+    $a   = $b = [];
+    foreach ($all as $i => $iso) {
+        if ($i % 2) {
+            $b[] = $iso;
+        } else {
+            $a[] = $iso;
+        }
+    }
+    q('UPDATE ads_jobs SET isos = ? WHERE id = ?', [implode(',', $a), $job['id']]);
+    q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at, runner, parent_id, msg, kind, isos) VALUES (?,?,?,?,?,?,?,?,?,?)', [
+        (int) $job['user_id'], $job['domains'], 0, 'queued', now(), $claimer === 'server' ? 'pc' : 'server', (int) $job['id'], 'Phần nước của lần quét #' . $job['id'], 'geo', implode(',', $b),
+    ]);
+    return row('SELECT * FROM ads_jobs WHERE id = ?', [$job['id']]) ?: $job;
+}
+
+/** Tài khoản đã biết trong 30 ngày (từ mọi lần quét): bộ thu thập không mở lại trang của các tài khoản này. */
+function ads_known_advertisers(): array
+{
+    $out = [];
+    foreach (rows("SELECT a.adv_id, a.name, a.legal, a.verified, a.country, a.total_lo, a.total_hi FROM ads_advertisers a JOIN ads_scans s ON s.id = a.scan_id
+            WHERE s.scanned_at > ? AND a.name <> '' ORDER BY s.scanned_at DESC, a.id DESC LIMIT 20000", [gmdate('Y-m-d H:i:s', time() - 30 * 86400)]) as $r) {
+        if (!isset($out[$r['adv_id']]) && count($out) < 5000) {
+            $out[$r['adv_id']] = ['name' => $r['name'], 'legal' => $r['legal'], 'verified' => (int) $r['verified'], 'country' => $r['country'], 'lo' => $r['total_lo'], 'hi' => $r['total_hi']];
+        }
+    }
+    return $out;
 }
 
 /**
@@ -925,18 +1042,40 @@ function ads_job_tick(array $job, array &$st, ?array $srv, string $who): array
     } else {
         ads_job_set($id, []);
     }
+    $kind = $job['kind'] ?? 'domain';
+    // v0.43.0: kết quả tạm sau khi liệt kê xong mỗi tên miền: hiện ngay số mẫu, tài khoản, còn chạy; quốc gia điền sau
+    if ($kind === 'domain' && !empty($srv['interim']) && is_array($srv['interim']) && (int) ($srv['interim']['seq'] ?? 0) > (int) ($st['iseq'] ?? 0) && empty($srv['result'])) {
+        $st['iseq'] = (int) $srv['interim']['seq'];
+        q('UPDATE ads_jobs SET payload = ? WHERE id = ?', [json_encode(array_merge($srv['interim'], ['ext_version' => $who . ' ' . ADS_COLLECTOR_VERSION]), JSON_UNESCAPED_UNICODE), $id]);
+        ads_job_rebuild($id, 'running');
+    }
     if (!empty($srv['result']) && is_array($srv['result'])) {
-        $res = $srv['result'];
-        [$scan, $err] = ($job['kind'] ?? 'domain') === 'watch' ? ads_watch_store($job, $res, $who)
-            : ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => $who . ' ' . ADS_COLLECTOR_VERSION]));
+        $res   = array_merge($srv['result'], ['ext_version' => $who . ' ' . ADS_COLLECTOR_VERSION]);
         $phase = (string) ($cur['phase'] ?? '');
         $done  = (array) ($res['domains'] ?? []);
+        if ($kind === 'geo') { // phần nước của máy này: lưu vào lần quét chính
+            q('UPDATE ads_jobs SET payload = ? WHERE id = ?', [json_encode($res, JSON_UNESCAPED_UNICODE), $id]);
+            if (($res['status'] ?? '') === 'partial') {
+                ads_job_end($job, $phase === 'blocked' ? 'blocked' : 'stopped', 'Phần nước chưa xong');
+            } else {
+                ads_job_end($job, 'done', 'Xong phần nước');
+                ads_job_rebuild((int) $job['parent_id']);
+            }
+            return ['cmd' => 'sent', 'end' => true];
+        }
+        if ($kind === 'domain') {
+            q('UPDATE ads_jobs SET payload = ? WHERE id = ?', [json_encode($res, JSON_UNESCAPED_UNICODE), $id]);
+            [$scan, $err] = ads_job_rebuild($id, ($res['status'] ?? '') === 'partial' ? 'partial' : 'finished');
+        } else {
+            [$scan, $err] = ads_watch_store($job, $res, $who);
+        }
+        $wait = $kind === 'domain' && val("SELECT id FROM ads_jobs WHERE parent_id = ? AND kind = 'geo' AND status IN ('queued','running') LIMIT 1", [$id]);
         if (!$scan) {
             ads_job_end($job, 'error', 'Không lưu được kết quả: ' . $err);
-        } elseif (($res['status'] ?? '') === 'partial' && ($job['kind'] ?? 'domain') !== 'watch') {
+        } elseif (($res['status'] ?? '') === 'partial' && $kind !== 'watch') {
             ads_job_end($job, $phase === 'blocked' ? 'blocked' : 'stopped', ($phase === 'blocked' ? 'Google giới hạn giữa chừng; đã lưu các tên miền quét xong: ' : 'Đã dừng; đã lưu các tên miền quét xong: ') . implode(', ', $done), $scan, $done, $phase === 'blocked');
         } else {
-            ads_job_end($job, 'done', 'Xong', $scan);
+            ads_job_end($job, 'done', $wait ? 'Xong phần máy này; máy kia đang xét nốt một nửa số nước, kết quả tự cập nhật' : 'Xong', $scan);
         }
         return ['cmd' => 'sent', 'end' => true];
     }
@@ -976,7 +1115,17 @@ function ads_job_tick(array $job, array &$st, ?array $srv, string $who): array
 function ads_start_js(array $job): string
 {
     $list = array_values(array_filter(array_map('trim', explode(',', (string) $job['domains']))));
-    $arg  = ($job['kind'] ?? 'domain') === 'watch' ? 'domains: [], advs: ' . json_encode($list) : 'domains: ' . json_encode($list);
+    $kind = $job['kind'] ?? 'domain';
+    $arg  = $kind === 'watch' ? 'domains: [], advs: ' . json_encode($list) : 'domains: ' . json_encode($list);
+    $isos = trim((string) ($job['isos'] ?? '')) !== '' ? array_values(array_filter(explode(',', (string) $job['isos']))) : [];
+    if ($isos) {
+        $arg .= ', isos: ' . json_encode($isos);
+    }
+    if ($kind === 'geo') {
+        $arg .= ', geoOnly: true';
+    } elseif ($kind === 'domain') {
+        $arg .= ', known: ' . json_encode((object) ads_known_advertisers(), JSON_UNESCAPED_UNICODE);
+    }
     return 'window.postMessage({__bz: "cmd", cmd: "start", ' . $arg . '}, location.origin), !!window.__bzAtc';
 }
 
@@ -1104,10 +1253,11 @@ function ads_agent_api(string $path): void
         q("UPDATE ads_jobs SET status = 'queued', rstate = NULL, runner = CASE WHEN parent_id IS NULL THEN 'server' ELSE runner END WHERE runner = 'pc' AND status = 'running' AND agent_id = ?", [$agent['id']]);
         // v0.42.0: chia việc với máy chủ. Trước hết lần quét chuyển sang vì máy chủ bị giới hạn, rồi tới mọi lần quét đang chờ
         // trong hàng đợi chung (tên miền trước, theo dõi sau); ai nhận trước thì được.
-        foreach (rows("SELECT * FROM ads_jobs WHERE status = 'queued' AND (runner = 'pc' OR runner = 'server') ORDER BY CASE WHEN runner = 'pc' THEN 0 ELSE 1 END, CASE WHEN kind = 'watch' THEN 1 ELSE 0 END, id LIMIT 5") as $j) {
+        foreach (rows("SELECT * FROM ads_jobs WHERE status = 'queued' AND (runner = 'pc' OR (runner = 'server' AND kind <> 'geo')) ORDER BY CASE WHEN runner = 'pc' THEN 0 ELSE 1 END, CASE kind WHEN 'geo' THEN 0 WHEN 'domain' THEN 1 ELSE 2 END, id LIMIT 5") as $j) {
             $st = q("UPDATE ads_jobs SET status = 'running', runner = 'pc', agent_id = ?, started_at = ?, beat_at = ?, msg = ?, progress = NULL, rstate = NULL WHERE id = ? AND status = 'queued'",
                 [$agent['id'], now(), now(), 'Máy ở nhà đang quét', $j['id']]);
             if ($st->rowCount() === 1) {
+                $j    = ads_job_split(row('SELECT * FROM ads_jobs WHERE id = ?', [$j['id']]), 'pc');
                 $doms = array_values(array_filter(array_map('trim', explode(',', (string) $j['domains']))));
                 $out(200, ['ok' => true, 'job' => ['id' => (int) $j['id'], 'domains' => $doms, 'atc' => ads_atc_origin(), 'script' => ads_page_script(), 'start' => ads_start_js($j)], 'poll' => 30]);
             }

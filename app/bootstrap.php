@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.42.0';
-const APP_SCHEMA  = 43;
+const APP_VERSION = '0.43.0';
+const APP_SCHEMA  = 44;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -197,6 +197,10 @@ function db_migrate(PDO $pdo): void
     }
     // Columns added after the first release. On a database that already has one, the statement fails and is skipped.
     $columns = [
+        // Schema 44 (v0.43.0): chia nước cho hai máy, kết quả tạm
+        'ALTER TABLE ads_jobs ADD COLUMN isos TEXT NULL',
+        'ALTER TABLE ads_jobs ADD COLUMN payload MEDIUMTEXT NULL',
+        'ALTER TABLE ads_jobs ADD COLUMN geo_try INT NOT NULL DEFAULT 0',
         // Schema 43 (v0.40.0): Theo dõi tài khoản quảng cáo
         "ALTER TABLE ads_jobs ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'domain'",
         'ALTER TABLE ads_jobs ADD COLUMN watch_id BIGINT NULL',
