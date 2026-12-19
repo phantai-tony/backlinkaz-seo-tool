@@ -53,7 +53,7 @@ function ads_schema(string $pk, string $tail): array
         "CREATE TABLE IF NOT EXISTS ads_creatives (id $pk, scan_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, cr_id VARCHAR(40) NOT NULL,
             adv_id VARCHAR(40) NOT NULL, fmt TINYINT NOT NULL DEFAULT 0, first_ts BIGINT NOT NULL DEFAULT 0, last_ts BIGINT NOT NULL DEFAULT 0,
             days INT NOT NULL DEFAULT 0, geo VARCHAR(3000) NOT NULL DEFAULT '', funded VARCHAR(300) NOT NULL DEFAULT '')$tail",
-        // kind: own = đã xác nhận là chủ dự án, third = đã xác nhận là đối thủ. user_id 0 = danh sách chung (chỉ quản trị viên sửa).
+        // kind: own = đã xác nhận là chủ dự án, third = đã xác nhận là đối thủ, hide = đã loại khỏi dự án (v0.47.0). user_id 0 = danh sách chung (chỉ quản trị viên sửa).
         "CREATE TABLE IF NOT EXISTS ads_own (id $pk, user_id BIGINT NOT NULL DEFAULT 0, domain VARCHAR(190) NOT NULL, adv_id VARCHAR(40) NOT NULL,
             kind VARCHAR(8) NOT NULL DEFAULT 'own', note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
         // v0.38.0: quốc gia chạy theo bộ lọc vùng của Transparency Center. ads_countries: một dòng mỗi (tên miền, nước có mẫu hoặc
@@ -377,6 +377,44 @@ function ads_delete(int $scanId): void
     $pdo->commit();
 }
 
+/**
+ * v0.47.0: xóa một dự án (tên miền) khỏi các lần quét người dùng được xóa (của mình; quản trị viên: mọi lần quét).
+ * Lần quét chỉ có dự án này thì xóa cả lần quét; lần quét nhiều dự án thì bỏ dữ liệu của dự án này và tính lại số tổng.
+ * Tên miền cũng được bỏ khỏi các nhóm dự án của người dùng. Trả về [số lần quét đã sửa, số lần quét đã xóa hẳn].
+ */
+function ads_project_delete(string $dom, array $user): array
+{
+    $admin = !empty($user['is_admin']);
+    $scans = rows('SELECT s.* FROM ads_scans s JOIN ads_domains d ON d.scan_id = s.id WHERE d.domain = ?' . ($admin ? '' : ' AND s.user_id = ' . (int) $user['id']), [$dom]);
+    $edited = $removed = 0;
+    foreach ($scans as $sc) {
+        $sid  = (int) $sc['id'];
+        $left = array_column(rows('SELECT domain FROM ads_domains WHERE scan_id = ? AND domain <> ? ORDER BY id', [$sid, $dom]), 'domain');
+        if (!$left) {
+            ads_delete($sid);
+            $removed++;
+            continue;
+        }
+        $pdo = db();
+        $pdo->beginTransaction();
+        foreach (['ads_geo', 'ads_countries', 'ads_creatives', 'ads_accounts', 'ads_domains'] as $t) {
+            q("DELETE FROM $t WHERE scan_id = ? AND domain = ?", [$sid, $dom]);
+        }
+        q('UPDATE ads_scans SET domains = ?, n_accounts = (SELECT COUNT(DISTINCT adv_id) FROM ads_accounts WHERE scan_id = ?),'
+            . ' n_creatives = (SELECT COALESCE(SUM(creatives), 0) FROM ads_domains WHERE scan_id = ?), n_opened = (SELECT COUNT(*) FROM ads_creatives WHERE scan_id = ?) WHERE id = ?',
+            [implode(', ', $left), $sid, $sid, $sid, $sid]);
+        $pdo->commit();
+        $edited++;
+    }
+    foreach (rows('SELECT * FROM ads_groups WHERE user_id = ?', [(int) $user['id']]) as $g) {
+        $doms = array_values(array_filter(array_map('trim', explode(',', (string) $g['domains'])), fn($d) => $d !== '' && $d !== $dom));
+        if (count($doms) !== count(array_filter(array_map('trim', explode(',', (string) $g['domains']))))) {
+            q('UPDATE ads_groups SET domains = ?, updated_at = ? WHERE id = ?', [implode(',', $doms), now(), $g['id']]);
+        }
+    }
+    return [$edited, $removed];
+}
+
 /* ---------------- phân loại chủ dự án / đối thủ ---------------- */
 
 /** Danh sách đã xác nhận của một người (gồm danh sách chung): ["domain|adv" => ['kind' => own|third, 'shared' => bool]]. */
@@ -475,6 +513,14 @@ function ads_collect(array $pairs): array
             }
         }
         $marks = ads_marks((int) $scan['user_id']);
+        // v0.47.0: tài khoản đã loại khỏi dự án (kind hide): bỏ khỏi bảng, số liệu, quốc gia và Excel
+        $hide  = [];
+        foreach ($marks as $mk => $mv) {
+            if ($mv['kind'] === 'hide' && str_starts_with($mk, $dom . '|')) {
+                $hide[substr($mk, strlen($dom) + 1)] = $mv;
+            }
+        }
+        $hidden = [];
         $ref   = strtotime($scan['scanned_at'] . ' UTC');
         $crs   = rows('SELECT * FROM ads_creatives WHERE scan_id = ? AND domain = ? ORDER BY id', [$sid, $dom]);
         $gmode = !empty($scan['geo_mode']);
@@ -485,14 +531,18 @@ function ads_collect(array $pairs): array
             foreach (rows('SELECT country, adv_id, n FROM ads_geo WHERE scan_id = ? AND domain = ?', [$sid, $dom]) as $r) {
                 $geoAdv[$r['adv_id']][$r['country']] = (int) $r['n'];
             }
-            $nAcc = [];
-            foreach ($geoAdv as $byC) {
-                foreach ($byC as $c => $_) {
+            $nAcc = $minus = [];
+            foreach ($geoAdv as $adv => $byC) {
+                foreach ($byC as $c => $n) {
+                    if (isset($hide[$adv])) {
+                        $minus[$c] = ($minus[$c] ?? 0) + $n;
+                        continue;
+                    }
                     $nAcc[$c] = ($nAcc[$c] ?? 0) + 1;
                 }
             }
             foreach (rows('SELECT * FROM ads_countries WHERE scan_id = ? AND domain = ?', [$sid, $dom]) as $r) {
-                $countries[] = ['iso' => $r['country'], 'name' => ads_country($r['country']), 'n' => (int) $r['n'], 'accs' => $nAcc[$r['country']] ?? 0,
+                $countries[] = ['iso' => $r['country'], 'name' => ads_country($r['country']), 'n' => max(0, (int) $r['n'] - ($minus[$r['country']] ?? 0)), 'accs' => $nAcc[$r['country']] ?? 0,
                     'bound' => $r['bound_lo'] !== '' && $r['bound_hi'] !== '' && $r['bound_lo'] !== $r['bound_hi'] ? $r['bound_lo'] . '–' . $r['bound_hi'] : $r['bound_lo'], 'end' => (bool) (int) $r['list_end'],
                     'link' => ADS_ATC . '/?region=' . $r['country'] . '&domain=' . $dom];
             }
@@ -504,6 +554,10 @@ function ads_collect(array $pairs): array
             $a      = $advBy[$sid][$adv] ?? null;
             $name   = $a && $a['name'] !== '' ? $a['name'] : $g['name'];
             $legal  = $a['legal'] ?? '';
+            if (isset($hide[$adv])) {
+                $hidden[] = ['adv' => $adv, 'name' => $name, 'legal' => $legal, 'n' => (int) $g['n'], 'shared' => $hide[$adv]['shared'], 'domain' => $dom, 'scan_id' => $sid];
+                continue;
+            }
             $typ    = ads_type($dom, $adv, $name, $legal, $marks);
             $opened = array_values(array_filter($crs, fn($c) => $c['adv_id'] === $adv));
             if ($gmode) {
@@ -556,7 +610,7 @@ function ads_collect(array $pairs): array
                 'mark' => $marks[$dom . '|' . $adv] ?? null, 'scan_id' => (int) $scan['id'], 'domain' => $dom, 'scanned_at' => $scan['scanned_at'],
             ];
         }
-        $out[] = ['scan' => $scan, 'domain' => $dom, 'accounts' => $accs, 'geo_mode' => $gmode, 'countries' => $countries,
+        $out[] = ['scan' => $scan, 'domain' => $dom, 'accounts' => $accs, 'geo_mode' => $gmode, 'countries' => $countries, 'hidden' => $hidden,
             'list_end' => isset($dr['list_end']) ? (int) $dr['list_end'] : null, 'geo_end' => isset($dr['geo_end']) ? (int) $dr['geo_end'] : null];
     }
     return $out;

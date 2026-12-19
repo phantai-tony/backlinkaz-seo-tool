@@ -80,12 +80,15 @@ function page_ads_watch(): void
     if (!$ws) {
         $h .= '<p class="muted pad">Chưa theo dõi tài khoản nào.</p></section>';
     } else {
-        $h .= '<div class="ads-tablewrap"><table class="lc-table"><thead><tr><th>Tài khoản</th><th class="num">Tổng mẫu</th><th class="num">Còn chạy (' . ADS_ACTIVE_DAYS . ' ngày)</th><th class="num">Mẫu mới</th><th class="num">Mẫu ngừng</th><th class="num">Số nước</th><th>Lần quét gần nhất</th>' . ($admin ? '<th>Người theo dõi</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+        // v0.47.0: chọn nhiều tài khoản để bỏ theo dõi cùng lúc (ô chọn gắn vào form riêng, không lồng form)
+        $h .= '<form method="post" action="' . e(url('/ads/watch/delete')) . '" id="aw-bulk" class="ads-bulk pad" data-confirm="Bỏ theo dõi các tài khoản đã chọn và xóa mọi lần quét của chúng? Không hoàn tác được.">' . csrf_field()
+            . '<button class="btn quiet lc-danger">Bỏ theo dõi các tài khoản đã chọn</button><span class="hint">Tick ở cột đầu bảng, hoặc ô ở tiêu đề để chọn tất cả.</span></form>';
+        $h .= '<div class="ads-tablewrap"><table class="lc-table"><thead><tr><th class="tick"><input type="checkbox" data-checkall aria-label="Chọn tất cả"></th><th>Tài khoản</th><th class="num">Tổng mẫu</th><th class="num">Còn chạy (' . ADS_ACTIVE_DAYS . ' ngày)</th><th class="num">Mẫu mới</th><th class="num">Mẫu ngừng</th><th class="num">Số nước</th><th>Lần quét gần nhất</th>' . ($admin ? '<th>Người theo dõi</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
         foreach ($ws as $w) {
             $two  = rows('SELECT * FROM ads_watch_scans WHERE watch_id = ? ORDER BY id DESC LIMIT 2', [$w['id']]);
             $s    = $two[0] ?? null;
             $p    = $two[1] ?? null;
-            $h   .= '<tr><td><a href="' . e(url('/ads/watch/' . $w['id'])) . '"><b>' . e($w['name'] !== '' ? $w['name'] : $w['adv_id']) . '</b></a><small class="cellnote">' . e($w['adv_id']) . ($w['country'] !== '' ? ' · ' . e(ads_country($w['country'])) : '') . '</small></td>'
+            $h   .= '<tr><td class="tick"><input type="checkbox" name="ids[]" value="' . (int) $w['id'] . '" form="aw-bulk" aria-label="' . e('Chọn ' . ($w['name'] !== '' ? $w['name'] : $w['adv_id'])) . '"></td><td><a href="' . e(url('/ads/watch/' . $w['id'])) . '"><b>' . e($w['name'] !== '' ? $w['name'] : $w['adv_id']) . '</b></a><small class="cellnote">' . e($w['adv_id']) . ($w['country'] !== '' ? ' · ' . e(ads_country($w['country'])) : '') . '</small></td>'
                 . '<td class="num">' . ($s ? lc_n((int) $s['total']) . aw_delta((int) $s['total'], $p ? (int) $p['total'] : null) : '') . '</td>'
                 . '<td class="num">' . ($s ? lc_n((int) $s['active7']) . aw_delta((int) $s['active7'], $p ? (int) $p['active7'] : null) : '') . '</td>'
                 . '<td class="num">' . ($s && $p ? lc_n((int) $s['n_new']) : '<span class="muted">–</span>') . '</td>'
@@ -94,7 +97,8 @@ function page_ads_watch(): void
                 . '<td class="nowrap">' . ($s ? e(lc_dt($s['scanned_at'], 'd/m H:i')) . ' ' : '') . aw_scan_badge($s) . '</td>'
                 . ($admin ? '<td>' . e((string) $w['email']) . '</td>' : '')
                 . '<td class="nowrap"><div class="ads-rowacts"><a href="' . e(url('/ads/watch/' . $w['id'])) . '">Xem</a>'
-                . '<form method="post" action="' . e(url('/ads/watch/' . $w['id'] . '/scan')) . '" class="inline">' . csrf_field() . '<button class="textbtn">Quét ngay</button></form></div></td></tr>';
+                . '<form method="post" action="' . e(url('/ads/watch/' . $w['id'] . '/scan')) . '" class="inline">' . csrf_field() . '<button class="textbtn">Quét ngay</button></form>'
+                . '<form method="post" action="' . e(url('/ads/watch/' . $w['id'] . '/delete')) . '" class="inline" data-confirm="' . e('Bỏ theo dõi ' . ($w['name'] !== '' ? $w['name'] : $w['adv_id']) . ' và xóa mọi lần quét của tài khoản này? Không hoàn tác được.') . '">' . csrf_field() . '<button class="textbtn danger">Bỏ theo dõi</button></form></div></td></tr>';
         }
         $h .= '</tbody></table></div></section>';
     }
@@ -238,6 +242,23 @@ function do_ads_watch_scan(int $id): void
     aw_get($id, $user);
     flash(ads_watch_queue($id) ? 'Đã xếp một lần quét vào hàng đợi.' : 'Tài khoản này đã có lần quét đang chờ hoặc đang chạy.');
     redirect('/ads/watch/' . $id);
+}
+
+/** v0.47.0: bỏ theo dõi nhiều tài khoản đã chọn. */
+function do_ads_watch_delete_many(): void
+{
+    $user = require_login();
+    $ids  = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['ids'] ?? [])))));
+    $n    = 0;
+    foreach ($ids as $id) {
+        $w = row('SELECT * FROM ads_watch WHERE id = ?', [$id]);
+        if ($w && ((int) $w['user_id'] === (int) $user['id'] || !empty($user['is_admin']))) {
+            ads_watch_delete($id);
+            $n++;
+        }
+    }
+    flash($n ? 'Đã bỏ theo dõi ' . $n . ' tài khoản và xóa các lần quét của chúng.' : 'Chưa chọn tài khoản nào.', $n ? 'ok' : 'err');
+    redirect('/ads/watch');
 }
 
 function do_ads_watch_delete(int $id): void

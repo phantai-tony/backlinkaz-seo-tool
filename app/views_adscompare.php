@@ -124,7 +124,7 @@ function ads_scope_bar(array $user, array $f, array $pairs, ?array $group, array
 }
 
 /** Bảng so sánh mỗi dự án một dòng, sắp xếp ngay trên trang. */
-function ads_compare_table(array $stats): string
+function ads_compare_table(array $stats, array $user = []): string
 {
     $h = '<section class="panel flush" id="so-sanh"><div class="panelhead pad"><h2>So sánh dự án <span class="muted">(' . lc_n(count($stats)) . ' dự án)</span></h2><span class="hint">Bấm tiêu đề cột để sắp xếp; bấm tên dự án hoặc Dashboard để xem tổng quan dự án đó</span></div>'
         . '<div class="ads-tablewrap"><table class="lc-table ads-cmp" data-sort-table><thead><tr><th>Dự án</th><th data-sort="num">Ngày quét</th><th class="num">Số mẫu</th><th class="num">Mẫu còn chạy</th>'
@@ -135,7 +135,7 @@ function ads_compare_table(array $stats): string
         $pct  = $s['acc'] ? round($s['third'] / $s['acc'] * 100) : 0;
         $done = $s['complete'] === null ? '<span class="muted">Bản quét cũ</span>' : ($s['complete'] ? lc_badge('Đủ', 'good') : lc_badge('Chưa đủ', 'warning'));
         $h   .= '<tr><td class="nowrap"><a href="' . e(ads_site_url($s['domain'], $sid)) . '"><b>' . e($s['domain']) . '</b></a>'
-            . '<div class="ads-rowacts ads-cmpacts"><a href="' . e(ads_site_url($s['domain'], $sid)) . '">Dashboard</a>' . ads_rescan_btn([$s['domain']]) . '</div></td>'
+            . '<div class="ads-rowacts ads-cmpacts"><a href="' . e(ads_site_url($s['domain'], $sid)) . '">Dashboard</a>' . ads_rescan_btn([$s['domain']]) . ($user ? ads_project_delete_btn($s['domain'], null, 'textbtn danger') : '') . '</div></td>'
             . '<td class="nowrap" data-v="' . (int) strtotime($s['scan']['scanned_at'] . ' UTC') . '"><a href="' . e(url('/ads/scans/' . $sid)) . '">' . e(lc_dt($s['scan']['scanned_at'], 'd/m/Y')) . '</a></td>'
             . '<td class="num">' . lc_n($s['n']) . '</td><td class="num' . ($s['act'] ? ' ads-on' : '') . '">' . lc_n($s['act']) . '</td>'
             . '<td class="num">' . lc_n($s['acc']) . '</td><td class="num">' . lc_n($s['acc_run']) . '</td>'
@@ -144,6 +144,28 @@ function ads_compare_table(array $stats): string
             . '<td class="nowrap" data-v="' . ($s['first_ts'] ?: '') . '">' . e(ads_ts_d($s['first_ts'])) . '</td><td class="ads-done">' . $done . '</td></tr>';
     }
     return $h . '</tbody></table></div></section>';
+}
+
+/** v0.47.0: nút Xóa dự án (xóa dữ liệu của tên miền ở mọi lần quét của mình, bỏ khỏi nhóm dự án). */
+function ads_project_delete_btn(string $dom, ?int $nScans, string $cls): string
+{
+    $msg = 'Xóa dự án ' . $dom . '? Dữ liệu của dự án này ở ' . ($nScans !== null ? $nScans . ' lần quét' : 'mọi lần quét') . ' của bạn sẽ bị xóa (lần quét chỉ có dự án này thì xóa cả lần quét) và dự án được bỏ khỏi các nhóm dự án. Không hoàn tác được.';
+    return '<form method="post" action="' . e(url('/ads/site/delete')) . '" class="inline" data-confirm="' . e($msg) . '">' . csrf_field() . '<input type="hidden" name="d" value="' . e($dom) . '">'
+        . '<button class="' . e($cls) . '" title="' . e('Xóa dự án ' . $dom) . '">' . ($cls === 'textbtn danger' ? 'Xóa' : 'Xóa dự án') . '</button></form>';
+}
+
+function do_ads_project_delete(): void
+{
+    $user = require_login();
+    $dom  = ads_norm_domain((string) ($_POST['d'] ?? ''));
+    if ($dom === '') {
+        flash('Tên miền không hợp lệ.', 'err');
+        redirect('/ads');
+    }
+    [$edited, $removed] = ads_project_delete($dom, $user);
+    flash($edited + $removed ? 'Đã xóa dự án ' . $dom . ': ' . ($removed ? $removed . ' lần quét chỉ có dự án này đã xóa hẳn' : '') . ($removed && $edited ? ', ' : '') . ($edited ? $edited . ' lần quét nhiều dự án đã bỏ phần của ' . $dom : '') . '.'
+        : 'Không có lần quét nào của bạn có dự án ' . $dom . '.', $edited + $removed ? 'ok' : 'err');
+    redirect('/ads');
 }
 
 /** Biểu đồ cột so sánh các dự án, đổi chỉ số bằng nút (không có JS thì hiện số mẫu). */
@@ -520,6 +542,7 @@ function page_ads_site(string $dom): void
         . ($all ? ads_filter_form($all, $f, $path, '', 'bang', $keep) : '')
         . ads_table(array_slice($rows, ($page - 1) * ADS_PER_PAGE, ADS_PER_PAGE), $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
+    $h .= ads_hidden_section([$sl], $back, $user);
 
     // lịch sử quét
     $h .= '<section class="panel flush" id="lich-su"><div class="panelhead pad"><h2>Các lần quét ' . e($dom) . ' <span class="muted">(' . count($hist) . ')</span></h2></div><div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr>'
@@ -533,7 +556,8 @@ function page_ads_site(string $dom): void
     }
     $h .= '</tbody></table></div></section>';
 
-    $acts = ads_rescan_btn([$dom], 'Quét lại', 'btn') . '<a class="btn quiet" href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $dom) . '" target="_blank" rel="noopener">Transparency Center</a>';
+    $acts = ads_rescan_btn([$dom], 'Quét lại', 'btn') . '<a class="btn quiet" href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $dom) . '" target="_blank" rel="noopener">Transparency Center</a>'
+        . ads_project_delete_btn($dom, count($hist), 'btn quiet lc-danger');
     ads_render($dom, $h, [['Quét dự án', '/ads']],
         '<p class="sub">Lần quét ' . e(lc_dt($scan['scanned_at'], 'd/m/Y H:i')) . ($sid !== (int) $hist[0]['id'] ? ' (bản cũ; <a href="' . e(ads_site_url($dom)) . '">xem lần mới nhất</a>)' : '') . ' · ' . count($hist) . ' lần quét có ' . e($dom) . '</p>', $acts, 'domains.js');
 }
