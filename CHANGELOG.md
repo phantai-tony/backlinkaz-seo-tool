@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.45.2 (19/12/2026)
+
+- Bảng **So sánh đối thủ** trên dashboard và trang lần quét: link Dashboard và Quét lại chuyển xuống dưới tên sàn, tiêu đề cột được xuống dòng. Bảng vừa màn hình hơn, nhãn "Chưa đủ" ở cột Đủ dữ liệu không còn bị link bên cạnh đè lên.
+
 ## v0.45.1 (19/12/2026)
 
 **Trang một lần quét có dashboard tổng quan ở đầu trang**, để không phải bấm sang trang khác mới thấy.

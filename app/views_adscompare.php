@@ -126,22 +126,22 @@ function ads_scope_bar(array $user, array $f, array $pairs, ?array $group, array
 /** Bảng so sánh mỗi sàn một dòng, sắp xếp ngay trên trang. */
 function ads_compare_table(array $stats): string
 {
-    $h = '<section class="panel flush" id="so-sanh"><div class="panelhead pad"><h2>So sánh đối thủ <span class="muted">(' . lc_n(count($stats)) . ' sàn)</span></h2><span class="hint">Bấm tiêu đề cột để sắp xếp; bấm tên sàn để xem chi tiết</span></div>'
+    $h = '<section class="panel flush" id="so-sanh"><div class="panelhead pad"><h2>So sánh đối thủ <span class="muted">(' . lc_n(count($stats)) . ' sàn)</span></h2><span class="hint">Bấm tiêu đề cột để sắp xếp; bấm tên sàn hoặc Dashboard để xem tổng quan sàn đó</span></div>'
         . '<div class="ads-tablewrap"><table class="lc-table ads-cmp" data-sort-table><thead><tr><th>Sàn</th><th data-sort="num">Ngày quét</th><th class="num">Số mẫu</th><th class="num">Mẫu còn chạy</th>'
         . '<th class="num">Tài khoản</th><th class="num">Tài khoản còn chạy</th><th class="num">Bên thứ ba</th><th class="num">Quốc gia có quảng cáo</th><th data-nosort>Nước nhiều mẫu nhất</th>'
-        . '<th data-sort="num">Chạy từ</th><th data-sort="text">Đủ dữ liệu</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+        . '<th data-sort="num">Chạy từ</th><th data-sort="text">Đủ dữ liệu</th></tr></thead><tbody>';
     foreach ($stats as $s) {
         $sid  = (int) $s['scan']['id'];
         $pct  = $s['acc'] ? round($s['third'] / $s['acc'] * 100) : 0;
         $done = $s['complete'] === null ? '<span class="muted">Bản quét cũ</span>' : ($s['complete'] ? lc_badge('Đủ', 'good') : lc_badge('Chưa đủ', 'warning'));
-        $h   .= '<tr><td class="nowrap"><a href="' . e(ads_site_url($s['domain'], $sid)) . '"><b>' . e($s['domain']) . '</b></a></td>'
+        $h   .= '<tr><td class="nowrap"><a href="' . e(ads_site_url($s['domain'], $sid)) . '"><b>' . e($s['domain']) . '</b></a>'
+            . '<div class="ads-rowacts ads-cmpacts"><a href="' . e(ads_site_url($s['domain'], $sid)) . '">Dashboard</a>' . ads_rescan_btn([$s['domain']]) . '</div></td>'
             . '<td class="nowrap" data-v="' . (int) strtotime($s['scan']['scanned_at'] . ' UTC') . '"><a href="' . e(url('/ads/scans/' . $sid)) . '">' . e(lc_dt($s['scan']['scanned_at'], 'd/m/Y')) . '</a></td>'
             . '<td class="num">' . lc_n($s['n']) . '</td><td class="num' . ($s['act'] ? ' ads-on' : '') . '">' . lc_n($s['act']) . '</td>'
             . '<td class="num">' . lc_n($s['acc']) . '</td><td class="num">' . lc_n($s['acc_run']) . '</td>'
             . '<td class="num" data-v="' . $s['third'] . '">' . lc_n($s['third']) . ($s['acc'] ? ' <small class="muted">(' . $pct . '%)</small>' : '') . '</td>'
             . '<td class="num">' . lc_n($s['countries']) . '</td><td class="ads-geo">' . e(implode(', ', $s['top'])) . '</td>'
-            . '<td class="nowrap" data-v="' . ($s['first_ts'] ?: '') . '">' . e(ads_ts_d($s['first_ts'])) . '</td><td>' . $done . '</td>'
-            . '<td class="nowrap"><div class="ads-rowacts"><a href="' . e(ads_site_url($s['domain'], $sid)) . '">Dashboard</a>' . ads_rescan_btn([$s['domain']]) . '</div></td></tr>';
+            . '<td class="nowrap" data-v="' . ($s['first_ts'] ?: '') . '">' . e(ads_ts_d($s['first_ts'])) . '</td><td class="ads-done">' . $done . '</td></tr>';
     }
     return $h . '</tbody></table></div></section>';
 }

@@ -1284,8 +1284,12 @@ section.panel>.ads-filters.panel{box-shadow:none;border:0;border-top:1px solid v
 .ads-scrollbox{max-height:420px;overflow:auto}
 .panel h3{font-size:15px;margin:0 0 8px}
 
-.ads-cmp td,.ads-cmp th{white-space:nowrap}
-.ads-cmp .ads-geo{white-space:normal;min-width:180px}
+.ads-cmp td{white-space:nowrap}
+.ads-cmp thead th{white-space:normal;min-width:64px}
+.ads-cmp .ads-done{min-width:96px}
+.ads-cmpacts{gap:10px;margin-top:2px;font-size:12.5px}
+.ads-cmpacts .textbtn{font-size:12.5px}
+.ads-cmp .ads-geo{white-space:normal;min-width:140px}
 .ads-cur td{background:#f5f8ff}
 .ads-group{padding:14px 20px;border-top:1px solid var(--line)}
 .ads-group-head{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:flex-start}
