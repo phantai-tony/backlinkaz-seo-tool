@@ -2,6 +2,20 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.43.0 (19/12/2026)
+
+**Quét một sàn nhanh hơn mà số liệu vẫn chính xác.** Ba thay đổi:
+
+- **Kết quả 2 bước:** liệt kê xong một tên miền là trang lần quét có ngay số mẫu, số tài khoản và số tài khoản còn chạy (đã chính xác). Trang ghi "Kết quả tạm" và tự cập nhật mỗi 20 giây. Phần quốc gia (và các tên miền còn lại) được điền dần vào cùng lần quét đó, không tạo lần quét mới.
+- **Nhớ thông tin tài khoản:** tên pháp nhân và quốc gia đăng ký của tài khoản quảng cáo đã gặp trong 30 ngày được dùng lại. Quét lại một sàn thì không mở lại trang từng tài khoản, nên bớt được phần lớn yêu cầu gửi Google ở lần quét lại.
+- **Chia nước cho máy chủ và máy ở nhà:** khi một máy nhận lần quét mà máy kia đang rảnh, máy nhận xét một nửa số nước, máy kia xét nửa còn lại cùng lúc. Hai nửa gộp vào một lần quét; tên miền chỉ ghi "đủ nước" khi cả hai nửa xong.
+  - Nửa của máy kia bị lỗi hoặc bị giới hạn thì giao lại cho máy còn lại một lần.
+  - Người dùng dừng lần quét thì nửa kia cũng dừng.
+  - Lần quét chính bị Google giới hạn giữa chừng thì nửa kia vẫn chạy nốt cho các tên miền đã quét xong; các tên miền còn lại chuyển sang máy kia như trước.
+  - Phần nước của máy kia không hiện thành dòng riêng trong bảng lần quét.
+- Bảng Các lần quét có nhãn "Đang quét tiếp" cho lần quét đang có kết quả tạm.
+- Bộ thu thập lên bản 2.3.0.
+
 ## v0.42.0 (19/12/2026)
 
 **Máy chủ và máy ở nhà cùng quét từ một hàng đợi.** Máy ở nhà đang kết nối thì nhận lần quét tiếp theo, và hai máy chạy song song. Mỗi máy dùng một mạng riêng, nên mỗi máy gửi ít yêu cầu tới Google hơn.
