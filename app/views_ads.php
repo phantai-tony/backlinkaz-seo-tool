@@ -387,9 +387,9 @@ function ads_chart_time(array $rows, int $max = 40, string $title = 'Thời gian
         $left = $pct($r['first_ts']);
         $w    = max(0.6, $pct($r['last_ts'] + 86400) - $left);
         $name = mb_strlen($r['name']) > 28 ? mb_substr($r['name'], 0, 27) . '…' : $r['name'];
-        $h   .= '<div class="row" role="listitem" title="' . e($tip) . '"><span class="lab">' . e($name) . '</span><span class="track"><i class="' . $cls . '" style="left:' . $left . '%;width:' . round($w, 3) . '%"></i></span><span class="sr-only">' . e($tip) . '</span></div>';
+        $h   .= '<div class="row" role="listitem" title="' . e($tip) . '"><span class="lab">' . e($name) . '</span><span class="track"><i class="' . $cls . '" style="left:' . $left . '%;width:' . round($w, 3) . '%"></i></span><span class="days" aria-hidden="true">' . ($r['span'] > 0 ? lc_n($r['span']) . ' ngày' : '') . '</span><span class="sr-only">' . e($tip) . '</span></div>';
     }
-    return $h . '<div class="row axis" aria-hidden="true"><span class="lab"></span><span class="track ticks">' . $ticks . '</span></div></div></section>';
+    return $h . '<div class="row axis" aria-hidden="true"><span class="lab"></span><span class="track ticks">' . $ticks . '</span><span class="days"></span></div></div></section>';
 }
 
 /* ---------------- xuất Excel ---------------- */
