@@ -766,8 +766,8 @@ function ads_job_line(array $job): string
     if ($job['status'] === 'queued') {
         // lần quét tên miền đi trước lần quét theo dõi; lần quét đang chạy luôn tính
         $ahead = ($job['kind'] ?? 'domain') === 'watch'
-            ? (int) val("SELECT COUNT(*) FROM ads_jobs WHERE status IN ('queued','running') AND runner = ? AND (kind = 'domain' OR id < ? OR status = 'running')", [$job['runner'] ?? 'server', $job['id']])
-            : (int) val("SELECT COUNT(*) FROM ads_jobs WHERE status IN ('queued','running') AND runner = ? AND ((kind = 'domain' AND id < ?) OR status = 'running')", [$job['runner'] ?? 'server', $job['id']]);
+            ? (int) val("SELECT COUNT(*) FROM ads_jobs WHERE status IN ('queued','running') AND (kind = 'domain' OR id < ? OR status = 'running')", [$job['id']])
+            : (int) val("SELECT COUNT(*) FROM ads_jobs WHERE status IN ('queued','running') AND ((kind = 'domain' AND id < ?) OR status = 'running')", [$job['id']]);
         return $ahead ? 'Đang chờ, trước còn ' . $ahead . ' lần quét' : ($job['msg'] !== '' ? $job['msg'] : 'Đang chờ máy chủ bắt đầu (tối đa 1 phút)');
     }
     if ($job['status'] !== 'running') {
@@ -807,7 +807,7 @@ function ads_worker_kick(): void
     foreach (rows("SELECT * FROM ads_jobs WHERE status = 'running' AND beat_at < ?", [gmdate('Y-m-d H:i:s', time() - 300)]) as $j) {
         if (($j['runner'] ?? 'server') === 'pc' || !ads_worker_alive()) { // máy ở nhà: 5 phút không báo gì là đã ngắt
             $again = !str_contains((string) $j['msg'], 'chạy lại');
-            q('UPDATE ads_jobs SET status = ?, msg = ?, finished_at = ? WHERE id = ?', $again ? ['queued', 'Tiến trình quét bị ngắt, chạy lại từ đầu', null, $j['id']] : ['error', 'Tiến trình quét bị ngắt hai lần, đã dừng', now(), $j['id']]);
+            q('UPDATE ads_jobs SET status = ?, msg = ?, finished_at = ?, runner = CASE WHEN parent_id IS NULL THEN \'server\' ELSE runner END WHERE id = ?', $again ? ['queued', 'Tiến trình quét bị ngắt, chạy lại từ đầu', null, $j['id']] : ['error', 'Tiến trình quét bị ngắt hai lần, đã dừng', now(), $j['id']]);
         }
     }
     if (!val("SELECT id FROM ads_jobs WHERE status = 'queued' AND runner = 'server' LIMIT 1") || ads_worker_alive() || !Chrome::canSpawn()) {
@@ -849,6 +849,10 @@ function ads_worker_run(): void
             q('UPDATE ads_jobs SET msg = ? WHERE id = ?', ['Đang chờ máy chủ còn đủ RAM (còn ' . $free . ' MB)', $job['id']]);
             break; // cron thử lại phút sau
         }
+        // v0.42.0: máy ở nhà cũng nhận lần quét trong hàng đợi chung, nên nhận việc bằng một câu UPDATE (ai nhận trước thì được)
+        if (q("UPDATE ads_jobs SET status = 'running', started_at = ?, beat_at = ? WHERE id = ? AND status = 'queued' AND runner = 'server'", [now(), now(), $job['id']])->rowCount() !== 1) {
+            continue;
+        }
         ads_job_run($job);
     }
     flock($lock, LOCK_UN);
@@ -868,7 +872,11 @@ function ads_page_script(): string
     $speed = $atc === ADS_ATC ? 1 : max(1, min(50, (int) cfg('ads_test_speed', 1)));
     $src   = strtr((string) file_get_contents(__DIR__ . '/ads-collector.js'), ['__COLLECTOR_VERSION__' => ADS_COLLECTOR_VERSION, '__SPEED__' => (string) $speed,
         '__GEO_LIST__' => json_encode(ads_geo_list()), '__GEO_MAP__' => json_encode(array_filter(ads_ct()['geo'], fn($iso) => isset(ads_ct()['countries'][$iso])), JSON_FORCE_OBJECT)]);
-    return "if (window.top === window) {\n(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
+    // Tab mới (chưa có dấu trong sessionStorage) thì xóa trạng thái bộ thu thập còn lại trong localStorage từ lần quét trước:
+    // hồ sơ Chrome của máy ở nhà được giữ giữa các lần quét, nên không được để bộ thu thập quét tiếp hay gửi lại kết quả cũ.
+    // Trang tải lại trong cùng tab vẫn giữ trạng thái để quét tiếp.
+    return "if (window.top === window) {\ntry { if (!sessionStorage.getItem('bzTab')) { localStorage.removeItem('bzAtcScanV2'); sessionStorage.setItem('bzTab', '1'); } } catch (e) {}\n"
+        . "(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
         . " if (ev.source !== window || !ev.data || ev.data.__bz !== 'evt') return; if (ev.data.kind === 'status') window.__bzSrv.status = ev.data.status;"
         . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
 }
@@ -885,16 +893,17 @@ function ads_job_set(int $id, array $f): void
  */
 function ads_job_end(array $job, string $status, string $msg, ?int $scan = null, array $doneDoms = [], bool $handoff = false): void
 {
-    $child = null;
-    if ($handoff && ($job['runner'] ?? 'server') === 'server' && ads_agent_count() > 0) {
+    // Bị Google giới hạn: phần còn lại chuyển sang máy kia (máy chủ → máy ở nhà nếu đã cài; máy ở nhà → máy chủ), chỉ chuyển một lần
+    $toPc = ($job['runner'] ?? 'server') === 'server';
+    if ($handoff && empty($job['parent_id']) && (!$toPc || ads_agent_count() > 0)) {
         $left = array_values(array_diff(array_filter(array_map('trim', explode(',', (string) $job['domains']))), $doneDoms));
         if ($left) {
             q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at, runner, parent_id, msg, kind, watch_id) VALUES (?,?,?,?,?,?,?,?,?,?)', [
-                (int) $job['user_id'], implode(', ', $left), 0, 'queued', now(), 'pc', (int) $job['id'], 'Chuyển từ máy chủ vì Google giới hạn; chờ máy ở nhà nhận',
+                (int) $job['user_id'], implode(', ', $left), 0, 'queued', now(), $toPc ? 'pc' : 'server', (int) $job['id'],
+                $toPc ? 'Chuyển từ máy chủ vì Google giới hạn; chờ máy ở nhà nhận' : 'Chuyển từ máy ở nhà vì Google giới hạn; chờ máy chủ nhận',
                 $job['kind'] ?? 'domain', $job['watch_id'] ?? null,
             ]);
-            $child = (int) db()->lastInsertId();
-            $msg  .= ' Phần còn lại (' . implode(', ', $left) . ') đã chuyển sang máy ở nhà.';
+            $msg .= ' Phần còn lại (' . implode(', ', $left) . ') đã chuyển sang ' . ($toPc ? 'máy ở nhà' : 'máy chủ') . '.';
         }
     }
     ads_job_set((int) $job['id'], ['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan, 'finished_at' => now(), 'rstate' => null]);
@@ -1092,9 +1101,11 @@ function ads_agent_api(string $path): void
     }
     if ($path === '/api/agent/next') {
         // việc đang chạy dở của chính máy này (máy khởi động lại giữa chừng) thì trả lại hàng đợi trước
-        q("UPDATE ads_jobs SET status = 'queued', rstate = NULL WHERE runner = 'pc' AND status = 'running' AND agent_id = ?", [$agent['id']]);
-        foreach (rows("SELECT * FROM ads_jobs WHERE runner = 'pc' AND status = 'queued' ORDER BY CASE WHEN kind = 'watch' THEN 1 ELSE 0 END, id LIMIT 3") as $j) {
-            $st = q("UPDATE ads_jobs SET status = 'running', agent_id = ?, started_at = ?, beat_at = ?, msg = ?, progress = NULL, rstate = NULL WHERE id = ? AND status = 'queued'",
+        q("UPDATE ads_jobs SET status = 'queued', rstate = NULL, runner = CASE WHEN parent_id IS NULL THEN 'server' ELSE runner END WHERE runner = 'pc' AND status = 'running' AND agent_id = ?", [$agent['id']]);
+        // v0.42.0: chia việc với máy chủ. Trước hết lần quét chuyển sang vì máy chủ bị giới hạn, rồi tới mọi lần quét đang chờ
+        // trong hàng đợi chung (tên miền trước, theo dõi sau); ai nhận trước thì được.
+        foreach (rows("SELECT * FROM ads_jobs WHERE status = 'queued' AND (runner = 'pc' OR runner = 'server') ORDER BY CASE WHEN runner = 'pc' THEN 0 ELSE 1 END, CASE WHEN kind = 'watch' THEN 1 ELSE 0 END, id LIMIT 5") as $j) {
+            $st = q("UPDATE ads_jobs SET status = 'running', runner = 'pc', agent_id = ?, started_at = ?, beat_at = ?, msg = ?, progress = NULL, rstate = NULL WHERE id = ? AND status = 'queued'",
                 [$agent['id'], now(), now(), 'Máy ở nhà đang quét', $j['id']]);
             if ($st->rowCount() === 1) {
                 $doms = array_values(array_filter(array_map('trim', explode(',', (string) $j['domains']))));

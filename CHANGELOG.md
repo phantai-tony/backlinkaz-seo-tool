@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.42.0 (19/12/2026)
+
+**Máy chủ và máy ở nhà cùng quét từ một hàng đợi.** Máy ở nhà đang kết nối thì nhận lần quét tiếp theo, và hai máy chạy song song. Mỗi máy dùng một mạng riêng, nên mỗi máy gửi ít yêu cầu tới Google hơn.
+
+- **Nhận việc:** máy ở nhà nhận cả lần quét tên miền lẫn lần quét theo dõi đang chờ. Nó ưu tiên lần quét đã được chuyển sang cho nó, rồi tới lần quét tên miền, cuối cùng là lần quét theo dõi. Máy chủ và máy ở nhà nhận việc bằng một câu lệnh duy nhất, ai nhận trước thì được, nên một lần quét không bao giờ chạy hai lần.
+- **Chuyển việc cả hai chiều khi bị Google giới hạn:**
+  - máy chủ bị giới hạn thì phần còn lại sang máy ở nhà, như trước;
+  - máy ở nhà bị giới hạn thì phần còn lại sang máy chủ;
+  - mỗi lần quét chỉ được chuyển một lần, để không chuyền qua lại mãi.
+- **Máy ở nhà tắt giữa chừng:** sau 5 phút không báo gì, lần quét quay về hàng đợi chung để máy chủ nhận được. Riêng lần quét đã chuyển sang máy ở nhà vì máy chủ bị giới hạn thì vẫn chờ máy ở nhà.
+- **Sửa lỗi:** hồ sơ Chrome của máy ở nhà được giữ giữa các lần quét, nên trang quét mới có thể gửi lại kết quả của lần quét trước hoặc quét tiếp việc cũ. Từ nay mỗi tab quét mới xóa trạng thái cũ của bộ thu thập. Dấu "đã gửi kết quả" cũng được ghi ngay, không chờ 3 giây.
+- Dòng "Đang chờ, trước còn N lần quét" đếm cả hai máy.
+
 ## v0.41.1 (19/12/2026)
 
 - Nút **Quét lại** cho từng tên miền: bấm là xếp một lần quét mới trên máy chủ, theo cách quét đủ mẫu, đủ nước từ v0.38.0. Nút có ở ba chỗ:

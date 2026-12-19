@@ -381,5 +381,5 @@
     if (S.auto && S.queue.length && !['finished', 'stopped', 'blocked', 'error'].includes(S.phase)) setTimeout(run, 1500);
   });
   // quét xong thì giao kết quả (tiến trình nền đọc rồi đóng trang)
-  setInterval(() => { if (!running && S.phase === 'finished' && S.runId && S.sent !== S.runId) { S.sent = S.runId; save(); sendResult('finished'); } }, 2000);
+  setInterval(() => { if (!running && S.phase === 'finished' && S.runId && S.sent !== S.runId) { S.sent = S.runId; saveNow(); sendResult('finished'); } }, 2000);
 })();
