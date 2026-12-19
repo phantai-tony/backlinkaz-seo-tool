@@ -1328,3 +1328,7 @@ details.ads-more.panel>summary{cursor:pointer;color:var(--pri);font-weight:500}
 /* v0.47.1: số ngày chạy ở cuối vạch thời gian */
 .ads-time .row{grid-template-columns:minmax(110px,30%) minmax(0,1fr) 72px}
 .ads-time .days{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+
+/* v0.47.3: cột Thao tác của bảng tài khoản */
+.ads-acts{gap:10px;white-space:nowrap}
+.ads-acts .textbtn.danger{color:var(--bad)}
