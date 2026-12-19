@@ -296,14 +296,14 @@ function ads_table(array $rows, array $f, callable $link, string $back, array $u
     };
     $h = '<div class="ads-tablewrap"><table class="lc-table ads-table lc-sortable"><thead><tr>' . $th('ten_mien', 'Dự án') . $th('tai_khoan', 'Tài khoản') . $th('phap_nhan', 'Pháp nhân đã xác minh')
         . $th('nuoc_dk', 'Nước đăng ký') . $th('loai', 'Loại') . $th('so_mau', 'Số mẫu', true) . $th('con_chay', 'Còn chạy', true) . $th('bat_dau', 'Bắt đầu') . $th('gan_nhat', 'Gần nhất')
-        . $th('so_ngay', 'Số ngày chạy', true) . $th('quoc_gia', 'Quốc gia chạy (số mẫu)') . $th('tong_qc', 'Tổng QC của TK') . '<th>Link</th></tr></thead><tbody>';
+        . $th('so_ngay', 'Số ngày chạy', true) . $th('quoc_gia', 'Quốc gia chạy (số mẫu)') . $th('tong_qc', 'Tổng QC của TK') . '<th>Thao tác</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $h .= '<tr><td class="nowrap" title="Quét ngày ' . e(lc_dt($r['scanned_at'], 'd/m/Y')) . '"><a href="' . e(ads_site_url($r['domain'])) . '">' . e($r['domain']) . '</a></td>'
             . '<td class="ads-name"><b>' . e($r['name']) . '</b><small class="cellnote">' . e($r['adv']) . '</small></td><td>' . e($r['legal']) . '</td><td>' . e($r['nuoc_dk']) . '</td>'
-            . '<td class="ads-type">' . ads_type_cell($r, $back, $user) . '</td><td class="num">' . lc_n($r['n']) . '</td>'
+            . '<td class="ads-type nowrap">' . ads_type_cell($r, $back, $user) . '</td><td class="num">' . lc_n($r['n']) . '</td>'
             . '<td class="num' . ($r['act'] > 0 ? ' ads-on' : '') . '">' . lc_n($r['act']) . '</td><td class="nowrap">' . e(ads_d($r['first'])) . '</td><td class="nowrap">' . e(ads_d($r['last'])) . '</td>'
             . '<td class="num">' . ($r['span'] !== null ? lc_n($r['span']) : '') . '</td><td class="ads-geo">' . ($r['geo'] !== '' ? e($r['geo']) : '<span class="muted">' . ($r['geo_mode'] ? 'Không rõ' : 'Chưa mở mẫu') . '</span>') . '</td>'
-            . '<td class="nowrap">' . e($r['total']) . '</td><td><a href="' . e($r['link']) . '" target="_blank" rel="noopener">Xem</a></td></tr>';
+            . '<td class="nowrap">' . e($r['total']) . '</td><td>' . ads_row_actions($r, $back, $user) . '</td></tr>';
     }
     if (!$rows) {
         $h .= '<tr><td colspan="13" class="muted">Không có tài khoản nào khớp bộ lọc.</td></tr>';
@@ -314,24 +314,20 @@ function ads_table(array $rows, array $f, callable $link, string $back, array $u
 /** Ô Loại: nhãn và nút xác nhận chủ dự án / đối thủ. */
 function ads_type_cell(array $r, string $back, array $user): string
 {
-    $m     = $r['mark'];
-    $kind  = $r['type'] === ADS_TYPE_OWN ? 'good' : ($r['type'] === ADS_TYPE_MAYBE ? 'warning' : 'muted');
-    $label = $r['type'] . ($m && $m['kind'] === 'third' ? ' (đã xác nhận)' : '') . ($m && $m['shared'] ? ', dùng chung' : '');
-    $form  = function (string $k, string $text, string $cls = 'textbtn') use ($r, $back): string {
-        return '<form method="post" action="' . e(url('/ads/mark')) . '" class="inline">' . csrf_field() . '<input type="hidden" name="scan" value="' . (int) $r['scan_id'] . '"><input type="hidden" name="domain" value="' . e($r['domain']) . '">'
-            . '<input type="hidden" name="adv" value="' . e($r['adv']) . '"><input type="hidden" name="kind" value="' . $k . '"><input type="hidden" name="back" value="' . e($back) . '">'
-            . '<button class="' . $cls . '" title="' . e($text . ': ' . $r['name']) . '">' . e($text) . '</button></form>';
-    };
-    $btns = '';
-    if ($m && (!$m['shared'] || !empty($user['is_admin']))) {
-        $btns = $form('clear', 'Bỏ xác nhận');
-    } elseif (!$m) {
-        $btns = ($r['type'] !== ADS_TYPE_OWN ? $form('own', 'Chủ dự án') : '') . ($r['type'] !== ADS_TYPE_THIRD ? $form('third', 'Đối thủ') : '');
-    }
-    $btns .= '<form method="post" action="' . e(url('/ads/mark')) . '" class="inline" data-confirm="' . e('Loại ' . $r['name'] . ' khỏi dự án ' . $r['domain'] . '? Tài khoản này sẽ không còn tính trong bảng, số liệu và Excel; khôi phục được ở mục "Đối thủ đã loại".') . '">' . csrf_field()
+    // v0.47.3: cột Loại chỉ còn một nhãn ngắn; tool tự xếp chủ dự án / đối thủ (tên hoặc pháp nhân chứa thương hiệu dự án là chủ dự án,
+    // tài khoản đã xác nhận trước đây vẫn được ưu tiên). Theo dõi và Loại chuyển sang cột Thao tác ở cuối bảng.
+    $own = $r['loai'] === 'Chủ dự án';
+    $why = $r['mark'] ? 'đã xác nhận' : ($own ? 'tên hoặc pháp nhân chứa thương hiệu ' . ads_brand($r['domain']) : 'tên không chứa thương hiệu dự án');
+    return '<span title="' . e($r['loai'] . ': ' . $why) . '">' . lc_badge($r['loai'], $own ? 'good' : 'muted') . '</span>';
+}
+
+/** v0.47.3: cột Thao tác của bảng tài khoản: xem trên Transparency Center, theo dõi, loại khỏi dự án. */
+function ads_row_actions(array $r, string $back, array $user): string
+{
+    return '<div class="ads-rowacts ads-acts"><a href="' . e($r['link']) . '" target="_blank" rel="noopener">Xem</a>' . aw_follow_btn($r, $back, $user)
+        . '<form method="post" action="' . e(url('/ads/mark')) . '" class="inline" data-confirm="' . e('Loại ' . $r['name'] . ' khỏi dự án ' . $r['domain'] . '? Tài khoản này sẽ không còn tính trong bảng, số liệu và Excel; khôi phục được ở mục "Đối thủ đã loại".') . '">' . csrf_field()
         . '<input type="hidden" name="scan" value="' . (int) $r['scan_id'] . '"><input type="hidden" name="domain" value="' . e($r['domain']) . '"><input type="hidden" name="adv" value="' . e($r['adv']) . '"><input type="hidden" name="kind" value="hide"><input type="hidden" name="back" value="' . e($back) . '">'
-        . '<button class="textbtn danger" title="' . e('Loại khỏi dự án: ' . $r['name']) . '">Loại</button></form>'; // v0.47.0
-    return lc_badge($label, $kind) . '<span class="ads-markbtns">' . $btns . aw_follow_btn($r, $back, $user) . '</span>';
+        . '<button class="textbtn danger" title="' . e('Loại khỏi dự án: ' . $r['name']) . '">Loại</button></form></div>';
 }
 
 /** v0.47.0: danh sách tài khoản đã loại khỏi các dự án đang xem, kèm nút Khôi phục. */

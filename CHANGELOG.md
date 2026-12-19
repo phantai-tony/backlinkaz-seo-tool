@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.47.3 (19/12/2026)
+
+**Cột Loại của bảng tài khoản gọn lại:**
+- Chỉ còn một nhãn ngắn, **Chủ dự án** hoặc **Đối thủ**. Tool tự đánh giá: tên hoặc pháp nhân chứa thương hiệu dự án là chủ dự án, còn lại là đối thủ; tài khoản đã xác nhận trước đây vẫn được ưu tiên. Rê chuột vào nhãn để xem lý do.
+- Bỏ các nút Chủ dự án, Đối thủ, Bỏ xác nhận và chữ "(đã xác nhận), dùng chung" khỏi cột này.
+- Nút **Theo dõi** và **Loại** chuyển sang cột cuối (đổi tên từ "Link" thành **Thao tác**), cạnh link Xem.
+
 ## v0.47.2 (19/12/2026)
 
 **Sửa lỗi:** Theo dõi tài khoản báo "0 mẫu, Đủ" trong khi trang Transparency Center hiện quảng cáo (ví dụ AR09023091947996184577 có 1 mẫu).
