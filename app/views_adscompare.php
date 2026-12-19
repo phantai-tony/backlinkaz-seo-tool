@@ -42,6 +42,7 @@ function ads_site_stats(array $sl): array
         'third' => count(array_filter($flat, fn($r) => $r['loai'] === 'Đối thủ')),
         'countries' => $nC, 'top' => $top,
         'first_ts' => $firsts ? min($firsts) : 0, 'last_ts' => $lasts ? max($lasts) : 0,
+        'span' => $firsts && $lasts ? ads_span_days(min($firsts), max($lasts)) : null, // v0.47.1
         'complete' => $sl['geo_mode'] ? ($sl['list_end'] === 1 && (!$flat || $sl['geo_end'] === 1)) : null,
     ];
 }
@@ -50,6 +51,18 @@ function ads_site_stats(array $sl): array
 function ads_site_url(string $dom, ?int $scanId = null, array $more = []): string
 {
     return url('/ads/site', array_merge(['d' => $dom], $scanId ? ['scan' => $scanId] : [], $more));
+}
+
+/** v0.47.1: số ngày chạy, tính cả ngày đầu và ngày cuối (như cột Số ngày chạy của bảng tài khoản). */
+function ads_span_days(int $first, int $last): ?int
+{
+    return $first && $last && $last >= $first ? intdiv($last - $last % 86400 - ($first - $first % 86400), 86400) + 1 : null;
+}
+
+/** Ô số ngày chạy (trống khi chưa rõ). */
+function ads_days_td(?int $span): string
+{
+    return '<td class="num" data-v="' . ($span !== null && $span > 0 ? $span : '') . '">' . ($span !== null && $span > 0 ? lc_n($span) : '') . '</td>';
 }
 
 /** Ngày từ dấu thời gian (UTC), dạng d/m/Y. */
@@ -129,7 +142,7 @@ function ads_compare_table(array $stats, array $user = []): string
     $h = '<section class="panel flush" id="so-sanh"><div class="panelhead pad"><h2>So sánh dự án <span class="muted">(' . lc_n(count($stats)) . ' dự án)</span></h2><span class="hint">Bấm tiêu đề cột để sắp xếp; bấm tên dự án hoặc Dashboard để xem tổng quan dự án đó</span></div>'
         . '<div class="ads-tablewrap"><table class="lc-table ads-cmp" data-sort-table><thead><tr><th>Dự án</th><th data-sort="num">Ngày quét</th><th class="num">Số mẫu</th><th class="num">Mẫu còn chạy</th>'
         . '<th class="num">Tài khoản</th><th class="num">Tài khoản còn chạy</th><th class="num">Đối thủ</th><th class="num">Quốc gia có quảng cáo</th><th data-nosort>Nước nhiều mẫu nhất</th>'
-        . '<th data-sort="num">Chạy từ</th><th data-sort="text">Đủ dữ liệu</th></tr></thead><tbody>';
+        . '<th data-sort="num">Chạy từ</th><th class="num">Số ngày chạy</th><th data-sort="text">Đủ dữ liệu</th></tr></thead><tbody>';
     foreach ($stats as $s) {
         $sid  = (int) $s['scan']['id'];
         $pct  = $s['acc'] ? round($s['third'] / $s['acc'] * 100) : 0;
@@ -141,7 +154,7 @@ function ads_compare_table(array $stats, array $user = []): string
             . '<td class="num">' . lc_n($s['acc']) . '</td><td class="num">' . lc_n($s['acc_run']) . '</td>'
             . '<td class="num" data-v="' . $s['third'] . '">' . lc_n($s['third']) . ($s['acc'] ? ' <small class="muted">(' . $pct . '%)</small>' : '') . '</td>'
             . '<td class="num">' . lc_n($s['countries']) . '</td><td class="ads-geo">' . e(implode(', ', $s['top'])) . '</td>'
-            . '<td class="nowrap" data-v="' . ($s['first_ts'] ?: '') . '">' . e(ads_ts_d($s['first_ts'])) . '</td><td class="ads-done">' . $done . '</td></tr>';
+            . '<td class="nowrap" data-v="' . ($s['first_ts'] ?: '') . '">' . e(ads_ts_d($s['first_ts'])) . '</td>' . ads_days_td($s['span']) . '<td class="ads-done">' . $done . '</td></tr>';
     }
     return $h . '</tbody></table></div></section>';
 }
@@ -327,13 +340,13 @@ function ads_country_view(array $slices, array $f): string
         }
     }
     usort($accs, fn($a, $b) => ($b['n_here'] <=> $a['n_here']) ?: strcmp($a['name'], $b['name']));
-    $h .= '<h3 class="ads-pad">Tài khoản có mẫu ở ' . e($nm) . ' <span class="muted">(' . lc_n(count($accs)) . ')</span></h3><div class="ads-tablewrap ads-scrollbox"><table class="lc-table" data-sort-table><thead><tr><th>Tài khoản</th><th>Dự án</th><th data-sort="text">Loại</th><th class="num">Mẫu ở ' . e($nm) . '</th><th class="num">Tổng mẫu</th><th class="num">Còn chạy</th></tr></thead><tbody>';
+    $h .= '<h3 class="ads-pad">Tài khoản có mẫu ở ' . e($nm) . ' <span class="muted">(' . lc_n(count($accs)) . ')</span></h3><div class="ads-tablewrap ads-scrollbox"><table class="lc-table" data-sort-table><thead><tr><th>Tài khoản</th><th>Dự án</th><th data-sort="text">Loại</th><th class="num">Mẫu ở ' . e($nm) . '</th><th class="num">Tổng mẫu</th><th class="num">Còn chạy</th><th class="num">Số ngày chạy</th></tr></thead><tbody>';
     foreach ($accs as $r) {
         $h .= '<tr><td><a href="' . e($r['link']) . '" target="_blank" rel="noopener"><b>' . e($r['name']) . '</b></a><small class="cellnote">' . e($r['legal'] !== '' ? $r['legal'] . ' · ' . $r['nuoc_dk'] : $r['nuoc_dk']) . '</small></td>'
-            . '<td class="nowrap">' . e($r['domain']) . '</td><td>' . e($r['loai']) . '</td><td class="num">' . lc_n($r['n_here']) . '</td><td class="num">' . lc_n($r['n']) . '</td><td class="num' . ($r['act'] ? ' ads-on' : '') . '">' . lc_n($r['act']) . '</td></tr>';
+            . '<td class="nowrap">' . e($r['domain']) . '</td><td>' . e($r['loai']) . '</td><td class="num">' . lc_n($r['n_here']) . '</td><td class="num">' . lc_n($r['n']) . '</td><td class="num' . ($r['act'] ? ' ads-on' : '') . '">' . lc_n($r['act']) . '</td>' . ads_days_td($r['span']) . '</tr>';
     }
     if (!$accs) {
-        $h .= '<tr><td colspan="6" class="muted">Không có tài khoản nào.</td></tr>';
+        $h .= '<tr><td colspan="7" class="muted">Không có tài khoản nào.</td></tr>';
     }
     return $h . '</tbody></table></div></section>';
 }
@@ -412,13 +425,13 @@ function ads_account_country_matrix(array $sl, array $flat): string
     }
     $more = count($rows) > 40 ? count($rows) - 40 : 0;
     $h   .= '<p class="hint ads-pad">' . ($more ? '40 tài khoản nhiều mẫu nhất' : 'Mọi tài khoản') . ' × ' . count($cs) . ' nước nhiều mẫu nhất của website. Cột "Số nước" đếm mọi nước tài khoản có mẫu.</p>'
-        . '<div class="ads-tablewrap"><table class="lc-table ads-matrix" data-sort-table><thead><tr><th>Tài khoản</th><th data-sort="text">Loại</th><th class="num">Tổng mẫu</th><th class="num">Số nước</th>';
+        . '<div class="ads-tablewrap"><table class="lc-table ads-matrix" data-sort-table><thead><tr><th>Tài khoản</th><th data-sort="text">Loại</th><th class="num">Tổng mẫu</th><th class="num">Số ngày chạy</th><th class="num">Số nước</th>';
     foreach ($cs as $c) {
         $h .= '<th class="num ads-mx-dom">' . e($c['name']) . '</th>';
     }
     $h .= '</tr></thead><tbody>';
     foreach (array_slice($rows, 0, 40) as $r) {
-        $h .= '<tr><th scope="row"><a href="' . e($r['link']) . '" target="_blank" rel="noopener" title="' . e($r['name']) . '">' . e($r['name']) . '</a><small class="cellnote">' . e($r['adv']) . '</small></th><td>' . e($r['loai']) . '</td><td class="num">' . lc_n($r['n']) . '</td><td class="num">' . count($r['geo_mc']) . '</td>';
+        $h .= '<tr><th scope="row"><a href="' . e($r['link']) . '" target="_blank" rel="noopener" title="' . e($r['name']) . '">' . e($r['name']) . '</a><small class="cellnote">' . e($r['adv']) . '</small></th><td>' . e($r['loai']) . '</td><td class="num">' . lc_n($r['n']) . '</td>' . ads_days_td($r['span']) . '<td class="num">' . count($r['geo_mc']) . '</td>';
         foreach ($cs as $c) {
             $n  = (int) ($r['geo_mc'][$c['name']] ?? 0);
             $h .= '<td class="num ads-mx"' . ads_heat($n, $max) . ' title="' . e($r['name'] . ' ở ' . $c['name'] . ': ' . $n . ' mẫu') . '">' . ($n ? lc_n($n) : '<span class="muted">·</span>') . '</td>';
@@ -482,11 +495,11 @@ function ads_site_overview(array $sl, array $scan, ?int $err429 = null): string
     usort($top, fn($a, $b) => ($b['n'] <=> $a['n']) ?: strcmp($a['name'], $b['name']));
     if ($top) {
         $h .= '<section class="panel flush" id="top-tai-khoan"><div class="panelhead pad"><h2>10 tài khoản nhiều mẫu nhất</h2><span class="hint">Chiếm ' . ($st['n'] ? round(array_sum(array_column(array_slice($top, 0, 10), 'n')) / $st['n'] * 100) : 0) . '% số mẫu của website</span></div>'
-            . '<div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tài khoản</th><th data-sort="text">Loại</th><th>Nước đăng ký</th><th class="num">Số mẫu</th><th class="num">Còn chạy</th><th class="num">Số nước</th><th data-sort="num">Bắt đầu</th><th data-sort="num">Gần nhất</th><th data-nosort>Nước nhiều mẫu nhất</th></tr></thead><tbody>';
+            . '<div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tài khoản</th><th data-sort="text">Loại</th><th>Nước đăng ký</th><th class="num">Số mẫu</th><th class="num">Còn chạy</th><th class="num">Số nước</th><th data-sort="num">Bắt đầu</th><th data-sort="num">Gần nhất</th><th class="num">Số ngày chạy</th><th data-nosort>Nước nhiều mẫu nhất</th></tr></thead><tbody>';
         foreach (array_slice($top, 0, 10) as $r) {
-            $h .= '<tr><td><a href="' . e($r['link']) . '" target="_blank" rel="noopener"><b>' . e($r['name']) . '</b></a><small class="cellnote">' . e($r['adv']) . '</small></td><td>' . e($r['loai']) . '</td><td>' . e($r['nuoc_dk']) . '</td>'
+            $h .= '<tr><td><a href="' . e($r['link']) . '" target="_blank" rel="noopener"><b>' . e($r['name']) . '</b></a><small class="cellnote">' . e($r['adv']) . '</small></td><td class="nowrap">' . e($r['loai']) . '</td><td>' . e($r['nuoc_dk']) . '</td>'
                 . '<td class="num">' . lc_n($r['n']) . '</td><td class="num' . ($r['act'] ? ' ads-on' : '') . '">' . lc_n($r['act']) . '</td><td class="num">' . count($r['geo_mc']) . '</td>'
-                . '<td class="nowrap" data-v="' . ($r['first_ts'] ?: '') . '">' . e(ads_ts_d($r['first_ts'])) . '</td><td class="nowrap" data-v="' . ($r['last_ts'] ?: '') . '">' . e(ads_ts_d($r['last_ts'])) . '</td>'
+                . '<td class="nowrap" data-v="' . ($r['first_ts'] ?: '') . '">' . e(ads_ts_d($r['first_ts'])) . '</td><td class="nowrap" data-v="' . ($r['last_ts'] ?: '') . '">' . e(ads_ts_d($r['last_ts'])) . '</td>' . ads_days_td($r['span'])
                 . '<td class="ads-geo">' . e(implode(', ', array_map(fn($k, $v) => $k . ' ' . $v, array_keys(array_slice($r['geo_mc'], 0, 3, true)), array_slice($r['geo_mc'], 0, 3, true)))) . '</td></tr>';
         }
         $h .= '</tbody></table></div></section>';

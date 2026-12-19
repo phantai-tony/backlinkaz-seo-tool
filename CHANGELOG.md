@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.47.1 (19/12/2026)
+
+**Cột Số ngày chạy** (tính từ ngày bắt đầu sớm nhất đến ngày hiển thị gần nhất, gồm cả hai ngày) thêm vào:
+- trang dự án: bảng **10 tài khoản nhiều mẫu nhất** và bảng **Quốc gia chạy của từng tài khoản**;
+- **Thời gian chạy của từng tài khoản**: ghi số ngày ở cuối mỗi vạch;
+- dashboard: bảng **So sánh dự án** (số ngày dự án có quảng cáo) và bảng tài khoản ở **Xem theo một nước**.
+
+Bảng Tài khoản nhà quảng cáo đã có cột này từ trước. Bấm tiêu đề cột để sắp xếp theo số ngày chạy.
+
 ## v0.47.0 (19/12/2026)
 
 **Xóa dự án, loại đối thủ, bỏ theo dõi tài khoản.**
