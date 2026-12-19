@@ -2,6 +2,13 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.40.2 (19/12/2026)
+
+- Bộ cài máy ở nhà 1.0.1 (`backlinkaz-agent-v1.0.1.zip`):
+  - `cai-dat.cmd` không dùng Task Scheduler nữa, vì lệnh `schtasks /SC ONLOGON` cần quyền quản trị Windows nên báo "Access is denied".
+  - Thay vào đó, bộ cài đặt file `BacklinkAZ-Agent.vbs` vào thư mục Startup của tài khoản Windows đang dùng, không cần quyền quản trị.
+  - `go-cai-dat.cmd` xóa file này khi gỡ.
+
 ## v0.40.1 (19/12/2026)
 
 - Danh mục **Google ADS** chuyển lên đầu, nằm trên Quản lý dự án (Dự án SEO), ở thanh bên trái và trang Tất cả công cụ.

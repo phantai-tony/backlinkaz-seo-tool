@@ -19,8 +19,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-schtasks /Create /F /TN "BacklinkAZ Quet Ads" /SC ONLOGON /TR "wscript.exe \"%~dp0chay-an.vbs\"" >nul
-if errorlevel 1 (
+rem Tự chạy khi đăng nhập Windows: đặt một file nhỏ vào thư mục Startup của tài khoản này (không cần quyền quản trị)
+schtasks /Delete /F /TN "BacklinkAZ Quet Ads" >nul 2>nul
+set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
+> "%STARTUP%\BacklinkAZ-Agent.vbs" echo CreateObject("WScript.Shell").Run """%~dp0chay-an.vbs""", 0, False
+if not exist "%STARTUP%\BacklinkAZ-Agent.vbs" (
   echo Không tạo được lệnh tự chạy khi đăng nhập Windows.
   pause
   exit /b 1
