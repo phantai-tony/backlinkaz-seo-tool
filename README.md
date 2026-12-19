@@ -130,6 +130,14 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.36.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5 (bắt buộc, bản này đổi CSS). Cơ sở dữ liệu tự nâng lên schema 38 ở lần mở trang đầu tiên: chỉ thêm 7 bảng mới, không sửa bảng cũ.
+
+Dùng thử: menu **Tên miền → Quảng cáo đối thủ** → Cài extension: tạo khóa, tải zip, giải nén, mở `chrome://extensions`, bật Developer mode, Load unpacked chọn thư mục vừa giải nén. Mở extension, dán khóa, gõ tên miền sàn rồi bấm Quét. Kết quả tự gửi về trang Quảng cáo đối thủ.
+
+Extension gửi kết quả tới `https://tool.backlinkaz.com/api/ads/...` kèm header `Authorization`. nginx của aaPanel chuyển header này cho PHP sẵn; nếu nút "Kiểm tra" trong extension báo khóa sai dù khóa đúng, kiểm tra cấu hình nginx có xóa header Authorization không.
+
 ## Nâng cấp lên v0.35.0
 
 Merge các pull request theo thứ tự (#51 tới bản này; hoặc chỉ merge bản này vì đã chứa các bản trước). Chạy trên **VPS 116.118.2.13**: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 37.
