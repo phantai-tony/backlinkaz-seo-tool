@@ -1299,3 +1299,13 @@ section.panel>.ads-filters.panel{box-shadow:none;border:0;border-top:1px solid v
 .ads-warn{color:var(--warn);font-weight:600}
 .ads-cv{padding-bottom:16px;max-width:900px}
 #theo-nuoc h3.ads-pad{margin-top:4px}
+
+/* v0.45.1: dashboard tổng quan một website */
+.ads-kpis6{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:10px}
+.ads-kpis6 span small{font-size:12px;color:var(--mut);opacity:.85}
+.ads-state{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:0 0 16px;font-size:14px}
+.ads-grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px}
+.ads-grid3 .panel{margin:0;min-width:0}
+.ads-grid3 .ads-bar{grid-template-columns:minmax(80px,42%) minmax(0,1fr) 40px}
+.ads-dash>.panel,.ads-dash>section{margin-bottom:16px}
+details.ads-more.panel>summary{cursor:pointer;color:var(--pri);font-weight:500}
