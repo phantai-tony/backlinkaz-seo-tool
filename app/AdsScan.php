@@ -24,11 +24,11 @@ const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
 const ADS_COLLECTOR_VERSION = '2.3.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
-const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
-const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
-const ADS_TYPE_THIRD   = 'Bên thứ ba';
+const ADS_TYPE_OWN     = 'Chủ dự án (đã xác nhận)';
+const ADS_TYPE_MAYBE   = 'Có thể là chủ dự án';
+const ADS_TYPE_THIRD   = 'Đối thủ';
 
-/** v0.45.0: nhóm đối thủ (giao diện ở app/views_adscompare.php). */
+/** v0.45.0: nhóm dự án (giao diện ở app/views_adscompare.php). */
 function ads_group_schema(string $pk, string $tail): array
 {
     return ["CREATE TABLE IF NOT EXISTS ads_groups (id $pk, user_id BIGINT NOT NULL, name VARCHAR(120) NOT NULL, domains TEXT NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)$tail"];
@@ -53,7 +53,7 @@ function ads_schema(string $pk, string $tail): array
         "CREATE TABLE IF NOT EXISTS ads_creatives (id $pk, scan_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, cr_id VARCHAR(40) NOT NULL,
             adv_id VARCHAR(40) NOT NULL, fmt TINYINT NOT NULL DEFAULT 0, first_ts BIGINT NOT NULL DEFAULT 0, last_ts BIGINT NOT NULL DEFAULT 0,
             days INT NOT NULL DEFAULT 0, geo VARCHAR(3000) NOT NULL DEFAULT '', funded VARCHAR(300) NOT NULL DEFAULT '')$tail",
-        // kind: own = đã xác nhận là chính sàn, third = đã xác nhận là bên thứ ba. user_id 0 = danh sách chung (chỉ quản trị viên sửa).
+        // kind: own = đã xác nhận là chủ dự án, third = đã xác nhận là đối thủ. user_id 0 = danh sách chung (chỉ quản trị viên sửa).
         "CREATE TABLE IF NOT EXISTS ads_own (id $pk, user_id BIGINT NOT NULL DEFAULT 0, domain VARCHAR(190) NOT NULL, adv_id VARCHAR(40) NOT NULL,
             kind VARCHAR(8) NOT NULL DEFAULT 'own', note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)$tail",
         // v0.38.0: quốc gia chạy theo bộ lọc vùng của Transparency Center. ads_countries: một dòng mỗi (tên miền, nước có mẫu hoặc
@@ -91,7 +91,7 @@ function ads_indexes(): array
     ];
 }
 
-/** Danh sách chính sàn dùng chung có sẵn (chinh-san.csv). Chạy một lần khi nâng cấp. */
+/** Danh sách chủ dự án dùng chung có sẵn (chinh-san.csv). Chạy một lần khi nâng cấp. */
 function ads_seed(PDO $pdo): void
 {
     $rows = [['foreximf.com', 'AR08228066219874320385', 'PT Quickpro Berjangka Indonesia là pháp nhân của ForexIMF (theo lần quét thử 18/12/2026)']];
@@ -377,7 +377,7 @@ function ads_delete(int $scanId): void
     $pdo->commit();
 }
 
-/* ---------------- phân loại chính sàn / bên thứ ba ---------------- */
+/* ---------------- phân loại chủ dự án / đối thủ ---------------- */
 
 /** Danh sách đã xác nhận của một người (gồm danh sách chung): ["domain|adv" => ['kind' => own|third, 'shared' => bool]]. */
 function ads_marks(int $userId): array
@@ -644,7 +644,7 @@ function ads_excel(array $slices): array
     $scanDate = $dates ? max($dates) : gmdate('Y-m-d');
     $sheets   = [
         'Tổng quan' => ['header' => true, 'freeze' => 'B2', 'filter' => true, 'widths' => [18, 12, 14, 14, 12, 16, 60, 10, 80, 14, 14, 24, 12], 'rows' => array_merge([[
-            'Tên miền', 'Số mẫu quảng cáo', 'Số tài khoản nhà quảng cáo', 'Tài khoản có thể là chính sàn', 'Tài khoản bên thứ ba', 'Tài khoản còn chạy (' . ADS_ACTIVE_DAYS . ' ngày gần đây)',
+            'Tên miền', 'Số mẫu quảng cáo', 'Số tài khoản nhà quảng cáo', 'Tài khoản có thể là chủ dự án', 'Tài khoản đối thủ', 'Tài khoản còn chạy (' . ADS_ACTIVE_DAYS . ' ngày gần đây)',
             'Nước đăng ký của các tài khoản', 'Số quốc gia chạy', 'Quốc gia chạy (số trong ngoặc là số mẫu hiển thị ở nước đó)', 'Mẫu chạy sớm nhất bắt đầu', 'Ngày hiển thị gần nhất',
             'Đã liệt kê đủ mẫu và đủ nước', 'Xem trên Transparency Center',
         ]], $over)],
@@ -666,11 +666,11 @@ function ads_excel(array $slices): array
         ]], $crRows)];
     }
     $sheets['Ghi chú'] = ['boldFirstCol' => true, 'widths' => [32, 120], 'rows' => array_values(array_filter([
-        ['Nguồn', 'Google Ads Transparency Center, mọi thời gian. Quét ngày ' . date('d/m/Y', (int) strtotime($scanDate)) . (count(array_unique($dates)) > 1 ? ' (mỗi tên miền lấy lần quét mới nhất)' : '') . '. Tạo bằng tool.backlinkaz.com, mục Google ADS → Quét nhiều đối thủ'],
+        ['Nguồn', 'Google Ads Transparency Center, mọi thời gian. Quét ngày ' . date('d/m/Y', (int) strtotime($scanDate)) . (count(array_unique($dates)) > 1 ? ' (mỗi tên miền lấy lần quét mới nhất)' : '') . '. Tạo bằng tool.backlinkaz.com, mục Google ADS → Quét dự án'],
         ['Số mẫu quảng cáo', 'Số mẫu (creative) Transparency Center còn lưu cho tên miền ở vùng "Anywhere". Tool cuộn hết danh sách tới trang cuối (trang không còn trang sau), nên đây là số đếm thật, không phải số ước lượng "~2K" Google hiện ở đầu trang'],
         ['Tài khoản nhà quảng cáo', 'Mỗi dòng là một tài khoản Google Ads có quảng cáo trỏ về tên miền'],
         ['Tên pháp nhân, nước đăng ký', 'Lấy từ trang Advertiser Details: Legal name và Based in'],
-        ['Loại', 'Tên tài khoản hoặc pháp nhân chứa thương hiệu sàn thì ghi "Có thể là chính sàn", còn lại là "Bên thứ ba". Tài khoản bạn đã xác nhận trên tool (nút Chính sàn / Bên thứ ba) được ưu tiên: chính sàn ghi "Chính sàn (đã xác nhận)"'],
+        ['Loại', 'Tên tài khoản hoặc pháp nhân chứa thương hiệu dự án thì ghi "Có thể là chủ dự án", còn lại là "Đối thủ". Tài khoản bạn đã xác nhận trên tool (nút Chủ dự án / Đối thủ) được ưu tiên: chủ dự án ghi "Chủ dự án (đã xác nhận)"'],
         ['Ngày bắt đầu, ngày gần nhất', 'Ngày hiển thị đầu tiên và gần nhất của mẫu mà Transparency Center ghi nhận. Dữ liệu chỉ lùi về tới thời điểm Google còn lưu'],
         ['Còn chạy', 'Có ngày hiển thị gần nhất trong ' . ADS_ACTIVE_DAYS . ' ngày trước ngày quét'],
         ['Số ngày có hiển thị', 'Trường số đi kèm mỗi mẫu trong dữ liệu Transparency Center. Tool hiểu là số ngày mẫu thực sự được hiển thị; Google không công bố định nghĩa'],
@@ -720,7 +720,7 @@ function ads_flat(array $slices): array
     foreach ($slices as $sl) {
         foreach ($sl['accounts'] as $x) {
             $out[] = $x + [
-                'loai' => str_contains(mb_strtolower($x['type']), 'chính sàn') ? 'Chính sàn' : 'Bên thứ ba',
+                'loai' => str_contains(mb_strtolower($x['type']), 'chủ dự án') ? 'Chủ dự án' : 'Đối thủ',
                 'con_chay' => $x['act'] > 0 ? 'Còn chạy' : 'Đã ngừng',
                 'nuoc_dk' => $x['country'] !== '' ? $x['country'] : 'Chưa rõ',
             ];

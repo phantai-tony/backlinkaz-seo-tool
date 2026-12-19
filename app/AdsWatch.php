@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
  * Google ADS → Theo dõi tài khoản (v0.40.0).
- * Mỗi tài khoản quảng cáo (mã AR…) được quét lại hằng ngày (ban đêm, giờ Việt Nam) bằng cùng bộ thu thập với Quét nhiều đối thủ, ở chế độ
+ * Mỗi tài khoản quảng cáo (mã AR…) được quét lại hằng ngày (ban đêm, giờ Việt Nam) bằng cùng bộ thu thập với Quét dự án, ở chế độ
  * tài khoản: liệt kê hết mẫu trên trang tài khoản tới trang cuối, rồi số mẫu thật ở từng nước (bộ lọc vùng). Mỗi lần quét lưu một dòng
  * tổng (ads_watch_scans) và số mẫu theo nước (ads_watch_geo). Từng mẫu được giữ một dòng (ads_watch_cr) với lần quét đầu tiên thấy,
  * lần quét gần nhất thấy, và lần quét phát hiện mẫu ngừng chạy, nên so được mẫu mới, mẫu ngừng, mẫu biến mất giữa hai lần quét.

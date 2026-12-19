@@ -78,7 +78,7 @@ final class Catalog
     public static function groups(): array
     {
         return [
-            'ads'     => ['name' => ['vi' => 'Google ADS', 'en' => 'Google Ads'], 'desc' => ['vi' => 'Đối thủ đang chạy quảng cáo Google Ads trỏ về tên miền nào, ở nước nào, từ bao giờ']],
+            'ads'     => ['name' => ['vi' => 'Google ADS', 'en' => 'Google Ads'], 'desc' => ['vi' => 'Dự án nào có bao nhiêu đối thủ chạy quảng cáo Google Ads, chạy ở nước nào, từ bao giờ']],
             'project' => ['name' => ['vi' => 'Quản lý dự án', 'en' => 'Projects'], 'desc' => ['vi' => 'Việc cần làm, content, từ khóa và chỉ số của từng dự án']],
             'audit'   => ['name' => ['vi' => 'Website & audit', 'en' => 'Website & audit'], 'desc' => ['vi' => 'Website của bạn có đủ điều kiện lên Google không, và vì sao']],
             'index'   => ['name' => ['vi' => 'Index & backlink', 'en' => 'Index & backlinks'], 'desc' => ['vi' => 'Backlink đã bàn giao có sống và lên Google chưa']],
@@ -133,8 +133,8 @@ final class Catalog
                 'desc' => ['vi' => 'Quét một website (hoặc bản lưu Wayback khi website đã chết), gom mọi tên miền nó trỏ link ra rồi check hết hạn.']],
             'backlinkimport'=> ['group' => 'domain', 'status' => 'live', 'path' => '/domain-check?new=import', 'name' => ['vi' => 'Nhập file backlink', 'en' => 'Backlink file import'],
                 'desc' => ['vi' => 'Tải file backlink xuất từ Ahrefs, Semrush, Majestic, Search Console: lấy các tên miền trỏ link và check hết hạn.']],
-            'adsrivals'  => ['group' => 'ads', 'status' => 'beta', 'path' => '/ads', 'name' => ['vi' => 'Quét nhiều đối thủ', 'en' => 'Competitor ads scanner'],
-                'desc' => ['vi' => 'Gõ tên miền các sàn, máy chủ tự quét và liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
+            'adsrivals'  => ['group' => 'ads', 'status' => 'beta', 'path' => '/ads', 'name' => ['vi' => 'Quét dự án', 'en' => 'Project ads scanner'],
+                'desc' => ['vi' => 'Gõ tên miền các dự án, máy chủ tự quét và liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
             'adswatch'   => ['group' => 'ads', 'status' => 'beta', 'path' => '/ads/watch', 'name' => ['vi' => 'Theo dõi tài khoản', 'en' => 'Advertiser tracker'],
                 'desc' => ['vi' => 'Theo dõi hằng ngày một tài khoản Google Ads trên Ads Transparency Center: tổng số mẫu theo thời gian, mẫu mới, mẫu ngừng chạy, số mẫu ở từng nước. Miễn phí.']],
             'emailfinder' => ['group' => 'customer', 'status' => 'live', 'path' => '/email-finder', 'name' => ['vi' => 'Tìm email website', 'en' => 'Website email finder'],
