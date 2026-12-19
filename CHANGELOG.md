@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.45.1 (19/12/2026)
+
+**Trang một lần quét có dashboard tổng quan ở đầu trang**, để không phải bấm sang trang khác mới thấy.
+
+- **Lần quét một website** (ví dụ chỉ deriv.com):
+  - 6 ô số liệu: tài khoản (số còn chạy), bên thứ ba (%), mẫu quảng cáo (số còn chạy), quốc gia (nước nhiều nhất), tài khoản mới bắt đầu chạy trong 30 ngày, ngày bắt đầu chạy;
+  - một dòng tình trạng: đủ dữ liệu hay chưa (thiếu nước nào), ngày quét, số lần Google báo 429, nút Quét lại khi chưa đủ;
+  - ba biểu đồ nhỏ cạnh nhau: loại và trạng thái tài khoản, nước đăng ký, 10 nước nhiều mẫu nhất;
+  - bảng 10 tài khoản nhiều mẫu nhất (kèm % số mẫu của website), bảng tô màu tài khoản × nước, thời gian chạy từng tài khoản;
+  - bảng tài khoản và bảng quốc gia đầy đủ ở dưới; bảng tình trạng quét chi tiết thu gọn lại.
+- **Lần quét nhiều website:** đầu trang là bảng so sánh, biểu đồ so sánh và bảng quốc gia × sàn của chính lần quét đó. Mỗi tên miền có link "Dashboard" mở dashboard của website trong lần quét này.
+- Trang chi tiết website dùng chung dashboard mới.
+
 ## v0.45.0 (19/12/2026)
 
 **Quét nhiều đối thủ thành công cụ so sánh các sàn**, kèm trang chi tiết từng website và nhóm đối thủ. Mọi số liệu lấy từ các lần quét đã có, không gửi thêm yêu cầu nào tới Google.

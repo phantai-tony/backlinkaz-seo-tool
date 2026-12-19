@@ -566,16 +566,25 @@ function page_ads_scan(int $id): void
     $sl    = ads_collect(array_map(fn($d) => [$scan, $d['domain']], $doms));
     $flat  = ads_flat($sl);
     $owner = (int) $scan['user_id'] !== (int) $user['id'] ? (string) val('SELECT email FROM users WHERE id = ?', [$scan['user_id']]) : '';
-    $h     = '<div class="kpis"><div><b>' . lc_n(count($doms)) . '</b><span>tên miền</span></div><div><b>' . lc_n(count($flat)) . '</b><span>tài khoản quảng cáo</span></div><div><b>' . lc_n((int) $scan['n_creatives']) . '</b><span>mẫu quảng cáo</span></div>'
+    $one   = count($doms) === 1 && $sl[0]['accounts'];
+    $h     = $one ? '' : '<div class="kpis"><div><b>' . lc_n(count($doms)) . '</b><span>tên miền</span></div><div><b>' . lc_n(count($flat)) . '</b><span>tài khoản quảng cáo</span></div><div><b>' . lc_n((int) $scan['n_creatives']) . '</b><span>mẫu quảng cáo</span></div>'
         . (!empty($scan['geo_mode']) ? '<div><b>' . lc_n(count(array_unique(array_merge([], ...array_map(fn($x) => array_column(array_filter($x['countries'], fn($c) => $c['n'] > 0), 'iso'), $sl))))) . '</b><span>quốc gia có quảng cáo</span></div>'
             : '<div><b>' . lc_n((int) $scan['n_opened']) . '</b><span>mẫu đã mở (' . (int) $scan['per_adv'] . ' mỗi tài khoản)</span></div>') . '<div><b>' . lc_n((int) $scan['err429']) . '</b><span>lần Google báo 429</span></div></div>';
+    if ($one) { // v0.45.1: lần quét một website: dashboard tổng quan ở đầu trang
+        $h .= ads_site_overview($sl[0], $scan, (int) $scan['err429']);
+    } elseif (count($doms) > 1) { // nhiều website: so sánh trước
+        $stats = array_map('ads_site_stats', array_values(array_filter($sl, fn($x) => $x['accounts'])));
+        if ($stats) {
+            $h .= ads_compare_table($stats) . (count($stats) > 1 ? ads_compare_chart($stats) : '') . (array_filter($sl, fn($x) => $x['geo_mode']) ? ads_country_matrix($sl, ads_filters([]), false) : '');
+        }
+    }
     if ($scan['status'] === 'partial') {
         $h .= '<div class="flash warn">Lần quét này dừng giữa chừng: chỉ có các tên miền đã quét xong.</div>';
-    } elseif ($scan['status'] === 'running') { // v0.43.0: kết quả tạm
+    } elseif ($scan['status'] === 'running' && !$one) { // v0.43.0: kết quả tạm
         $h .= '<div class="flash" data-autoreload="20">Kết quả tạm: số mẫu, số tài khoản, tài khoản còn chạy đã đủ cho các tên miền đã liệt kê xong. Tool đang xét tiếp quốc gia (và các tên miền còn lại); trang tự cập nhật.</div>';
     }
     $miss = 0;
-    $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Tổng quan theo tên miền</h2>' . (count($doms) > 1 ? '<span class="hint">Bấm tiêu đề cột để sắp xếp</span>' : '') . '</div><div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tên miền</th><th class="num">Số mẫu</th><th class="num">Tài khoản</th><th class="num">Có thể là chính sàn</th><th class="num">Bên thứ ba</th><th class="num">Còn chạy</th><th data-sort="num">Google báo</th><th data-sort="text">Đủ chưa</th><th data-nosort><span class="sr-only">Xem</span></th></tr></thead><tbody>';
+    $ov   = '<section class="panel flush" id="tinh-trang"><div class="panelhead pad"><h2>' . ($one ? 'Tình trạng quét' : 'Tình trạng quét từng tên miền') . '</h2>' . (count($doms) > 1 ? '<span class="hint">Bấm tiêu đề cột để sắp xếp</span>' : '') . '</div><div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tên miền</th><th class="num">Số mẫu</th><th class="num">Tài khoản</th><th class="num">Có thể là chính sàn</th><th class="num">Bên thứ ba</th><th class="num">Còn chạy</th><th data-sort="num">Google báo</th><th data-sort="text">Đủ chưa</th><th data-nosort><span class="sr-only">Xem</span></th></tr></thead><tbody>';
     foreach ($doms as $i => $d) {
         $accs  = $sl[$i]['accounts'];
         $own   = count(array_filter($accs, fn($x) => $x['type'] !== ADS_TYPE_THIRD));
@@ -584,13 +593,15 @@ function page_ads_scan(int $id): void
         $short = $sl[$i]['geo_mode'] ? ($sl[$i]['list_end'] !== 1 || ($accs && $sl[$i]['geo_end'] !== 1)) : ctype_digit($d['bound_lo']) && (int) $d['creatives'] < (int) $d['bound_lo'];
         $done  = $sl[$i]['geo_mode'] ? ($short ? lc_badge('Chưa đủ', 'warning') . '<small class="cellnote">' . e(ads_complete_text($sl[$i])) . '</small>' : lc_badge('Đủ', 'good')) : '<span class="muted">Bản quét cũ</span>';
         $miss += $short ? 1 : 0;
-        $h    .= '<tr><td><a href="' . e(ads_site_url($d['domain'], $id)) . '"><b>' . e($d['domain']) . '</b></a></td>' . ($accs
+        $ov   .= '<tr><td><a href="' . e(ads_site_url($d['domain'], $id)) . '"><b>' . e($d['domain']) . '</b></a></td>' . ($accs
             ? '<td class="num">' . lc_n((int) $d['creatives']) . '</td><td class="num">' . lc_n(count($accs)) . '</td><td class="num">' . lc_n($own) . '</td><td class="num">' . lc_n(count($accs) - $own) . '</td><td class="num">' . lc_n(count(array_filter($accs, fn($x) => $x['act'] > 0))) . '</td>'
             : '<td colspan="5" class="muted">Không thấy quảng cáo nào trỏ về tên miền này.</td>')
-            . '<td class="nowrap" data-v="' . (ctype_digit((string) $d['bound_lo']) ? (int) $d['bound_lo'] : '') . '">' . e($bound) . (!$sl[$i]['geo_mode'] && $short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td>' . $done . '</td><td class="nowrap"><div class="ads-rowacts">' . ads_rescan_btn([$d['domain']]) . '<a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></div></td></tr>';
+            . '<td class="nowrap" data-v="' . (ctype_digit((string) $d['bound_lo']) ? (int) $d['bound_lo'] : '') . '">' . e($bound) . (!$sl[$i]['geo_mode'] && $short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td>' . $done . '</td><td class="nowrap"><div class="ads-rowacts">' . ($accs && !$one ? '<a href="' . e(ads_site_url($d['domain'], $id)) . '">Dashboard</a>' : '') . ads_rescan_btn([$d['domain']]) . '<a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></div></td></tr>';
     }
-    $h .= '</tbody></table></div></section>';
-    if ($miss && $scan['status'] !== 'running') {
+    $ov .= '</tbody></table></div></section>';
+    // một website: bảng tình trạng (số Google báo, đủ chưa) thu gọn, dòng tình trạng ở dashboard đã nói đủ
+    $h  .= $one ? '<details class="panel flush ads-more" id="tinh-trang"><summary class="pad">Chi tiết tình trạng quét (số Google báo, nước chưa liệt kê đủ)</summary>' . preg_replace(['#^<section class="panel flush" id="tinh-trang"><div class="panelhead pad"><h2>[^<]*</h2>.*?</div>#s', '#</section>$#'], '', $ov) . '</details>' : $ov;
+    if ($miss && $scan['status'] !== 'running' && !$one) {
         $h .= '<div class="flash warn">' . $miss . ' tên miền chưa liệt kê đủ (Google giới hạn giữa chừng, trang không tải hết, hoặc lần quét cũ trước v0.38.0), nên số liệu có thể thiếu. Quét lại tên miền đó ở ô Quét trên máy chủ.</div>';
     }
     // v0.44.0: bảng tài khoản lọc, sắp xếp, chia trang như dashboard
