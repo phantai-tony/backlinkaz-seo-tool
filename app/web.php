@@ -21,6 +21,7 @@ require_once __DIR__ . '/views_projects.php';
 require_once __DIR__ . '/views_projects2.php';
 require_once __DIR__ . '/views_projects3.php';
 require_once __DIR__ . '/views_ads.php';
+require_once __DIR__ . '/views_adswatch.php';
 
 function route(): void
 {
@@ -30,6 +31,10 @@ function route(): void
         $path = '/' . ltrim(substr($path, strlen($base)), '/');
     }
     // API cho extension Chrome (v0.36.0 đến v0.37.0) đã gỡ ở v0.37.1: mọi /api/... trả 410, không mở phiên, không đọc khóa
+    if (str_starts_with($path, '/api/agent/')) { // v0.39.0: máy quét ở nhà, xác thực bằng khóa máy
+        ads_agent_api($path);
+        return;
+    }
     if (str_starts_with($path, '/api/')) {
         api_route($path);
         return;
@@ -73,6 +78,15 @@ function route(): void
         $path === '/ads/scans' => page_ads_scans(),
         $path === '/ads/mark' && $post => do_ads_mark(),
         $path === '/ads/jobs' && $post => do_ads_job_create(),
+        $path === '/ads/watch' && $post => do_ads_watch_add(),
+        $path === '/ads/watch' => page_ads_watch(),
+        (bool) preg_match('#^/ads/watch/(\d+)$#', $path, $m) => page_ads_watch_one((int) $m[1]),
+        (bool) preg_match('#^/ads/watch/(\d+)/scan$#', $path, $m) && $post => do_ads_watch_scan((int) $m[1]),
+        (bool) preg_match('#^/ads/watch/(\d+)/delete$#', $path, $m) && $post => do_ads_watch_delete((int) $m[1]),
+        $path === '/ads/agents' && $post => do_ads_agent_create(),
+        $path === '/ads/agents' => page_ads_agents(),
+        $path === '/ads/agents/download' => do_ads_agent_zip(),
+        (bool) preg_match('#^/ads/agents/(\d+)/revoke$#', $path, $m) && $post => do_ads_agent_revoke((int) $m[1]),
         (bool) preg_match('#^/ads/jobs/(\d+)/stop$#', $path, $m) && $post => do_ads_job_stop((int) $m[1]),
         $path === '/ads/extension' || str_starts_with($path, '/ads/extension/') || $path === '/ads/extension.zip' => page_ads_extension_gone(),
         (bool) preg_match('#^/ads/scans/(\d+)$#', $path, $m) => page_ads_scan((int) $m[1]),

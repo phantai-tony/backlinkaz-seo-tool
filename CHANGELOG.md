@@ -2,6 +2,75 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.40.0 (19/12/2026)
+
+**Chức năng mới: Google ADS → Theo dõi tài khoản.** Theo dõi hằng ngày số lượng quảng cáo của từng tài khoản Google Ads (mã AR…).
+
+- **Thêm tài khoản** theo một trong hai cách:
+  - dán mã AR… hoặc link trang tài khoản trên Transparency Center, nhiều dòng một lúc;
+  - bấm nút **Theo dõi** ở bảng tài khoản của Quét nhiều đối thủ (tài khoản đã theo dõi thì nút ghi "Đang theo dõi").
+  Mỗi người theo dõi tối đa 50 tài khoản.
+- **Lịch quét:** tài khoản vừa thêm được quét ngay, sau đó mỗi ngày một lần từ 1 giờ sáng giờ Việt Nam. Bấm **Quét ngay** để quét thêm bất cứ lúc nào.
+- **Mỗi lần quét làm gì:**
+  - liệt kê hết mẫu trên trang tài khoản tới trang cuối, kể cả tài khoản hàng chục nghìn mẫu;
+  - xét 250 nước bằng bộ lọc vùng, ra số mẫu thật ở từng nước.
+- **Trang một tài khoản có:**
+  - tổng mẫu, số mẫu còn chạy 7 ngày và số nước, kèm chênh lệch so với lần trước;
+  - biểu đồ tổng mẫu và mẫu còn chạy qua các lần quét;
+  - **mẫu mới** so với lần trước, **mẫu ngừng chạy** (lần trước còn chạy, lần này 7 ngày không hiển thị), số mẫu biến mất khỏi Transparency Center;
+  - quốc gia chạy kèm chênh lệch theo nước, lịch sử các lần quét, và cho biết lần quét đã đủ hay chưa.
+- **Hàng đợi:** dùng chung với Quét nhiều đối thủ; lần quét tên miền luôn được chạy trước lần quét theo dõi. Máy chủ bị Google giới hạn thì lần quét theo dõi cũng chuyển sang máy ở nhà. Bảng lần quét ở trang Quét nhiều đối thủ chỉ hiện lần quét tên miền.
+- **Quyền:** mỗi người chỉ thấy tài khoản mình theo dõi, quản trị viên thấy hết. Bỏ theo dõi thì xóa luôn các lần quét của tài khoản đó.
+- **Bộ thu thập 2.2.0:** thêm chế độ tài khoản. Bộ nhớ trình duyệt được ghi tối đa 3 giây một lần, để chạy được tài khoản lớn.
+- **Cơ sở dữ liệu:** schema 43, thêm bảng `ads_watch`, `ads_watch_scans`, `ads_watch_geo`, `ads_watch_cr` và cột `ads_jobs.kind`, `ads_jobs.watch_id`.
+
+## v0.39.0 (19/12/2026)
+
+**Máy ở nhà quét tiếp khi máy chủ bị Google giới hạn.**
+
+- Mỗi lần quét vẫn chạy trên máy chủ trước. Có hai trường hợp chuyển sang máy ở nhà: Google báo 429 liên tục, hoặc trang Transparency Center không tải được trên máy chủ. Khi đó:
+  - Các tên miền đã quét xong được lưu như trước.
+  - Các tên miền còn lại thành một lần quét mới, gắn nhãn "Máy ở nhà", chờ máy ở nhà nhận.
+  - Chưa có máy ở nhà nào thì giữ như cũ: báo "Google giới hạn".
+- Trang mới **Google ADS → Quét nhiều đối thủ → Máy ở nhà**, chỉ quản trị viên mở được:
+  - tạo khóa máy (chỉ hiện một lần; tool chỉ lưu bản băm);
+  - thu hồi khóa;
+  - xem lần cuối máy hỏi việc;
+  - tải bộ cài `backlinkaz-agent-v1.0.0.zip`.
+- Bộ cài cho Windows gồm `bz-agent.mjs` (Node.js 22 trở lên, không cần gói nào), `cai-dat.cmd`, `go-cai-dat.cmd`, `chay-an.vbs`, `HUONG-DAN.txt`.
+  - Chương trình hỏi tool mỗi 30 giây.
+  - Có việc thì mở Chrome hoặc Edge chạy ngầm bằng hồ sơ riêng, nạp đúng bộ thu thập mà máy chủ dùng, gửi tiến độ và kết quả lên tool.
+  - `cai-dat.cmd` đặt chương trình tự chạy ngầm mỗi khi đăng nhập Windows.
+- Ô "Quét trên máy chủ" ghi máy ở nhà đang kết nối hay không.
+  - Lần quét trên máy ở nhà dừng được như lần quét trên máy chủ.
+  - Máy ở nhà 5 phút không báo gì thì lần quét được xếp lại hàng một lần.
+- API mới `/api/agent/...`, xác thực bằng khóa máy. Các `/api/...` khác vẫn trả 410.
+- Logic theo dõi một lần quét (lưu kết quả, dừng, xin phần đã xong, không tiến triển, quá giờ) dùng chung cho máy chủ và máy ở nhà.
+- Cơ sở dữ liệu: schema 42, thêm bảng `ads_agents` và các cột `ads_jobs.runner`, `agent_id`, `parent_id`, `rstate`.
+
+## v0.38.1 (19/12/2026)
+
+**Quét nhanh hơn nhiều, số liệu vẫn chính xác như v0.38.0.**
+
+- Transparency Center là ứng dụng một trang. Sau lần tải đầu, bộ thu thập đổi nước và đổi trang tài khoản ngay trong trang đang mở, giống khi bấm ô chọn nước. Mỗi lần đổi chỉ cần một yêu cầu, khoảng 0,5 giây, thay vì tải lại cả trang mất vài giây.
+- Đổi trong trang không được thì tự tải lại cả trang như cũ.
+- Đã thử trên Chrome thật với deriv.com: đổi qua 8 nước mất 4,8 giây; đổi sang trang tài khoản khoảng 1 giây mỗi tài khoản. Kenya liệt kê được 289 mẫu.
+- Thời gian ước tính: khoảng 3–4 phút một tên miền nhỏ, 5–8 phút với sàn nhiều quảng cáo (v0.38.0 ước 20–30 phút).
+- Hai lần đổi trang cách nhau ít nhất 0,5 giây. Một lần quét tối đa 6 giờ.
+
+## v0.38.0 (19/12/2026)
+
+**Quét nhiều đối thủ lấy đủ mẫu và quốc gia chạy chính xác theo từng nước.** Trước đây deriv.com chỉ ra 160 mẫu, 45 tài khoản; thực tế Transparency Center có 1.113 mẫu, 115 tài khoản.
+
+- **Sửa lỗi liệt kê thiếu mẫu.** Transparency Center chỉ tải thêm 40 mẫu khi trang được cuộn từ trên xuống chạm đáy. Bản trước cứ đặt trang ở đáy, nên dừng sau vài trang (160 mẫu). Bộ thu thập giờ kéo lên một đoạn rồi mới cuộn xuống đáy, và chỉ coi là đủ khi trang cuối không còn trang sau. Đã thử trên Chrome thật với deriv.com: đủ 1.113 mẫu.
+- **Bỏ việc mở mẫu.** Ô "Số mẫu mở mỗi tài khoản" và cột "Bên trả tiền" không còn. Tổng số mẫu, số tài khoản, số mẫu của từng tài khoản, định dạng, ngày bắt đầu và ngày gần nhất, tài khoản còn chạy (7 ngày) đều lấy từ danh sách mẫu, nên chính xác khi danh sách đủ. Tên pháp nhân, nước đăng ký, tổng quảng cáo lấy từ trang của từng tài khoản.
+- **Quốc gia chạy chính xác.** Với mỗi tên miền, tool liệt kê lại danh sách mẫu với bộ lọc vùng của Transparency Center cho từng nước (250 nước và vùng lãnh thổ), tới trang cuối. Kết quả là số mẫu thật hiển thị ở mỗi nước, cho tên miền và cho từng tài khoản. Trước đây chỉ biết quốc gia của vài mẫu đã mở.
+- **Biết chắc số liệu đã đủ hay chưa.** Trang một lần quét có cột "Đủ chưa" và bảng **Quốc gia chạy**; Excel có cột "Đã liệt kê đủ mẫu và đủ nước". Google giới hạn giữa chừng hoặc trang không tải hết thì ghi "Chưa" kèm nước nào thiếu.
+- **Excel:** trang "Mẫu quảng cáo đã mở" thay bằng trang **Quốc gia chạy** (tên miền, quốc gia, số mẫu, số tài khoản, số Google báo, đã liệt kê đủ). Thêm cột "Số quốc gia chạy". Lần quét cũ vẫn xuất được như trước.
+- Thời gian: khoảng 20 đến 30 phút một tên miền (lâu hơn với sàn nhiều quảng cáo), vì phải xét từng nước. Mở trang cách nhau ít nhất 2 giây; gặp 429 thì nghỉ 30 giây rồi làm lại, không tính là lỗi. Một lần quét tối đa 12 giờ (trước là 6).
+- Sửa: hết giờ hoặc không tiến triển thì tiến trình nền dừng bộ thu thập rồi lưu các tên miền đã quét xong (trước đây có thể không lưu).
+- Cơ sở dữ liệu: schema 41, thêm bảng `ads_countries`, `ads_geo` và cột `ads_scans.geo_mode`, `ads_domains.list_end`, `ads_domains.geo_end`.
+
 ## v0.37.1 (19/12/2026)
 
 **Gỡ hẳn extension Chrome quét quảng cáo.** Quét nhiều đối thủ chỉ còn chạy trên máy chủ (ô Quét trên máy chủ ở trang Google ADS → Quét nhiều đối thủ).
