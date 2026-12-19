@@ -2,6 +2,19 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.41.0 (19/12/2026)
+
+- **Thu gọn menu bên trái** để màn hình rộng hơn: nút ở góc trên của menu, cạnh chữ BacklinkAZ.
+  - Khi thu gọn, menu chỉ còn cột biểu tượng rộng 68 px; đưa chuột vào biểu tượng thì hiện tên mục.
+  - Bấm nút lần nữa để mở rộng lại.
+- Tool nhớ lựa chọn bằng cookie `side` trong 1 năm, nên các trang sau không bị nhấp nháy.
+- Chỉ áp dụng trên máy tính. Trên điện thoại, menu vẫn mở và đóng bằng nút ở thanh trên như cũ.
+- Nút đọc được bằng trình đọc màn hình (`aria-expanded`, `aria-controls`); tên mục vẫn có trong trang khi menu thu gọn.
+
+## v0.40.3 (19/12/2026)
+
+- Bộ cài máy ở nhà 1.0.2 (`backlinkaz-agent-v1.0.2.zip`): dán khóa xong, `cai-dat.cmd` xóa dòng khóa khỏi màn hình và chỉ để lại 8 ký tự đầu, tránh lộ khóa khi chụp màn hình.
+
 ## v0.40.2 (19/12/2026)
 
 - Bộ cài máy ở nhà 1.0.1 (`backlinkaz-agent-v1.0.1.zip`):

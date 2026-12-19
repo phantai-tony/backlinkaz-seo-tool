@@ -1029,7 +1029,7 @@ function ads_job_run(array $job): void
 
 /* ---------------- máy ở nhà (v0.39.0) ---------------- */
 
-const ADS_AGENT_VERSION = '1.0.1';
+const ADS_AGENT_VERSION = '1.0.2';
 const ADS_AGENT_ONLINE  = 180; // máy ở nhà hỏi việc mỗi 30 giây; 3 phút không thấy là coi như tắt
 
 function ads_agent_count(): int
