@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const TOOL = process.env.BZ_TOOL || '__TOOL_ORIGIN__';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.BZ_AGENT_DIR || (platform() === 'win32' ? join(process.env.LOCALAPPDATA || homedir(), 'BacklinkAZ-Agent') : join(homedir(), '.backlinkaz-agent'));
