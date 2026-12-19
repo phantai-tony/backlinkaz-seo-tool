@@ -130,6 +130,12 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.36.2
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu.
+
+Sau đó cập nhật extension lên 1.0.1 trên từng máy đang dùng: trang Google ADS → Quét nhiều đối thủ → Cài extension → Tải extension (zip), giải nén **đè lên thư mục cũ**, mở `chrome://extensions` và bấm nút tải lại (mũi tên vòng) ở thẻ extension. Khóa đã lưu trong extension vẫn giữ.
+
 ## Nâng cấp lên v0.36.1
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.1: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu. Công cụ quét quảng cáo nằm ở menu **Google ADS → Quét nhiều đối thủ**.

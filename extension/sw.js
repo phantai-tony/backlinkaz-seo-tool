@@ -15,7 +15,7 @@ async function upload(payload) {
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) {
       await chrome.storage.local.remove('unsent');
-      await setUpload({ state: 'ok', runId: payload.runId, url: j.url, accounts: j.accounts, creatives: j.creatives, opened: j.opened, partial: payload.status === 'partial' });
+      await setUpload({ state: 'ok', runId: payload.runId, url: j.url, accounts: j.accounts, creatives: j.creatives, opened: j.opened, partial: payload.status === 'partial', latest: j.extension || '' });
       return { ok: true };
     }
     await setUpload({ state: 'error', runId: payload.runId, msg: j.error || ('Tool trả lỗi ' + r.status) });

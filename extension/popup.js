@@ -14,9 +14,19 @@ async function atcTab() {
   return tabs[0] || null;
 }
 
-/** Gửi lệnh cho tab Transparency Center; chưa có tab thì mở tab mới và để lệnh chờ sẵn. */
+const WIN = { width: 1200, height: 860 };
+/** Đưa tab Transparency Center ra cửa sổ riêng và hiện lên: tab bị ẩn thì Chrome gần như dừng nó. */
+async function showAtc(tab) {
+  const same = await chrome.tabs.query({ windowId: tab.windowId });
+  if (same.length > 1) { await chrome.windows.create(Object.assign({ tabId: tab.id, focused: true }, WIN)); return; }
+  await chrome.windows.update(tab.windowId, { focused: true, state: 'normal' });
+  await chrome.tabs.update(tab.id, { active: true });
+}
+
+/** Gửi lệnh cho tab Transparency Center; chưa có tab thì mở cửa sổ riêng và để lệnh chờ sẵn. */
 async function command(m) {
   const tab = await atcTab();
+  if (tab && (m.cmd === 'start' || m.cmd === 'resume')) await showAtc(tab).catch(() => {});
   if (tab) {
     try { await chrome.tabs.sendMessage(tab.id, m); return true; } catch (e) {
       // tab mở từ trước khi cài extension: tải lại để extension vào được trang, lệnh chờ sẵn
@@ -26,7 +36,7 @@ async function command(m) {
     }
   }
   await chrome.storage.local.set({ pending: { msg: m, at: Date.now() } });
-  await chrome.tabs.create({ url: ATC + '/?region=anywhere', active: true });
+  await chrome.windows.create(Object.assign({ url: ATC + '/?region=anywhere', focused: true }, WIN));
   return true;
 }
 
@@ -73,6 +83,7 @@ $('go').addEventListener('click', async () => {
 $('stop').addEventListener('click', () => command({ cmd: 'stop' }));
 $('resume').addEventListener('click', () => command({ cmd: 'resume' }));
 $('partial').addEventListener('click', () => command({ cmd: 'partial' }));
+$('focus').addEventListener('click', async () => { const tab = await atcTab(); if (tab) showAtc(tab); });
 $('up-retry').addEventListener('click', async () => { $('up-retry').disabled = true; await chrome.runtime.sendMessage({ type: 'retry' }); $('up-retry').disabled = false; });
 
 const PHASE = { idle: 'Chờ', list: 'Đang liệt kê mẫu quảng cáo', detail: 'Đang mở mẫu để lấy quốc gia', finished: 'Đã quét xong', stopped: 'Đã dừng', blocked: 'Google đang giới hạn', error: 'Có lỗi' };
@@ -91,12 +102,16 @@ function render(st, at, up) {
     if (st.cur && RUNNING.includes(st.phase)) {
       const n = (st.mau || {})[st.cur] || 0, b = (st.bound || {})[st.cur] || [];
       line += ': ' + st.cur + ' (' + n + ' mẫu' + (b[0] ? ', Google báo ' + (b[0] === b[1] || !b[1] ? b[0] : b[0] + '–' + b[1]) : '') + ')';
-      if (st.phase === 'detail' && st.prog) line += ', tài khoản ' + st.prog.i + '/' + st.prog.n;
+      if (st.phase === 'detail' && st.prog && st.prog.plan) {
+        const left = Math.max(0, st.prog.plan - st.prog.did), min = Math.ceil(left * 9 / 60);
+        line += ', tài khoản ' + st.prog.i + '/' + st.prog.n + ', mẫu ' + st.prog.did + '/' + st.prog.plan + (left ? ', còn khoảng ' + min + ' phút cho sàn này' : '');
+      }
     }
+    if (st.paused || (live && st.hidden)) line = 'Tạm dừng: cửa sổ Transparency Center đang bị ẩn hoặc thu nhỏ. ' + line;
     if (stale) line = 'Tab Transparency Center không phản hồi (đã đóng?). Bấm Tiếp tục để mở lại và quét tiếp.';
     $('prog-line').textContent = line;
     let frac = done / total;
-    if (st.phase === 'detail' && st.prog) frac += (st.prog.i / st.prog.n) * 0.7 / total + 0.3 / total;
+    if (st.phase === 'detail' && st.prog && st.prog.plan) frac += (st.prog.did / st.prog.plan) * 0.7 / total + 0.3 / total;
     else if (st.phase === 'list') frac += 0.1 / total;
     if (st.phase === 'finished') frac = 1;
     $('prog-bar').style.width = Math.round(Math.min(1, frac) * 100) + '%';
@@ -106,7 +121,8 @@ function render(st, at, up) {
       li.textContent = d + ': ' + ((st.done || []).includes(d) ? 'xong, ' + (n || 0) + ' mẫu' : d === st.cur ? 'đang quét' : 'chờ');
       return li;
     }));
-    msg($('prog-msg'), (st.msg || '') + (st.loi429 ? (st.msg ? ' ' : '') + 'Google đã báo 429: ' + st.loi429 + ' lần.' : ''), st.phase === 'blocked' || st.phase === 'error' ? 'err' : '');
+    msg($('prog-msg'), (st.msg || '') + (st.loi429 ? (st.msg ? ' ' : '') + 'Google đã báo 429: ' + st.loi429 + ' lần.' : ''), st.phase === 'blocked' || st.phase === 'error' || st.paused ? 'err' : '');
+    $('focus').hidden = !(live && !stale);
     $('prog-log').textContent = (st.log || []).join('\n');
   }
   $('up-box').hidden = !up;
@@ -116,6 +132,8 @@ function render(st, at, up) {
     $('up-open').hidden = up.state !== 'ok' || !up.url;
     if (up.url && up.url.startsWith(TOOL + '/')) $('up-open').href = up.url;
     $('up-retry').hidden = up.state !== 'error';
+    $('up-new').hidden = !(up.latest && up.latest !== chrome.runtime.getManifest().version);
+    if (up.latest) $('up-new').textContent = 'Tool đã có extension bản ' + up.latest + ' (bạn đang dùng ' + chrome.runtime.getManifest().version + '). Tải lại ở trang Cài extension, giải nén đè thư mục cũ rồi bấm tải lại ở chrome://extensions.';
   }
 }
 
