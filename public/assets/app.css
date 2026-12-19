@@ -1203,11 +1203,6 @@ details.pj-editbox>summary{cursor:pointer}
 .ads-rowacts{display:flex;gap:12px;align-items:center}
 .ads-rowacts form{margin:0}
 .ads-doms{min-width:200px}
-.ads-keyform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
-.ads-keyform label{flex:1 1 240px;max-width:360px;margin:0}
-.ads-keys{margin-top:8px}
-.ads-newkey{border-color:#b5dcc3;background:var(--ok-bg)}
-.ads-newkey input{font-family:ui-monospace,Menlo,Consolas,monospace}
 .plain-ol{padding-left:22px;margin:8px 0}
 .plain-ol li{margin:4px 0}
 @media (max-width:640px){

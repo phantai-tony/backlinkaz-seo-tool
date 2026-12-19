@@ -2,9 +2,9 @@
 /**
  * Quét quảng cáo đối thủ (v0.36.0).
  *
- * Phần quét chạy trong Chrome của người dùng (extension trong thư mục extension/): extension mở Google Ads Transparency
- * Center, chỉ nghe phản hồi mà chính trang tải về (SearchCreatives, GetAdvertiserById, GetCreativeById), rồi gửi kết quả
- * về POST /api/ads/scans kèm khóa extension của người dùng. Máy chủ không gọi Transparency Center.
+ * Từ v0.37.1 quét chỉ chạy trên máy chủ: bin/ads-worker.php mở Google Ads Transparency Center bằng Chrome không giao diện
+ * và nạp app/ads-collector.js vào trang. Bộ thu thập chỉ nghe phản hồi mà chính trang tải về (SearchCreatives,
+ * GetAdvertiserById, GetCreativeById). Extension Chrome và API nhận kết quả (v0.36.0 đến v0.37.0) đã gỡ.
  *
  * Dữ liệu gửi lên là các dòng như atc-collector.js (phân cách bằng |):
  *   T|thời điểm quét (unix)
@@ -12,7 +12,7 @@
  *   O|tên miền|mã mẫu|mã TK|định dạng|bắt đầu|gần nhất|số ngày hiển thị        (mẫu đã mở)
  *   A|mã TK|tên TK|tên pháp nhân|đã xác minh(0/1)|nước đăng ký(ISO-2)|tổng QC từ|tổng QC đến
  *   D|mã mẫu|mã TK|mã vùng Google (2000 + mã số ISO, cách nhau dấu phẩy)|bên trả tiền
- *   B|tên miền|Google báo từ|đến                                          (thêm ở extension: số mẫu Google báo)
+ *   B|tên miền|Google báo từ|đến                                          (thêm ở tool: số mẫu Google báo)
  * Báo cáo Excel giữ đúng mẫu 4 trang của tao-bao-cao.py.
  */
 declare(strict_types=1);
@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_EXT_VERSION  = '1.0.1';
+const ADS_COLLECTOR_VERSION = '1.0.1'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
 const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';
@@ -54,9 +54,6 @@ function ads_schema(string $pk, string $tail): array
         "CREATE TABLE IF NOT EXISTS ads_jobs (id $pk, user_id BIGINT NOT NULL, domains VARCHAR(2000) NOT NULL, per_adv INT NOT NULL DEFAULT 3,
             status VARCHAR(12) NOT NULL DEFAULT 'queued', stop_req TINYINT NOT NULL DEFAULT 0, progress TEXT NULL, msg VARCHAR(500) NOT NULL DEFAULT '',
             scan_id BIGINT NULL, created_at DATETIME NOT NULL, started_at DATETIME NULL, finished_at DATETIME NULL, beat_at DATETIME NULL)$tail",
-        // Khóa cho extension: chỉ lưu bản băm SHA-256; khóa thật chỉ hiện một lần lúc tạo.
-        "CREATE TABLE IF NOT EXISTS api_keys (id $pk, user_id BIGINT NOT NULL, name VARCHAR(100) NOT NULL DEFAULT '', prefix VARCHAR(16) NOT NULL DEFAULT '',
-            key_hash CHAR(64) NOT NULL, scope VARCHAR(20) NOT NULL DEFAULT 'ads', created_at DATETIME NOT NULL, last_used_at DATETIME NULL, revoked_at DATETIME NULL)$tail",
     ];
 }
 
@@ -70,8 +67,6 @@ function ads_indexes(): array
         'ads_adv_scan' => 'CREATE INDEX ads_adv_scan ON ads_advertisers (scan_id, adv_id)',
         'ads_cr_scan' => 'CREATE INDEX ads_cr_scan ON ads_creatives (scan_id, adv_id)',
         'ads_own_key' => 'CREATE UNIQUE INDEX ads_own_key ON ads_own (user_id, domain, adv_id)',
-        'api_keys_hash' => 'CREATE UNIQUE INDEX api_keys_hash ON api_keys (key_hash)',
-        'api_keys_user' => 'CREATE INDEX api_keys_user ON api_keys (user_id)',
         'ads_jobs_status' => 'CREATE INDEX ads_jobs_status ON ads_jobs (status, id)',
         'ads_jobs_user' => 'CREATE INDEX ads_jobs_user ON ads_jobs (user_id, id)',
     ];
@@ -115,33 +110,6 @@ function ads_can_delete(array $scan, array $user): bool
     return (int) $scan['user_id'] === (int) $user['id'] || !empty($user['is_admin']);
 }
 
-/* ---------------- khóa extension ---------------- */
-
-/** Tạo khóa mới cho người dùng; trả về khóa thật (chỉ hiện lần này). */
-function api_key_create(int $userId, string $name): string
-{
-    $key = 'bzk_' . bin2hex(random_bytes(20));
-    q('INSERT INTO api_keys (user_id, name, prefix, key_hash, scope, created_at) VALUES (?,?,?,?,?,?)', [$userId, short($name !== '' ? $name : 'Extension', 100), substr($key, 0, 10), hash('sha256', $key), 'ads', now()]);
-    return $key;
-}
-
-/** Người dùng của một khóa còn hiệu lực, hoặc null. */
-function api_key_user(string $key): ?array
-{
-    if (!preg_match('/^bzk_[a-f0-9]{40}$/', $key)) {
-        return null;
-    }
-    $k = row('SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL', [hash('sha256', $key)]);
-    if (!$k) {
-        return null;
-    }
-    $u = row('SELECT * FROM users WHERE id = ?', [(int) $k['user_id']]);
-    if ($u) {
-        q('UPDATE api_keys SET last_used_at = ? WHERE id = ?', [now(), $k['id']]);
-    }
-    return $u ?: null;
-}
-
 /* ---------------- tên nước ---------------- */
 
 function ads_ct(): array
@@ -167,7 +135,7 @@ function ads_geo(string $gid): string
     return $iso ? ads_country($iso) : 'Mã vùng ' . $gid;
 }
 
-/* ---------------- nhận dữ liệu từ extension ---------------- */
+/* ---------------- nhận dữ liệu từ bộ thu thập ---------------- */
 
 function ads_norm_domain(string $d): string
 {
@@ -563,7 +531,7 @@ function ads_excel(array $slices): array
             ['Còn chạy', 'Có ngày hiển thị gần nhất trong ' . ADS_ACTIVE_DAYS . ' ngày trước ngày quét'],
             ['Số ngày có hiển thị', 'Trường số đi kèm mỗi mẫu trong dữ liệu Transparency Center. Tool hiểu là số ngày mẫu thực sự được hiển thị; Google không công bố định nghĩa'],
             ['Quốc gia chạy', 'Lấy từ danh sách vùng của từng mẫu đã mở. Lần quét này mở ' . $nOpen . ' mẫu: với mỗi tài khoản, mẫu mới nhất, rồi mẫu đang chạy và mẫu chạy lâu nhất (số mẫu mỗi tài khoản đặt khi quét). Mẫu chưa mở thì chưa biết nước, nên danh sách quốc gia có thể thiếu'],
-            ['Giới hạn tốc độ', 'Transparency Center trả lỗi 429 (quá nhiều yêu cầu) khi mở mẫu quá nhanh, nên extension mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi gặp lỗi'],
+            ['Giới hạn tốc độ', 'Transparency Center trả lỗi 429 (quá nhiều yêu cầu) khi mở mẫu quá nhanh, nên tool mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi gặp lỗi'],
             ['Nội dung mẫu quảng cáo', 'Transparency Center hiển thị mẫu dưới dạng ảnh, không có chữ để chép ra bảng. Bấm "Mở" ở cột cuối để xem từng mẫu'],
             ['Tổng số quảng cáo của tài khoản', 'Khoảng số quảng cáo của tài khoản trên mọi tên miền. Số lớn và nhiều tên miền khác nhau thường là agency hoặc affiliate'],
         ]],
@@ -620,9 +588,9 @@ function ads_flat(array $slices): array
 
 
 /* ---------------- quét trên máy chủ (v0.37.0) ----------------
- * Không cần extension: tiến trình nền bin/ads-worker.php mở Chrome không giao diện (lớp Chrome trong app/Render.php,
- * điều khiển qua đường ống, chạy dưới tài khoản không có quyền khi cron là root), nạp đúng extension/collector.js vào trang
- * Transparency Center, giao tên miền rồi đọc tiến độ và kết quả. Cách lấy dữ liệu giữ nguyên như extension: chỉ nghe phản hồi
+ * Tiến trình nền bin/ads-worker.php mở Chrome không giao diện (lớp Chrome trong app/Render.php,
+ * điều khiển qua đường ống, chạy dưới tài khoản không có quyền khi cron là root), nạp app/ads-collector.js vào trang
+ * Transparency Center, giao tên miền rồi đọc tiến độ và kết quả. Cách lấy dữ liệu: chỉ nghe phản hồi
  * trang tự tải về, không đọc token, không tự gửi RPC; 1 mẫu mỗi 7 đến 10 giây; Google giới hạn liên tục thì dừng.
  * Chrome giữ nguyên dấu hiệu "HeadlessChrome", không giả làm trình duyệt người dùng. Mỗi lúc chỉ một lần quét.
  */
@@ -764,7 +732,7 @@ function ads_page_script(): string
 {
     $atc   = ads_atc_origin();
     $speed = $atc === ADS_ATC ? 1 : max(1, min(50, (int) cfg('ads_test_speed', 1)));
-    $src   = strtr((string) file_get_contents(APP_ROOT . '/extension/collector.js'), ['__EXT_VERSION__' => ADS_EXT_VERSION, '__SPEED__' => (string) $speed]);
+    $src   = strtr((string) file_get_contents(__DIR__ . '/ads-collector.js'), ['__COLLECTOR_VERSION__' => ADS_COLLECTOR_VERSION, '__SPEED__' => (string) $speed]);
     return "if (window.top === window) {\n(function () { window.__bzSrv = { status: null, result: null }; window.addEventListener('message', function (ev) {"
         . " if (ev.source !== window || !ev.data || ev.data.__bz !== 'evt') return; if (ev.data.kind === 'status') window.__bzSrv.status = ev.data.status;"
         . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
@@ -828,7 +796,7 @@ function ads_job_run(array $job): void
             // kết quả
             if (!empty($srv['result']) && is_array($srv['result'])) {
                 $res = $srv['result'];
-                [$scan, $err] = ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => 'máy chủ ' . ADS_EXT_VERSION]));
+                [$scan, $err] = ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => 'máy chủ ' . ADS_COLLECTOR_VERSION]));
                 ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "sent", runId: ' . json_encode((string) ($res['runId'] ?? '')) . '}, location.origin), true');
                 $phase = (string) ($st['phase'] ?? '');
                 if (!$scan) {

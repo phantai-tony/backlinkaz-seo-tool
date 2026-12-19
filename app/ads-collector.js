@@ -2,10 +2,11 @@
 // Dựa trên atc-collector.js phiên bản 5: mỗi bước tải một trang ATC trong khung (iframe) cùng tên miền, vá XMLHttpRequest
 // của khung trước khi tải, rồi chỉ đọc phản hồi mà chính trang tự tải về (SearchCreatives, GetAdvertiserById, GetCreativeById).
 // Không tự gửi yêu cầu tới Google, không đọc token. Chạy ở "MAIN world" để nhìn thấy XMLHttpRequest của trang;
-// nói chuyện với extension qua window.postMessage (bridge.js). Trạng thái giữ trong localStorage nên tab tải lại vẫn quét tiếp.
+// báo trạng thái và kết quả qua window.postMessage; tiến trình nền bin/ads-worker.php nghe các tin này (xem ads_page_script trong
+// app/AdsScan.php). Từ v0.37.1 chỉ chạy trên máy chủ (extension Chrome đã gỡ). Trạng thái giữ trong localStorage nên tab tải lại vẫn quét tiếp.
 (() => {
   if (window.__bzAtc) return;
-  const VERSION = '__EXT_VERSION__';
+  const VERSION = '__COLLECTOR_VERSION__';
   const SPEED = Math.max(1, Number('__SPEED__') || 1); // luôn 1 với Transparency Center thật; chỉ trang giả lập để thử mới nhanh hơn
   const KEY = 'bzAtcScanV1', LOCK = 'bzAtcLock';
   const COOL = 30000 / SPEED;      // nghỉ 30 giây khi Google báo 429
@@ -30,7 +31,7 @@
   class Blocked extends Error {}
   const check = () => { if (S.stopReq) throw new Stop('dừng'); };
 
-  // ---- nói chuyện với bridge.js ----
+  // ---- báo trạng thái, kết quả cho tiến trình nền ----
   function status() {
     return { version: VERSION, runId: S.runId, phase: S.phase, cur: S.cur, req: S.req, queue: S.queue, done: S.done, perAdv: S.perAdv,
       mau: Object.fromEntries(Object.entries(S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.Cbound, tk: Object.keys(S.A).length,
@@ -273,7 +274,7 @@
   }
 
   window.__bzAtc = { version: VERSION };
-  // tab tải lại giữa chừng: quét tiếp; quét xong mà chưa chuyển kết quả cho extension thì chuyển lại
+  // tab tải lại giữa chừng: quét tiếp; quét xong mà chưa chuyển kết quả thì chuyển lại
   setInterval(() => { if (!running && S.phase === 'finished' && S.runId && S.sent !== S.runId) sendResult('finished'); }, 5000);
   window.addEventListener('load', () => {
     post();

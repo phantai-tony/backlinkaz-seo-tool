@@ -132,7 +132,7 @@ final class Catalog
             'backlinkimport'=> ['group' => 'domain', 'status' => 'live', 'path' => '/domain-check?new=import', 'name' => ['vi' => 'Nhập file backlink', 'en' => 'Backlink file import'],
                 'desc' => ['vi' => 'Tải file backlink xuất từ Ahrefs, Semrush, Majestic, Search Console: lấy các tên miền trỏ link và check hết hạn.']],
             'adsrivals'  => ['group' => 'ads', 'status' => 'beta', 'path' => '/ads', 'name' => ['vi' => 'Quét nhiều đối thủ', 'en' => 'Competitor ads scanner'],
-                'desc' => ['vi' => 'Gõ tên miền các sàn, extension Chrome liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
+                'desc' => ['vi' => 'Gõ tên miền các sàn, máy chủ tự quét và liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
             'emailfinder' => ['group' => 'customer', 'status' => 'live', 'path' => '/email-finder', 'name' => ['vi' => 'Tìm email website', 'en' => 'Website email finder'],
                 'desc' => ['vi' => 'Nhập danh sách website, tìm email, số điện thoại, Facebook / Zalo công khai ở footer và trang liên hệ, giới thiệu.']],
             'mapscan'     => ['group' => 'customer', 'status' => 'live', 'path' => '/maps', 'needs' => 'gm', 'name' => ['vi' => 'Quét Google Maps', 'en' => 'Google Maps scanner'],

@@ -29,7 +29,7 @@ function route(): void
     if ($base !== '' && $base !== '/' && str_starts_with($path, $base)) {
         $path = '/' . ltrim(substr($path, strlen($base)), '/');
     }
-    // v0.36.0: API cho extension Chrome: xác thực bằng khóa, không mở phiên đăng nhập, không CSRF
+    // API cho extension Chrome (v0.36.0 đến v0.37.0) đã gỡ ở v0.37.1: mọi /api/... trả 410, không mở phiên, không đọc khóa
     if (str_starts_with($path, '/api/')) {
         api_route($path);
         return;
@@ -74,10 +74,7 @@ function route(): void
         $path === '/ads/mark' && $post => do_ads_mark(),
         $path === '/ads/jobs' && $post => do_ads_job_create(),
         (bool) preg_match('#^/ads/jobs/(\d+)/stop$#', $path, $m) && $post => do_ads_job_stop((int) $m[1]),
-        $path === '/ads/extension' => page_ads_extension(),
-        $path === '/ads/extension.zip' => do_ads_extension_zip(),
-        $path === '/ads/extension/key' && $post => do_ads_key_create(),
-        (bool) preg_match('#^/ads/extension/key/(\d+)/revoke$#', $path, $m) && $post => do_ads_key_revoke((int) $m[1]),
+        $path === '/ads/extension' || str_starts_with($path, '/ads/extension/') || $path === '/ads/extension.zip' => page_ads_extension_gone(),
         (bool) preg_match('#^/ads/scans/(\d+)$#', $path, $m) => page_ads_scan((int) $m[1]),
         (bool) preg_match('#^/ads/scans/(\d+)/export$#', $path, $m) => do_ads_scan_export((int) $m[1]),
         (bool) preg_match('#^/ads/scans/(\d+)/delete$#', $path, $m) && $post => do_ads_scan_delete((int) $m[1]),
