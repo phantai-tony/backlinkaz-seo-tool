@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_COLLECTOR_VERSION = '2.0.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
+const ADS_COLLECTOR_VERSION = '2.1.0'; // bản bộ thu thập app/ads-collector.js, ghi vào cột ext_version của lần quét
 const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';
@@ -719,7 +719,7 @@ function ads_flat(array $slices): array
  * Chrome giữ nguyên dấu hiệu "HeadlessChrome", không giả làm trình duyệt người dùng. Mỗi lúc chỉ một lần quét.
  */
 const ADS_JOB_ACTIVE   = ['queued', 'running'];
-const ADS_JOB_MAX_HRS  = 12;   // một lần quét tối đa 12 giờ (từ v0.38.0 mỗi tên miền xét khoảng 250 nước)
+const ADS_JOB_MAX_HRS  = 6;    // một lần quét tối đa 6 giờ
 const ADS_JOB_IDLE_MIN = 15;   // 15 phút không có tiến triển nào thì dừng
 const ADS_JOB_PER_USER = 5;    // mỗi người tối đa 5 lần quét đang chờ / đang chạy
 
@@ -784,7 +784,7 @@ function ads_job_line(array $job): string
         $left  = max(0, (int) ($pr['n'] ?? 0) - (int) ($pr['i'] ?? 0));
         $line .= ': ' . $cur . ' có ' . $n . ' mẫu; đang xét quốc gia ' . (int) ($pr['i'] ?? 0) . '/' . (int) ($pr['n'] ?? 0)
             . (!empty($pr['iso']) ? ' (' . ads_country((string) $pr['iso']) . ')' : '') . ', đã thấy ' . (int) ($pr['found'] ?? 0) . ' nước có quảng cáo'
-            . ($left ? ', còn khoảng ' . max(1, (int) ceil($left * 4 / 60)) . ' phút cho tên miền này' : '');
+            . ($left ? ', còn khoảng ' . max(1, (int) ceil($left / 60)) . ' phút cho tên miền này' : '');
     } else {
         $line .= ': ' . (string) ($p['phase'] ?? '');
     }

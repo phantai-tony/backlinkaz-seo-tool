@@ -2,6 +2,16 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.38.1 (19/12/2026)
+
+**Quét nhanh hơn nhiều, số liệu vẫn chính xác như v0.38.0.**
+
+- Transparency Center là ứng dụng một trang. Sau lần tải đầu, bộ thu thập đổi nước và đổi trang tài khoản ngay trong trang đang mở, giống khi bấm ô chọn nước. Mỗi lần đổi chỉ cần một yêu cầu, khoảng 0,5 giây, thay vì tải lại cả trang mất vài giây.
+- Đổi trong trang không được thì tự tải lại cả trang như cũ.
+- Đã thử trên Chrome thật với deriv.com: đổi qua 8 nước mất 4,8 giây; đổi sang trang tài khoản khoảng 1 giây mỗi tài khoản. Kenya liệt kê được 289 mẫu.
+- Thời gian ước tính: khoảng 3–4 phút một tên miền nhỏ, 5–8 phút với sàn nhiều quảng cáo (v0.38.0 ước 20–30 phút).
+- Hai lần đổi trang cách nhau ít nhất 0,5 giây. Một lần quét tối đa 6 giờ.
+
 ## v0.38.0 (19/12/2026)
 
 **Quét nhiều đối thủ lấy đủ mẫu và quốc gia chạy chính xác theo từng nước.** Trước đây deriv.com chỉ ra 160 mẫu, 45 tài khoản; thực tế Transparency Center có 1.113 mẫu, 115 tài khoản.

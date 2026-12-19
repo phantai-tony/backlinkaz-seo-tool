@@ -8,6 +8,9 @@
 //      dừng khi phản hồi cuối không còn mã trang sau (trường "2") → biết chắc đã đủ;
 //   2. mở trang từng tài khoản: tên pháp nhân, nước đăng ký, tổng số quảng cáo;
 //   3. liệt kê lại theo từng nước (bộ lọc vùng của ATC, khoảng 250 nước): số mẫu thật ở mỗi nước, của tên miền và của từng tài khoản.
+// v0.38.1: ATC là ứng dụng một trang. Sau lần tải đầu, bộ thu thập đổi trang (nước, tài khoản) ngay trong khung bằng history.pushState
+// và sự kiện popstate, như khi bấm chọn nước: mỗi lần đổi chỉ một yêu cầu SearchCreatives (khoảng 0,5 giây) thay vì tải lại cả trang.
+// Đổi không được (trang không phản hồi) thì tải lại cả trang như trước.
 (() => {
   if (window.__bzAtc) return;
   const VERSION = '__COLLECTOR_VERSION__';
@@ -17,13 +20,14 @@
   const KEY = 'bzAtcScanV2';
   const COOL = 30000 / SPEED;      // nghỉ 30 giây khi Google báo 429
   const MAX_COOL = 5;              // 5 lần nghỉ liên tiếp mà chưa có phản hồi tốt: dừng, quét lại sau
-  const GAP = 2000;                // tối thiểu 2 giây giữa hai lần mở trang
-  const STALE = 8;                 // 8 lần cuộn liền không có trang mẫu mới (khoảng 50 giây): coi như trang không tải thêm
+  const GAP = 2000;                // tối thiểu 2 giây giữa hai lần tải lại cả trang
+  const SOFT_GAP = 500;            // tối thiểu 0,5 giây giữa hai lần đổi trang trong khung
+  const STALE = 6;                 // 6 lần cuộn liền không có trang mẫu mới (khoảng 40 giây): coi như trang không tải thêm
   const w = ms => new Promise(r => setTimeout(r, ms / SPEED));
   const fresh = () => ({ runId: '', req: [], queue: [], done: [], phase: 'idle', cur: null, C: {}, Cb: {}, A: {}, R: {}, Rb: {}, gi: {}, ai: {},
     log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '' });
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
-  let running = false, last429 = 0, lastOpen = 0;
+  let running = false, last429 = 0, lastOpen = 0, lastSoft = 0;
   const RC = {};                   // phản hồi SearchCreatives theo "tên miền|nước": số trang đã nhận, mã trang sau của trang cuối
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; } };
   const log = m => { S.log.push(new Date().toLocaleTimeString('vi-VN', { hour12: false }) + ' ' + m); if (S.log.length > 60) S.log.shift(); save(); post(); };
@@ -115,6 +119,20 @@
     f.src = path;
     return f;
   }
+  // đổi trang ngay trong khung đang mở (ứng dụng một trang); không có khung thì tải cả trang
+  async function go(path, hard) {
+    const f = document.getElementById('bz-atc-frame');
+    let win = null; try { win = f && f.contentWindow; if (win && !win.location.href.startsWith(location.origin)) win = null; } catch (e) { win = null; }
+    if (hard || !win) return openFrame(path);
+    const gap = lastSoft + SOFT_GAP / SPEED - Date.now(); if (gap > 0) await new Promise(r => setTimeout(r, gap));
+    lastSoft = Date.now();
+    try {
+      try { win.scrollTo(0, 0); } catch (e) {}
+      win.history.pushState({}, '', path);
+      win.dispatchEvent(new win.PopStateEvent('popstate', { state: {} }));
+    } catch (e) { return openFrame(path); }
+    return f;
+  }
   // chờ tới khi cond() đúng, Google báo 429, hoặc hết giờ; trả về 'ok' | '429' | 'timeout'
   async function until(cond, ms) {
     const t0 = Date.now(), end = t0 + ms / SPEED;
@@ -140,15 +158,17 @@
     const k = dom + '|' + iso;
     const path = '/?region=' + (iso === '*' ? 'anywhere' : iso) + '&domain=' + encodeURIComponent(dom);
     // thử lại khi trang không phản hồi hoặc không tải hết (tối đa 3 lần); lần gặp 429 không tính, cool() tự dừng khi Google giới hạn liên tục
+    let hard = false;
     for (let fails = 0; fails < 3;) {
       check();
       await cool();
       if (iso === '*') S.C[dom] = {}; else { (S.R[dom] = S.R[dom] || {})[iso] = {}; }
       delete RC[k];
-      const f = await openFrame(path);
-      const r = await until(() => RC[k], 25000);
+      const f = await go(path, hard);
+      const r = await until(() => RC[k], hard ? 25000 : 10000);
       if (r !== 'ok') {
         if (r === '429') { log(tag + ': Google báo 429, thử lại'); continue; }
+        if (!hard) { hard = true; continue; } // đổi trong khung không được: tải lại cả trang
         if (++fails < 3) log(tag + ': trang không phản hồi, thử lại');
         continue;
       }
@@ -170,7 +190,7 @@
         if (iso === '*') { S.prog = { phase: 'list', n: Object.keys(S.C[dom] || {}).length }; post(); }
       }
       if (!RC[k].tok) return true;
-      fails++;
+      fails++; hard = true;
       log(tag + ': trang không tải thêm mẫu' + (hit ? ' sau khi Google báo 429' : '') + (fails < 3 ? ', liệt kê lại' : ''));
     }
     return false;
@@ -195,8 +215,8 @@
       S.prog = { phase: 'adv', i: i + 1, n: advs.length }; post();
       for (let t = 0; t < 3 && !(S.A[adv] && S.A[adv].got); t++) {
         await cool();
-        await openFrame('/advertiser/' + adv + '?region=anywhere');
-        const r = await until(() => S.A[adv] && S.A[adv].got, 15000);
+        await go('/advertiser/' + adv + '?region=anywhere', t > 0);
+        const r = await until(() => S.A[adv] && S.A[adv].got, t > 0 ? 15000 : 8000);
         if (r === 'ok') await until(() => S.A[adv].lo !== undefined, 3000);
       }
       S.ai[dom] = i + 1; save();
