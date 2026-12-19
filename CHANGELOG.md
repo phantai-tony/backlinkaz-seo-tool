@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.40.3 (19/12/2026)
+
+- Bộ cài máy ở nhà 1.0.2 (`backlinkaz-agent-v1.0.2.zip`): dán khóa xong, `cai-dat.cmd` xóa dòng khóa khỏi màn hình và chỉ để lại 8 ký tự đầu, tránh lộ khóa khi chụp màn hình.
+
 ## v0.40.2 (19/12/2026)
 
 - Bộ cài máy ở nhà 1.0.1 (`backlinkaz-agent-v1.0.1.zip`):

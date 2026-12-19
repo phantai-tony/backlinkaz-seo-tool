@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const TOOL = process.env.BZ_TOOL || '__TOOL_ORIGIN__';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.BZ_AGENT_DIR || (platform() === 'win32' ? join(process.env.LOCALAPPDATA || homedir(), 'BacklinkAZ-Agent') : join(homedir(), '.backlinkaz-agent'));
@@ -142,6 +142,8 @@ async function setup() {
   console.log('Dán khóa máy (bắt đầu bằng bza_, tạo ở Google ADS → Máy ở nhà), rồi Enter:');
   const key = (await rl.question('> ')).trim();
   rl.close();
+  // xóa dòng vừa dán khỏi màn hình, chỉ để lại vài ký tự đầu (tránh lộ khóa khi chụp màn hình)
+  if (process.stdout.isTTY) process.stdout.write('\x1b[1A\x1b[2K\r> ' + key.slice(0, 8) + '… (đã ẩn)\n');
   if (!/^bza_[0-9a-f]{40}$/.test(key)) { console.log('Khóa không đúng dạng.'); process.exit(1); }
   writeFileSync(CONF, JSON.stringify({ key }, null, 2), { mode: 0o600 });
   try {
