@@ -1,6 +1,6 @@
 <?php
 /**
- * Quét quảng cáo đối thủ (v0.36.0): dashboard, các lần quét, một lần quét, cài extension, API cho extension.
+ * Google ADS → Quét nhiều đối thủ (v0.36.0, đổi tên ở v0.36.1): dashboard, các lần quét, một lần quét, cài extension, API cho extension.
  * Quyền: mỗi người chỉ thấy lần quét của mình; quản trị viên thấy và xóa được mọi lần quét.
  */
 declare(strict_types=1);
@@ -15,7 +15,7 @@ const ADS_SORTS = [
 
 function ads_render(string $title, string $body, array $crumbs = [], string $sub = '', string $actions = ''): void
 {
-    render($title, $body, ['nav' => 'adsrivals', 'tool' => 'adsrivals', 'crumbs' => array_merge([['Tên miền', '/tools']], $crumbs), 'actions' => $actions,
+    render($title, $body, ['nav' => 'adsrivals', 'tool' => 'adsrivals', 'crumbs' => array_merge([['Google ADS', '/tools']], $crumbs), 'actions' => $actions,
         'sub' => $sub !== '' ? $sub : '<p class="sub">Tài khoản Google Ads đang chạy quảng cáo trỏ về tên miền các sàn, lấy từ Google Ads Transparency Center qua extension Chrome.</p>']);
 }
 
@@ -110,7 +110,7 @@ function page_ads(): void
         $h = '<section class="panel ads-empty"><h2>Chưa có lần quét nào</h2><p>Quét chạy trong Chrome của bạn bằng extension của tool, không chạy trên máy chủ. Các bước:</p><ol class="plain-ol">'
             . '<li>Tạo khóa và tải extension ở trang <a href="' . e(url('/ads/extension')) . '">Cài extension</a>.</li><li>Mở extension, dán khóa, gõ tên miền sàn (ví dụ deriv.com) rồi bấm Quét.</li>'
             . '<li>Quét xong, kết quả tự gửi về đây: dashboard, bảng tài khoản và file Excel 4 trang.</li></ol><p><a class="btn" href="' . e(url('/ads/extension')) . '">Cài extension</a></p></section>';
-        ads_render('Quảng cáo đối thủ', $h, [], '', $acts);
+        ads_render('Quét nhiều đối thủ', $h, [], '', $acts);
         return;
     }
 
@@ -168,7 +168,7 @@ function page_ads(): void
         . ads_table($slice, $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
     $h .= '<details class="panel ads-notes"><summary>Cách đọc số liệu</summary><p>Nguồn là Google Ads Transparency Center, vùng "Anywhere", mọi thời gian. Mỗi sàn lấy lần quét mới nhất' . ($admin ? ' (trong phạm vi người quét đang chọn)' : ' của bạn') . '; ngày quét hiện khi rê chuột vào cột Sàn. "Còn chạy" là có mẫu hiển thị trong 7 ngày trước ngày quét. Quốc gia chỉ lấy từ các mẫu đã mở (vài mẫu mỗi tài khoản), nên có thể thiếu nước. "Loại" do tool đoán theo tên tài khoản, cộng các tài khoản đã xác nhận là chính sàn hoặc bên thứ ba.</p></details>';
-    ads_render('Quảng cáo đối thủ', $h, [], '', $acts);
+    ads_render('Quét nhiều đối thủ', $h, [], '', $acts);
 }
 
 /** Bảng tài khoản (dashboard và trang một lần quét). $sortable: tiêu đề cột là nút sắp xếp. */
@@ -365,7 +365,7 @@ function page_ads_scans(): void
         $h .= '<tr><td colspan="' . ($admin ? 8 : 7) . '" class="muted">Chưa có lần quét nào. Cài extension ở trang <a href="' . e(url('/ads/extension')) . '">Cài extension</a> rồi bấm Quét.</td></tr>';
     }
     $h .= '</tbody></table></div></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/ads/scans', $p > 1 ? ['p' => $p] : []));
-    ads_render('Các lần quét', $h, [['Quảng cáo đối thủ', '/ads']], '<p class="sub">' . ($admin ? 'Lần quét của mọi người (bạn là quản trị viên).' : 'Lần quét của bạn. Mỗi lần quét do extension gửi về.') . '</p>',
+    ads_render('Các lần quét', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">' . ($admin ? 'Lần quét của mọi người (bạn là quản trị viên).' : 'Lần quét của bạn. Mỗi lần quét do extension gửi về.') . '</p>',
         '<a class="btn quiet" href="' . e(url('/ads/extension')) . '">Cài extension</a>');
 }
 
@@ -412,7 +412,7 @@ function page_ads_scan(int $id): void
     $h .= '</tbody></table></div></details>';
     $acts = '<a class="btn" href="' . e(url('/ads/scans/' . $id . '/export')) . '">Tải Excel</a>'
         . (ads_can_delete($scan, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $id . '/delete')) . '" class="inline" data-confirm="Xóa lần quét này cùng toàn bộ kết quả? Không hoàn tác được.">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lần quét</button></form>' : '');
-    ads_render('Lần quét ' . lc_dt($scan['scanned_at'], 'd/m/Y H:i'), $h, [['Quảng cáo đối thủ', '/ads'], ['Các lần quét', '/ads/scans']],
+    ads_render('Lần quét ' . lc_dt($scan['scanned_at'], 'd/m/Y H:i'), $h, [['Quét nhiều đối thủ', '/ads'], ['Các lần quét', '/ads/scans']],
         '<p class="sub">' . e($scan['domains']) . ($owner !== '' ? ' · người quét ' . e($owner) : '') . '</p>', $acts);
 }
 
@@ -529,9 +529,9 @@ function page_ads_extension(?string $newKey = null): void
         . '<li>Mở extension, dán khóa vào ô <b>Khóa</b>, bấm Lưu (chỉ làm một lần).</li>'
         . '<li>Gõ tên miền sàn, mỗi dòng một tên miền (ví dụ <code>deriv.com</code>), chọn số mẫu mở mỗi tài khoản (mặc định 3), bấm <b>Quét</b>. Extension tự mở tab Transparency Center.</li>'
         . '<li>Giữ tab Transparency Center mở cho tới khi xong. Extension mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi Google báo 429; Google báo 429 liên tiếp nhiều lần thì extension dừng và báo quét lại sau.</li>'
-        . '<li>Xong, kết quả tự gửi về trang <a href="' . e(url('/ads')) . '">Quảng cáo đối thủ</a>. Bấm Dừng giữa chừng thì có thể gửi phần đã quét xong.</li></ol>'
+        . '<li>Xong, kết quả tự gửi về trang <a href="' . e(url('/ads')) . '">Quét nhiều đối thủ</a>. Bấm Dừng giữa chừng thì có thể gửi phần đã quét xong.</li></ol>'
         . '<p class="hint">Extension chỉ đọc dữ liệu mà trang Transparency Center tự tải về trong Chrome của bạn, không tự gửi yêu cầu tới Google và không đọc token đăng nhập. Máy chủ của tool không gọi Transparency Center.</p></div></li></ol>';
-    ads_render('Cài extension', $h, [['Quảng cáo đối thủ', '/ads']], '<p class="sub">Quét chạy trong Chrome của bạn; tool chỉ nhận kết quả.</p>');
+    ads_render('Cài extension', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">Quét chạy trong Chrome của bạn; tool chỉ nhận kết quả.</p>');
 }
 
 function do_ads_key_create(): void

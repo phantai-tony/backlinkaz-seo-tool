@@ -31,6 +31,7 @@ final class Catalog
         'kw'      => ['#6d28d9', '#f1ebfd'],
         'content' => ['#b45309', '#fdf1dc'],
         'domain'  => ['#0f766e', '#e0f2f1'],
+        'ads'     => ['#c2410c', '#fdeee6'],
         'customer'=> ['#be185d', '#fce7f3'],
         'report'  => ['#334766', '#eef1f6'],
     ];
@@ -81,6 +82,7 @@ final class Catalog
             'kw'      => ['name' => ['vi' => 'Từ khóa', 'en' => 'Keywords'], 'desc' => ['vi' => 'Chọn từ khóa và theo dõi vị trí']],
             'content' => ['name' => ['vi' => 'Content', 'en' => 'Content'], 'desc' => ['vi' => 'Viết và tối ưu bài theo từ khóa']],
             'domain'  => ['name' => ['vi' => 'Tên miền', 'en' => 'Domains'], 'desc' => ['vi' => 'Tìm tên miền hết hạn để đăng ký']],
+            'ads'     => ['name' => ['vi' => 'Google ADS', 'en' => 'Google Ads'], 'desc' => ['vi' => 'Đối thủ đang chạy quảng cáo Google Ads trỏ về tên miền nào, ở nước nào, từ bao giờ']],
             'customer'=> ['name' => ['vi' => 'Khách hàng', 'en' => 'Customers'], 'desc' => ['vi' => 'Tìm thông tin liên hệ để chăm sóc khách hàng']],
             'report'  => ['name' => ['vi' => 'Báo cáo', 'en' => 'Reports'], 'desc' => ['vi' => 'Gửi kết quả cho khách']],
         ];
@@ -121,8 +123,6 @@ final class Catalog
                 'desc' => ['vi' => 'Ước tính số website thật trỏ link về (RD chất lượng) và điểm uy tín của bất kỳ tên miền nào, từ dữ liệu mở Common Crawl, miễn phí.']],
             'domainmetrics' => ['group' => 'domain', 'status' => 'live', 'path' => '/domain-metrics', 'name' => ['vi' => 'Phân tích tên miền', 'en' => 'Domain metrics'],
                 'desc' => ['vi' => 'Dán danh sách tên miền đối thủ, lấy số ref domain, backlink, điểm uy tín và traffic tự nhiên ước tính từ SE Ranking (cần API key).']],
-            'adsrivals'  => ['group' => 'domain', 'status' => 'beta', 'path' => '/ads', 'name' => ['vi' => 'Quảng cáo đối thủ', 'en' => 'Competitor ads'],
-                'desc' => ['vi' => 'Gõ tên miền sàn, extension Chrome liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
             'domainwatch' => ['group' => 'domain', 'status' => 'live', 'path' => '/domain-watch', 'name' => ['vi' => 'Domain theo dõi', 'en' => 'Domain watchlist'],
                 'desc' => ['vi' => 'Xếp các tên miền có chỉ số tốt vào từng lô theo dõi (Sport, Finance…), kèm ghi chú; tự tra lại để biết tên nào sắp hết hạn, đã hết hạn, sắp bị xóa hoặc đăng ký được.']],
             'waybackrestore' => ['group' => 'domain', 'status' => 'live', 'path' => '/wayback-restore', 'name' => ['vi' => 'Khôi phục web từ Wayback', 'en' => 'Wayback site restore'],
@@ -131,6 +131,8 @@ final class Catalog
                 'desc' => ['vi' => 'Quét một website (hoặc bản lưu Wayback khi website đã chết), gom mọi tên miền nó trỏ link ra rồi check hết hạn.']],
             'backlinkimport'=> ['group' => 'domain', 'status' => 'live', 'path' => '/domain-check?new=import', 'name' => ['vi' => 'Nhập file backlink', 'en' => 'Backlink file import'],
                 'desc' => ['vi' => 'Tải file backlink xuất từ Ahrefs, Semrush, Majestic, Search Console: lấy các tên miền trỏ link và check hết hạn.']],
+            'adsrivals'  => ['group' => 'ads', 'status' => 'beta', 'path' => '/ads', 'name' => ['vi' => 'Quét nhiều đối thủ', 'en' => 'Competitor ads scanner'],
+                'desc' => ['vi' => 'Gõ tên miền các sàn, extension Chrome liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về đó (từ Ads Transparency Center): quốc gia chạy, thời gian chạy, còn chạy hay đã ngừng; dashboard so sánh và Excel 4 trang. Miễn phí.']],
             'emailfinder' => ['group' => 'customer', 'status' => 'live', 'path' => '/email-finder', 'name' => ['vi' => 'Tìm email website', 'en' => 'Website email finder'],
                 'desc' => ['vi' => 'Nhập danh sách website, tìm email, số điện thoại, Facebook / Zalo công khai ở footer và trang liên hệ, giới thiệu.']],
             'mapscan'     => ['group' => 'customer', 'status' => 'live', 'path' => '/maps', 'needs' => 'gm', 'name' => ['vi' => 'Quét Google Maps', 'en' => 'Google Maps scanner'],

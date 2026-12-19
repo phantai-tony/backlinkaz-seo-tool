@@ -2,6 +2,10 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.36.1 (19/12/2026)
+
+- Menu có nhóm mới **Google ADS** (sau nhóm Tên miền). Công cụ quét quảng cáo của bản 0.36.0 chuyển vào nhóm này và đổi tên thành **Quét nhiều đối thủ**: menu bên trái, trang Tất cả công cụ, ô tìm kiếm, tiêu đề và đường dẫn vị trí của các trang `/ads`. Đường dẫn, dữ liệu và extension giữ nguyên, không cần cài lại extension.
+
 ## v0.36.0 (19/12/2026)
 
 Công cụ mới **Quảng cáo đối thủ** (nhóm Tên miền, đường dẫn `/ads`): gõ tên miền sàn, liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về tên miền đó, lấy từ Google Ads Transparency Center. Miễn phí.
