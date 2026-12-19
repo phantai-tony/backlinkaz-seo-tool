@@ -2,6 +2,15 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.47.2 (19/12/2026)
+
+**Sửa lỗi:** Theo dõi tài khoản báo "0 mẫu, Đủ" trong khi trang Transparency Center hiện quảng cáo (ví dụ AR09023091947996184577 có 1 mẫu).
+
+- Nguyên nhân: Google đôi khi trả danh sách mẫu rỗng ({}) ở lần tải đầu dù tài khoản có quảng cáo. Bộ thu thập coi một phản hồi rỗng, không có trang sau, là "đã liệt kê hết", nên ghi 0 mẫu và Đủ.
+- Bộ thu thập 2.4.0: danh sách "Anywhere" rỗng thì nghỉ 5 giây, tải lại cả trang rồi xét lại. Tên miền được xét lại 1 lần, tài khoản theo dõi 2 lần. Tài khoản theo dõi vẫn rỗng sau 3 lần thì dừng và báo rõ lý do, không ghi lần quét 0 mẫu; có máy ở nhà thì việc chuyển sang máy đó như khi bị giới hạn. Nhật ký ghi các khóa bộ lọc của yêu cầu để chẩn đoán.
+- Máy chủ: lần quét theo dõi không có mẫu nào không bao giờ được ghi "Đủ", và không tính mẫu biến mất.
+- Tên miền thật sự không có quảng cáo vẫn quét xong như trước, chỉ chậm thêm một lần tải lại trang (khoảng 7 giây).
+
 ## v0.47.1 (19/12/2026)
 
 **Cột Số ngày chạy** (tính từ ngày bắt đầu sớm nhất đến ngày hiển thị gần nhất, gồm cả hai ngày) thêm vào:

@@ -160,6 +160,10 @@ function ads_watch_store(array $job, array $payload, string $who): array
     if (!$W && !$V['end']) {
         return [null, 'Không liệt kê được mẫu nào'];
     }
+    if (!$W) {
+        // v0.47.2: danh sách rỗng không được tính là "đủ" (Google có lúc trả rỗng dù tài khoản có quảng cáo); không đếm mẫu biến mất
+        $V['end'] = 0;
+    }
     $T    = $T ?: time();
     $prev = row('SELECT * FROM ads_watch_scans WHERE watch_id = ? ORDER BY id DESC LIMIT 1', [$w['id']]);
     $prevT = $prev ? (int) strtotime($prev['scanned_at'] . ' UTC') : 0;
