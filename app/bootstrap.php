@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.44.0';
-const APP_SCHEMA  = 44;
+const APP_VERSION = '0.45.0';
+const APP_SCHEMA  = 45;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -174,7 +174,7 @@ function db_migrate(PDO $pdo): void
     // Schema 37: Trợ lý AI
     $tables = array_merge($tables, ai_schema($pk, $tail));
     // Schema 38 (v0.36.0): Quét quảng cáo đối thủ (app/AdsScan.php); schema 39: hàng đợi quét trên máy chủ
-    $tables = array_merge($tables, ads_schema($pk, $tail), ads_watch_schema($pk, $tail));
+    $tables = array_merge($tables, ads_schema($pk, $tail), ads_watch_schema($pk, $tail), ads_group_schema($pk, $tail)); // schema 45: nhóm đối thủ
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
@@ -299,6 +299,7 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
+        'ads_groups_user' => 'CREATE INDEX ads_groups_user ON ads_groups (user_id)',
     ] + ads_indexes() + ads_watch_indexes() + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {

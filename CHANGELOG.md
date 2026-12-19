@@ -2,6 +2,35 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.45.0 (19/12/2026)
+
+**Quét nhiều đối thủ thành công cụ so sánh các sàn**, kèm trang chi tiết từng website và nhóm đối thủ. Mọi số liệu lấy từ các lần quét đã có, không gửi thêm yêu cầu nào tới Google.
+
+- **Dashboard Quét nhiều đối thủ** (`/ads`), xếp lại theo thứ tự đọc để quyết định có chạy ads hay không:
+  - **Phạm vi so sánh:** chọn một nhóm đối thủ hoặc tất cả sàn đã quét. Khi các sàn được quét cách nhau từ 3 ngày trở lên thì có ghi chú.
+  - **Ô tổng:** số sàn đang so, tài khoản quảng cáo (không đếm trùng), tài khoản còn chạy, quốc gia có quảng cáo, tài khoản chạy cho nhiều sàn. Một dòng nêu sàn nhiều và ít quảng cáo nhất.
+  - **So sánh đối thủ:** mỗi sàn một dòng gồm ngày quét, số mẫu, mẫu còn chạy, tài khoản, tài khoản còn chạy, bên thứ ba (kèm %), số quốc gia, 3 nước nhiều mẫu nhất, ngày bắt đầu chạy, đủ dữ liệu chưa. Bấm tiêu đề cột để sắp xếp.
+  - **Biểu đồ so sánh:** đổi chỉ số bằng nút (số mẫu, mẫu còn chạy, tài khoản, tài khoản còn chạy, bên thứ ba, quốc gia); cột tự xếp lại.
+  - **Quốc gia × sàn:** bảng tô màu, mỗi ô là số mẫu của một sàn ở một nước. Có thêm "Số đối thủ có mặt" và "Tổng mẫu", xếp nước cạnh tranh nhất lên đầu. Hiện 30 nước, còn lại mở thêm.
+  - **Xem theo một nước:** các sàn xếp theo số mẫu ở nước đó, và các tài khoản có mẫu ở đó.
+  - **Tài khoản chạy cho nhiều sàn:** affiliate, IB hoặc agency có mẫu trỏ về từ hai sàn trở lên.
+  - **Tất cả tài khoản:** bảng tài khoản, bộ lọc và Excel như trước. Bộ lọc giờ chỉ áp dụng cho bảng này, không đổi các phần so sánh ở trên.
+  - Bỏ hai biểu đồ cũ (số tài khoản theo sàn, 15 nước gộp mọi sàn). Dòng thời gian các tài khoản chuyển sang trang chi tiết website.
+- **Trang chi tiết website** (`/ads/site?d=tên-miền`), mở bằng cách bấm tên sàn ở mọi bảng:
+  - ô tổng: tài khoản, còn chạy, bên thứ ba, số mẫu (còn chạy), số quốc gia, ngày bắt đầu chạy;
+  - biểu đồ tài khoản theo loại và trạng thái, biểu đồ nước đăng ký tài khoản;
+  - biểu đồ quốc gia chạy (20 nước nhiều mẫu nhất);
+  - **Quốc gia chạy của từng tài khoản:** bảng tô màu 40 tài khoản nhiều mẫu nhất × 12 nước nhiều mẫu nhất;
+  - **Thời gian chạy của từng tài khoản:** vạch từ ngày bắt đầu đến ngày hiển thị gần nhất, tối đa 150 tài khoản;
+  - bảng Quốc gia chạy và bảng tài khoản (lọc, sắp xếp, tải Excel);
+  - các lần quét của website, xem lại được từng lần.
+- **Nhóm đối thủ** (`/ads/groups`):
+  - tạo, sửa, xóa nhóm, tối đa 30 sàn mỗi nhóm và 50 nhóm mỗi người;
+  - nút "Xem so sánh" mở dashboard chỉ với các sàn trong nhóm, và Tải Excel cũng theo nhóm;
+  - "Quét lại cả nhóm" quét các sàn cùng lúc để so cùng thời điểm, và nhắc khi có sàn trong nhóm chưa quét;
+  - nhóm là của từng người; quản trị viên thấy mọi nhóm.
+- Cơ sở dữ liệu lên schema 45 (bảng `ads_groups`).
+
 ## v0.44.0 (19/12/2026)
 
 **Lọc và sắp xếp kết quả quét Google Ads.**

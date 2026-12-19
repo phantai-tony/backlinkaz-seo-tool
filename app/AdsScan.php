@@ -28,6 +28,12 @@ const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';
 
+/** v0.45.0: nhóm đối thủ (giao diện ở app/views_adscompare.php). */
+function ads_group_schema(string $pk, string $tail): array
+{
+    return ["CREATE TABLE IF NOT EXISTS ads_groups (id $pk, user_id BIGINT NOT NULL, name VARCHAR(120) NOT NULL, domains TEXT NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)$tail"];
+}
+
 function ads_schema(string $pk, string $tail): array
 {
     return [

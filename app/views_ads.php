@@ -36,6 +36,8 @@ function ads_filters(array $src): array
     }
     $f['ngay'] = in_array((int) ($src['ngay'] ?? 0), [0, 30, 90, 180, 365], true) ? (int) ($src['ngay'] ?? 0) : 0;
     $f['u']    = max(0, (int) ($src['u'] ?? 0));
+    $f['nhom'] = max(0, (int) ($src['nhom'] ?? 0)); // v0.45.0: nhóm đối thủ
+    $f['xn']   = preg_match('/^[A-Z]{2}$/', (string) ($src['xn'] ?? '')) ? (string) $src['xn'] : ''; // v0.45.0: xem theo một nước
     $f['sort'] = isset(ADS_SORTS[$src['sort'] ?? '']) ? (string) $src['sort'] : 'so_mau';
     $f['dir']  = in_array($src['dir'] ?? '', ['asc', 'desc'], true) ? (string) $src['dir'] : ADS_SORTS[$f['sort']][1];
     return $f;
@@ -47,7 +49,7 @@ function ads_query(array $f, array $over = []): array
     $q = array_merge($f, $over);
     $o = [];
     foreach ($q as $k => $v) {
-        if ($v === null || $v === '' || ($k === 'ngay' && (int) $v === 0) || ($k === 'u' && (int) $v === 0) || ($k === 'p' && (int) $v <= 1)
+        if ($v === null || $v === '' || ($k === 'ngay' && (int) $v === 0) || (($k === 'u' || $k === 'nhom') && (int) $v === 0) || ($k === 'p' && (int) $v <= 1)
             || ($k === 'sort' && $v === 'so_mau' && ($q['dir'] ?? 'desc') === 'desc') || ($k === 'dir' && ($q['sort'] ?? 'so_mau') === 'so_mau' && $v === 'desc')) {
             continue;
         }
@@ -85,8 +87,11 @@ function ads_sort(array $rows, string $key, string $dir): array
  * v0.44.0: bộ lọc bảng tài khoản, dùng chung cho dashboard và trang một lần quét.
  * $all: mọi tài khoản trước khi lọc (để đếm số ở từng lựa chọn); $extra: ô lọc riêng của trang; $hash: neo trang trả về.
  */
-function ads_filter_form(array $all, array $f, string $path, string $extra = '', string $hash = ''): string
+function ads_filter_form(array $all, array $f, string $path, string $extra = '', string $hash = '', array $keepQ = []): string
 {
+    foreach ($keepQ as $k => $v) { // tham số của trang giữ nguyên khi lọc và khi xóa lọc
+        $extra .= '<input type="hidden" name="' . e((string) $k) . '" value="' . e((string) $v) . '">';
+    }
     $cnt = ['san' => [], 'nuoc' => [], 'dk' => []];
     foreach ($all as $r) {
         $cnt['san'][$r['domain']] = ($cnt['san'][$r['domain']] ?? 0) + 1;
@@ -96,7 +101,7 @@ function ads_filter_form(array $all, array $f, string $path, string $extra = '',
         }
     }
     $opt = fn(string $name, array $vals, string $cur): string => '<select name="' . $name . '">' . implode('', array_map(fn($v, $l) => '<option value="' . e((string) $v) . '"' . ((string) $v === (string) $cur ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($vals), $vals)) . '</select>';
-    $on  = $f['q'] !== '' || $f['san'] !== '' || $f['nuoc'] !== '' || $f['dk'] !== '' || $f['loai'] !== '' || $f['tt'] !== '' || $f['ngay'] || $f['u'];
+    $on  = $f['q'] !== '' || $f['san'] !== '' || $f['nuoc'] !== '' || $f['dk'] !== '' || $f['loai'] !== '' || $f['tt'] !== '' || $f['ngay'];
     return '<form class="ads-filters panel" method="get" action="' . e(url($path)) . ($hash !== '' ? '#' . $hash : '') . '" aria-label="Bộ lọc tài khoản">'
         . '<label class="ads-fq">Tìm tài khoản<input type="search" name="q" value="' . e($f['q']) . '" placeholder="Tên, pháp nhân hoặc mã AR"></label>'
         . (count($cnt['san']) > 1 || $f['san'] !== '' ? ads_select('san', 'Sàn (tên miền)', 'Tất cả sàn', $cnt['san'], $f['san']) : '')
@@ -107,7 +112,7 @@ function ads_filter_form(array $all, array $f, string $path, string $extra = '',
         . '<label>Thời gian chạy tối thiểu' . $opt('ngay', ['0' => 'Bất kỳ', '30' => 'Từ 30 ngày', '90' => 'Từ 90 ngày', '180' => 'Từ 180 ngày', '365' => 'Từ 1 năm'], (string) $f['ngay']) . '</label>'
         . $extra
         . ($f['sort'] !== 'so_mau' || $f['dir'] !== 'desc' ? '<input type="hidden" name="sort" value="' . e($f['sort']) . '"><input type="hidden" name="dir" value="' . e($f['dir']) . '">' : '')
-        . '<div class="ads-fbtns"><button class="btn">Lọc</button>' . ($on ? '<a class="btn quiet" href="' . e(url($path)) . ($hash !== '' ? '#' . $hash : '') . '">Xóa lọc</a>' : '') . '</div></form>';
+        . '<div class="ads-fbtns"><button class="btn">Lọc</button>' . ($on ? '<a class="btn quiet" href="' . e(url($path, $keepQ)) . ($hash !== '' ? '#' . $hash : '') . '">Xóa lọc</a>' : '') . '</div></form>';
 }
 
 /** Ô chọn của bộ lọc: giá trị nhiều nhất trước, kèm số tài khoản. */
@@ -161,14 +166,14 @@ function ads_jobs_panel(array $user, bool $open = true): string
 }
 
 /** Nút Quét lại: xếp một lần quét mới (trên máy chủ) cho các tên miền này. */
-function ads_rescan_btn(array $domains, string $label = 'Quét lại'): string
+function ads_rescan_btn(array $domains, string $label = 'Quét lại', string $cls = 'textbtn'): string
 {
     $doms = array_values(array_filter(array_map('trim', $domains)));
     if (!$doms) {
         return '';
     }
     return '<form method="post" action="' . e(url('/ads/jobs')) . '" class="inline">' . csrf_field() . '<input type="hidden" name="domains" value="' . e(implode("\n", $doms)) . '">'
-        . '<button class="textbtn" title="' . e('Quét lại ' . implode(', ', $doms) . ' bằng một lần quét mới') . '">' . e($label) . '</button></form>';
+        . '<button class="' . e($cls) . '" title="' . e('Quét lại ' . implode(', ', $doms) . ' bằng một lần quét mới') . '">' . e($label) . '</button></form>';
 }
 
 function do_ads_job_create(): void
@@ -214,54 +219,65 @@ function page_ads(): void
     $user  = require_login();
     $f     = ads_filters($_GET);
     $admin = !empty($user['is_admin']);
-    $pairs = ads_latest_pairs($user, $admin && $f['u'] ? $f['u'] : null);
-    $all   = ads_flat(ads_collect($pairs));
+    [$pairs, $group, $missing] = ads_scope_pairs($user, $f);
+    $sl    = ads_collect($pairs);
+    $all   = ads_flat($sl);
     $rows  = ads_apply($all, $f);
     $link  = fn(array $over = []): string => url('/ads', ads_query($f, $over));
 
-    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a>'
-        . ($rows ? '<a class="btn" href="' . e(url('/ads/export', ads_query($f))) . '">Tải Excel</a>' : '');
+    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a><a class="btn quiet" href="' . e(url('/ads/groups')) . '">Nhóm đối thủ</a>'
+        . ($rows ? '<a class="btn" href="' . e(url('/ads/export', ads_query($f, ['xn' => null]))) . '">Tải Excel</a>' : '');
     if (!$pairs) {
-        ads_render('Quét nhiều đối thủ', ads_jobs_panel($user) . '<p class="muted">Chưa có kết quả nào. Gõ tên miền sàn ở ô phía trên rồi bấm Quét; xong thì dashboard, bảng tài khoản và file Excel 4 trang hiện ở đây.</p>', [], '', $acts);
+        $h = ads_jobs_panel($user) . ($group || ads_group_list($user) ? ads_scope_bar($user, $f, $pairs, $group, $missing) : '')
+            . '<p class="muted">' . ($group ? 'Chưa sàn nào trong nhóm này có lần quét.' : 'Chưa có kết quả nào. Gõ tên miền các sàn ở ô phía trên rồi bấm Quét; xong thì bảng so sánh, ma trận quốc gia và chi tiết từng sàn hiện ở đây.') . '</p>';
+        ads_render('Quét nhiều đối thủ', $h, [], '', $acts, 'domains.js');
         return;
     }
 
-    // bộ lọc
-    $who = '';
-    if ($admin) {
-        $uo = ['0' => 'Tất cả'];
-        foreach (rows('SELECT DISTINCT u.id, u.email FROM ads_scans s JOIN users u ON u.id = s.user_id ORDER BY u.email') as $u) {
-            $uo[(string) $u['id']] = $u['email'];
+    // v0.45.0: so sánh các sàn trước, chi tiết tài khoản ở cuối
+    $stats  = array_map('ads_site_stats', $sl);
+    $shared = ads_shared_accounts($all);
+    $nAdv   = count(array_unique(array_column($all, 'adv')));
+    $nRunA  = count(array_unique(array_column(array_filter($all, fn($r) => $r['act'] > 0), 'adv')));
+    $geoAll = [];
+    foreach ($sl as $x) {
+        foreach ($x['geo_mode'] ? $x['countries'] : [] as $c) {
+            if ($c['n'] > 0) {
+                $geoAll[$c['iso']] = true;
+            }
         }
-        $who = '<label>Người quét<select name="u">' . implode('', array_map(fn($v, $l) => '<option value="' . e((string) $v) . '"' . ((string) $v === (string) $f['u'] ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($uo), $uo)) . '</select></label>';
     }
-    $h = ads_jobs_panel($user) . ads_filter_form($all, $f, '/ads', $who);
-
-    // số liệu
-    $nThird = count(array_filter($rows, fn($r) => $r['loai'] === 'Bên thứ ba'));
-    $nRun   = count(array_filter($rows, fn($r) => $r['con_chay'] === 'Còn chạy'));
-    $nCr    = array_sum(array_column($rows, 'n'));
-    $nSan   = count(array_unique(array_column($rows, 'domain')));
-    $h .= '<p class="ads-lead">' . ($rows ? 'Trên <b>' . lc_n($nSan) . '</b> sàn đang xem có <b>' . lc_n(count($rows)) . '</b> tài khoản quảng cáo, trong đó <b>' . lc_n($nThird) . '</b> là bên thứ ba (đối thủ) và <b>' . lc_n($nRun) . '</b> tài khoản còn chạy trong 7 ngày gần đây.' : 'Không có tài khoản nào khớp bộ lọc đang chọn.') . '</p>';
-    $h .= '<div class="kpis"><div><b>' . lc_n(count($rows)) . '</b><span>tài khoản quảng cáo</span></div><div><b>' . lc_n($nThird) . '</b><span>tài khoản bên thứ ba (đối thủ)</span></div><div><b>' . lc_n($nRun) . '</b><span>tài khoản còn chạy (7 ngày)</span></div><div><b>' . lc_n($nCr) . '</b><span>mẫu quảng cáo</span></div></div>';
-
-    if ($rows) {
-        $h .= '<div class="ads-grid2">' . ads_chart_san($rows) . ads_chart_nuoc($rows) . '</div>' . ads_chart_time($rows);
+    $lead = $stats;
+    usort($lead, fn($a, $b) => $b['n'] <=> $a['n']);
+    $h = ads_jobs_panel($user) . ads_scope_bar($user, $f, $pairs, $group, $missing);
+    $h .= '<div class="kpis"><div><b>' . lc_n(count($stats)) . '</b><span>sàn đang so</span></div><div><b>' . lc_n($nAdv) . '</b><span>tài khoản quảng cáo (không trùng)</span></div>'
+        . '<div><b>' . lc_n($nRunA) . '</b><span>tài khoản còn chạy (7 ngày)</span></div><div><b>' . lc_n(count($geoAll)) . '</b><span>quốc gia có quảng cáo</span></div>'
+        . '<div><b>' . lc_n(count($shared)) . '</b><span>tài khoản chạy cho nhiều sàn</span></div></div>';
+    if (count($lead) > 1) {
+        $h .= '<p class="ads-lead">Nhiều quảng cáo nhất: <b>' . e($lead[0]['domain']) . '</b> với ' . lc_n($lead[0]['n']) . ' mẫu, ' . lc_n($lead[0]['acc']) . ' tài khoản'
+            . ($lead[0]['countries'] ? ', ở ' . lc_n($lead[0]['countries']) . ' nước' : '') . '. Ít nhất: <b>' . e($lead[count($lead) - 1]['domain']) . '</b> với ' . lc_n($lead[count($lead) - 1]['n']) . ' mẫu.</p>';
     }
+    $h .= ads_compare_table($stats);
+    if (count($stats) > 1) {
+        $h .= ads_compare_chart($stats);
+    }
+    $h .= ads_country_matrix($sl, $f) . ads_country_view($sl, $f) . ads_shared_section($shared);
 
-    // bảng
+    // tất cả tài khoản: lọc, sắp xếp, chia trang
     $sorted = ads_sort($rows, $f['sort'], $f['dir']);
     $total  = count($sorted);
     $pages  = max(1, (int) ceil($total / ADS_PER_PAGE));
     $page   = min($pages, max(1, (int) ($_GET['p'] ?? 1)));
     $slice  = array_slice($sorted, ($page - 1) * ADS_PER_PAGE, ADS_PER_PAGE);
     $back   = '/ads' . (($q = http_build_query(ads_query($f, ['p' => $page]))) !== '' ? '?' . $q : '');
-    $h .= '<section class="panel flush" id="bang"><div class="panelhead pad"><h2>Danh sách tài khoản <span class="muted">(' . lc_n($total) . ')</span></h2></div>'
-        . '<p class="hint ads-pad">Bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều. "Xem" mở mọi quảng cáo của tài khoản trên Transparency Center. Nút Chính sàn / Bên thứ ba ghi nhận loại tài khoản cho các lần xuất Excel sau.</p>'
+    $keepQ  = array_filter(['nhom' => $f['nhom'] ?: null, 'u' => $f['u'] ?: null, 'xn' => $f['xn'] ?: null]);
+    $h .= '<section class="panel flush" id="bang"><div class="panelhead pad"><h2>Tất cả tài khoản <span class="muted">(' . ($total !== count($all) ? lc_n($total) . ' / ' : '') . lc_n(count($all)) . ')</span></h2></div>'
+        . ads_filter_form($all, $f, '/ads', '', 'bang', $keepQ)
+        . '<p class="hint ads-pad">Bấm tiêu đề cột để sắp xếp, bấm tên sàn để xem chi tiết sàn đó. "Xem" mở mọi quảng cáo của tài khoản trên Transparency Center. Nút Chính sàn / Bên thứ ba ghi nhận loại tài khoản cho các lần xuất Excel sau.</p>'
         . ads_table($slice, $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
-    $h .= '<details class="panel ads-notes"><summary>Cách đọc số liệu</summary><p>Nguồn là Google Ads Transparency Center, vùng "Anywhere", mọi thời gian. Mỗi sàn lấy lần quét mới nhất' . ($admin ? ' (trong phạm vi người quét đang chọn)' : ' của bạn') . '; ngày quét hiện khi rê chuột vào cột Sàn. "Còn chạy" là có mẫu hiển thị trong 7 ngày trước ngày quét. Số mẫu là số đếm thật khi tool cuộn hết danh sách. Quốc gia chạy: tool liệt kê lại danh sách mẫu với bộ lọc vùng của từng nước, số trong ngoặc là số mẫu hiển thị ở nước đó (lần quét trước v0.38.0 chỉ có quốc gia của vài mẫu đã mở). "Loại" do tool đoán theo tên tài khoản, cộng các tài khoản đã xác nhận là chính sàn hoặc bên thứ ba.</p></details>';
-    ads_render('Quét nhiều đối thủ', $h, [], '', $acts);
+    $h .= '<details class="panel ads-notes"><summary>Cách đọc số liệu</summary><p>Nguồn là Google Ads Transparency Center, vùng "Anywhere", mọi thời gian. Mỗi sàn lấy lần quét mới nhất' . ($admin ? ' (trong phạm vi người quét đang chọn)' : ' của bạn') . ', ngày quét ở cột Ngày quét. "Còn chạy" là có mẫu hiển thị trong 7 ngày trước ngày quét. Số mẫu là số đếm thật khi tool cuộn hết danh sách. Số theo quốc gia: tool liệt kê lại danh sách mẫu với bộ lọc vùng của từng nước, là số mẫu từng hiển thị ở nước đó (chưa tách mẫu còn chạy theo nước). Một mẫu chạy ở nhiều nước được đếm ở mỗi nước. "Loại" do tool đoán theo tên tài khoản, cộng các tài khoản đã xác nhận là chính sàn hoặc bên thứ ba.</p></details>';
+    ads_render('Quét nhiều đối thủ', $h, [], '', $acts, 'domains.js');
 }
 
 /** Bảng tài khoản (dashboard và trang một lần quét). $sortable: tiêu đề cột là nút sắp xếp. */
@@ -280,7 +296,7 @@ function ads_table(array $rows, array $f, callable $link, string $back, array $u
         . $th('nuoc_dk', 'Nước đăng ký') . $th('loai', 'Loại') . $th('so_mau', 'Số mẫu', true) . $th('con_chay', 'Còn chạy', true) . $th('bat_dau', 'Bắt đầu') . $th('gan_nhat', 'Gần nhất')
         . $th('so_ngay', 'Số ngày chạy', true) . $th('quoc_gia', 'Quốc gia chạy (số mẫu)') . $th('tong_qc', 'Tổng QC của TK') . '<th>Link</th></tr></thead><tbody>';
     foreach ($rows as $r) {
-        $h .= '<tr><td class="nowrap" title="Quét ngày ' . e(lc_dt($r['scanned_at'], 'd/m/Y')) . '">' . e($r['domain']) . '</td>'
+        $h .= '<tr><td class="nowrap" title="Quét ngày ' . e(lc_dt($r['scanned_at'], 'd/m/Y')) . '"><a href="' . e(ads_site_url($r['domain'])) . '">' . e($r['domain']) . '</a></td>'
             . '<td class="ads-name"><b>' . e($r['name']) . '</b><small class="cellnote">' . e($r['adv']) . '</small></td><td>' . e($r['legal']) . '</td><td>' . e($r['nuoc_dk']) . '</td>'
             . '<td class="ads-type">' . ads_type_cell($r, $back, $user) . '</td><td class="num">' . lc_n($r['n']) . '</td>'
             . '<td class="num' . ($r['act'] > 0 ? ' ads-on' : '') . '">' . lc_n($r['act']) . '</td><td class="nowrap">' . e(ads_d($r['first'])) . '</td><td class="nowrap">' . e(ads_d($r['last'])) . '</td>'
@@ -315,56 +331,14 @@ function ads_type_cell(array $r, string $back, array $user): string
 
 /* ---------------- biểu đồ (HTML/CSS, không thư viện ngoài) ---------------- */
 
-function ads_chart_san(array $rows): string
-{
-    $by = [];
-    foreach ($rows as $r) {
-        $o = $by[$r['domain']] ?? ['run' => 0, 'stop' => 0, 'third' => 0, 'n' => 0];
-        $r['con_chay'] === 'Còn chạy' ? $o['run']++ : $o['stop']++;
-        $o['third'] += $r['loai'] === 'Bên thứ ba' ? 1 : 0;
-        $o['n']     += $r['n'];
-        $by[$r['domain']] = $o;
-    }
-    uasort($by, fn($a, $b) => ($b['run'] + $b['stop']) <=> ($a['run'] + $a['stop']));
-    $max = max(1, ...array_values(array_map(fn($o) => $o["run"] + $o["stop"], $by)));
-    $h   = '<section class="panel" id="so-sanh-san"><h2>So sánh các sàn</h2><p class="hint">Số tài khoản quảng cáo trỏ về từng sàn, theo bộ lọc</p>'
-        . '<p class="ads-legend"><span><i class="sw run"></i>Còn chạy</span><span><i class="sw stop"></i>Đã ngừng</span></p><div class="ads-bars" role="list">';
-    foreach ($by as $dom => $o) {
-        $tot = $o['run'] + $o['stop'];
-        $tip = $dom . ': ' . $o['run'] . ' tài khoản còn chạy, ' . $o['stop'] . ' đã ngừng, ' . $o['third'] . ' là bên thứ ba, ' . lc_n($o['n']) . ' mẫu quảng cáo';
-        $h  .= '<div class="ads-bar" role="listitem" title="' . e($tip) . '"><span class="lab">' . e($dom) . '</span><span class="track"><i class="run" style="width:' . round($o['run'] / $max * 100, 2) . '%"></i><i class="stop" style="width:' . round($o['stop'] / $max * 100, 2) . '%"></i></span><span class="val">' . lc_n($tot) . '<span class="sr-only">. ' . e($tip) . '</span></span></div>';
-    }
-    return $h . '</div></section>';
-}
-
-function ads_chart_nuoc(array $rows): string
-{
-    $c = [];
-    foreach ($rows as $r) {
-        foreach ($r['geo_list'] as $g) {
-            $c[$g] = ($c[$g] ?? 0) + 1;
-        }
-    }
-    uksort($c, fn($a, $b) => ($c[$b] <=> $c[$a]) ?: strcmp((string) $a, (string) $b));
-    $c = array_slice($c, 0, 15, true);
-    $h = '<section class="panel" id="theo-quoc-gia"><h2>Quốc gia đối thủ đang nhắm</h2><p class="hint">Số tài khoản có mẫu hiển thị ở nước đó (15 nước nhiều nhất)</p><div class="ads-bars" role="list">';
-    if (!$c) {
-        return $h . '<p class="muted">Chưa có dữ liệu quốc gia.</p></div></section>';
-    }
-    $max = max($c);
-    foreach ($c as $g => $n) {
-        $h .= '<div class="ads-bar" role="listitem" title="' . e($g . ': ' . $n . ' tài khoản có mẫu hiển thị ở đây') . '"><span class="lab">' . e((string) $g) . '</span><span class="track"><i class="run" style="width:' . round($n / $max * 100, 2) . '%"></i></span><span class="val">' . lc_n($n) . '</span></div>';
-    }
-    return $h . '</div></section>';
-}
-
-function ads_chart_time(array $rows): string
+function ads_chart_time(array $rows, int $max = 40, string $title = 'Thời gian chạy của từng tài khoản', string $hint = 'Mỗi vạch đi từ ngày bắt đầu sớm nhất đến ngày hiển thị gần nhất'): string
 {
     $rows = array_values(array_filter($rows, fn($r) => $r['first_ts'] && $r['last_ts']));
+    $all  = count($rows);
     usort($rows, fn($a, $b) => $b['n'] <=> $a['n']);
-    $rows = array_slice($rows, 0, 40);
+    $rows = array_slice($rows, 0, $max);
     usort($rows, fn($a, $b) => ($a['first_ts'] <=> $b['first_ts']) ?: strcmp($a['name'], $b['name']));
-    $h = '<section class="panel" id="dong-thoi-gian"><h2>Thời gian chạy của từng tài khoản</h2><p class="hint">Mỗi vạch đi từ ngày bắt đầu sớm nhất đến ngày hiển thị gần nhất (40 tài khoản nhiều mẫu nhất theo bộ lọc)</p>'
+    $h = '<section class="panel" id="dong-thoi-gian"><h2>' . e($title) . '</h2><p class="hint">' . e($hint) . ($all > $max ? ' (' . $max . ' tài khoản nhiều mẫu nhất trong ' . $all . ')' : ' (' . $all . ' tài khoản, xếp theo ngày bắt đầu)') . '. Rê chuột vào vạch để xem ngày và số mẫu.</p>'
         . '<p class="ads-legend"><span><i class="sw run"></i>Bên thứ ba, còn chạy</span><span><i class="sw third"></i>Bên thứ ba, đã ngừng</span><span><i class="sw stop"></i>Chính sàn</span></p>';
     if (!$rows) {
         return $h . '<p class="muted">Không có tài khoản nào có ngày chạy.</p></section>';
@@ -399,7 +373,7 @@ function do_ads_export(): void
 {
     $user  = require_login();
     $f     = ads_filters($_GET);
-    $pairs = ads_latest_pairs($user, !empty($user['is_admin']) && $f['u'] ? $f['u'] : null);
+    [$pairs] = ads_scope_pairs($user, $f);
     $sl    = ads_collect($pairs);
     foreach ($sl as &$s) {
         $flat = ads_apply(ads_flat([$s]), $f);
@@ -610,7 +584,7 @@ function page_ads_scan(int $id): void
         $short = $sl[$i]['geo_mode'] ? ($sl[$i]['list_end'] !== 1 || ($accs && $sl[$i]['geo_end'] !== 1)) : ctype_digit($d['bound_lo']) && (int) $d['creatives'] < (int) $d['bound_lo'];
         $done  = $sl[$i]['geo_mode'] ? ($short ? lc_badge('Chưa đủ', 'warning') . '<small class="cellnote">' . e(ads_complete_text($sl[$i])) . '</small>' : lc_badge('Đủ', 'good')) : '<span class="muted">Bản quét cũ</span>';
         $miss += $short ? 1 : 0;
-        $h    .= '<tr><td><b>' . e($d['domain']) . '</b></td>' . ($accs
+        $h    .= '<tr><td><a href="' . e(ads_site_url($d['domain'], $id)) . '"><b>' . e($d['domain']) . '</b></a></td>' . ($accs
             ? '<td class="num">' . lc_n((int) $d['creatives']) . '</td><td class="num">' . lc_n(count($accs)) . '</td><td class="num">' . lc_n($own) . '</td><td class="num">' . lc_n(count($accs) - $own) . '</td><td class="num">' . lc_n(count(array_filter($accs, fn($x) => $x['act'] > 0))) . '</td>'
             : '<td colspan="5" class="muted">Không thấy quảng cáo nào trỏ về tên miền này.</td>')
             . '<td class="nowrap" data-v="' . (ctype_digit((string) $d['bound_lo']) ? (int) $d['bound_lo'] : '') . '">' . e($bound) . (!$sl[$i]['geo_mode'] && $short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td>' . $done . '</td><td class="nowrap"><div class="ads-rowacts">' . ads_rescan_btn([$d['domain']]) . '<a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></div></td></tr>';
@@ -637,6 +611,31 @@ function page_ads_scan(int $id): void
             . '<p class="hint ads-pad">' . ($rows ? lc_n($total) . ' tài khoản, ' . lc_n($nThird) . ' bên thứ ba, ' . lc_n($nRun) . ' còn chạy, ' . lc_n(array_sum(array_column($rows, 'n'))) . ' mẫu. ' : '') . 'Bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều.</p>' : '')
         . ads_table(array_slice($rows, ($page - 1) * ADS_PER_PAGE, ADS_PER_PAGE), $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
+    $h .= ads_geo_section($sl);
+    $crs = [];
+    foreach ($sl as $s) {
+        foreach ($s['accounts'] as $x) {
+            foreach ($x['creatives'] as $c) {
+                $crs[] = [$s['domain'], $x['name'], $c];
+            }
+        }
+    }
+    $h .= !$crs ? '' : '<details class="panel flush ads-crs"><summary class="pad">Mẫu quảng cáo đã mở (' . lc_n(count($crs)) . ')</summary><div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tên miền</th><th>Tài khoản</th><th>Định dạng</th><th>Bắt đầu</th><th>Gần nhất</th><th class="num">Số ngày có hiển thị</th><th>Còn chạy</th><th>Quốc gia chạy</th><th>Bên trả tiền</th><th><span class="sr-only">Xem</span></th></tr></thead><tbody>';
+    foreach ($crs as [$dom, $name, $c]) {
+        $h .= '<tr><td class="nowrap">' . e($dom) . '</td><td>' . e($name) . '</td><td>' . e($c['fmt']) . '</td><td class="nowrap">' . e(ads_d($c['first'])) . '</td><td class="nowrap">' . e(ads_d($c['last'])) . '</td><td class="num">' . lc_n($c['days']) . '</td>'
+            . '<td>' . ($c['active'] ? 'Có' : 'Không') . '</td><td class="ads-geo">' . e($c['geo']) . '</td><td>' . e($c['funded']) . '</td><td><a href="' . e($c['link']) . '" target="_blank" rel="noopener">Xem</a></td></tr>';
+    }
+    $h .= $crs ? '</tbody></table></div></details>' : '';
+    $acts = '<a class="btn" href="' . e(url('/ads/scans/' . $id . '/export')) . '">Tải Excel</a>'
+        . (ads_can_delete($scan, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $id . '/delete')) . '" class="inline" data-confirm="Xóa lần quét này cùng toàn bộ kết quả? Không hoàn tác được.">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lần quét</button></form>' : '');
+    ads_render('Lần quét ' . lc_dt($scan['scanned_at'], 'd/m/Y H:i'), $h, [['Quét nhiều đối thủ', '/ads'], ['Các lần quét', '/ads/scans']],
+        '<p class="sub">' . e($scan['domains']) . ($owner !== '' ? ' · người quét ' . e($owner) : '') . '</p>', $acts, 'domains.js');
+}
+
+/** Bảng Quốc gia chạy (trang lần quét, trang chi tiết website): sắp xếp và lọc ngay trên trang. */
+function ads_geo_section(array $sl): string
+{
+    $h = '';
     $geoRows = '';
     foreach ($sl as $s) {
         foreach ($s['countries'] as $c) {
@@ -656,24 +655,7 @@ function page_ads_scan(int $id): void
             . '<div class="ads-tablewrap"><table class="lc-table" id="ads-geo-table" data-sort-table><thead><tr><th>Tên miền</th><th>Quốc gia</th><th class="num">Số mẫu</th><th class="num">Số tài khoản</th><th data-sort="num">Google báo</th><th data-sort="text">Đã liệt kê đủ</th><th data-nosort><span class="sr-only">Xem</span></th></tr></thead><tbody>'
             . $geoRows . '</tbody></table></div></section>';
     }
-    $crs = [];
-    foreach ($sl as $s) {
-        foreach ($s['accounts'] as $x) {
-            foreach ($x['creatives'] as $c) {
-                $crs[] = [$s['domain'], $x['name'], $c];
-            }
-        }
-    }
-    $h .= !$crs ? '' : '<details class="panel flush ads-crs"><summary class="pad">Mẫu quảng cáo đã mở (' . lc_n(count($crs)) . ')</summary><div class="ads-tablewrap"><table class="lc-table" data-sort-table><thead><tr><th>Tên miền</th><th>Tài khoản</th><th>Định dạng</th><th>Bắt đầu</th><th>Gần nhất</th><th class="num">Số ngày có hiển thị</th><th>Còn chạy</th><th>Quốc gia chạy</th><th>Bên trả tiền</th><th><span class="sr-only">Xem</span></th></tr></thead><tbody>';
-    foreach ($crs as [$dom, $name, $c]) {
-        $h .= '<tr><td class="nowrap">' . e($dom) . '</td><td>' . e($name) . '</td><td>' . e($c['fmt']) . '</td><td class="nowrap">' . e(ads_d($c['first'])) . '</td><td class="nowrap">' . e(ads_d($c['last'])) . '</td><td class="num">' . lc_n($c['days']) . '</td>'
-            . '<td>' . ($c['active'] ? 'Có' : 'Không') . '</td><td class="ads-geo">' . e($c['geo']) . '</td><td>' . e($c['funded']) . '</td><td><a href="' . e($c['link']) . '" target="_blank" rel="noopener">Xem</a></td></tr>';
-    }
-    $h .= $crs ? '</tbody></table></div></details>' : '';
-    $acts = '<a class="btn" href="' . e(url('/ads/scans/' . $id . '/export')) . '">Tải Excel</a>'
-        . (ads_can_delete($scan, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $id . '/delete')) . '" class="inline" data-confirm="Xóa lần quét này cùng toàn bộ kết quả? Không hoàn tác được.">' . csrf_field() . '<button class="btn quiet lc-danger">Xóa lần quét</button></form>' : '');
-    ads_render('Lần quét ' . lc_dt($scan['scanned_at'], 'd/m/Y H:i'), $h, [['Quét nhiều đối thủ', '/ads'], ['Các lần quét', '/ads/scans']],
-        '<p class="sub">' . e($scan['domains']) . ($owner !== '' ? ' · người quét ' . e($owner) : '') . '</p>', $acts, 'domains.js');
+    return $h;
 }
 
 function do_ads_scan_delete(int $id): void
@@ -698,7 +680,7 @@ function do_ads_mark(): void
     $adv    = (string) ($_POST['adv'] ?? '');
     $kind   = (string) ($_POST['kind'] ?? '');
     $back   = (string) ($_POST['back'] ?? '/ads');
-    $back   = preg_match('#^/ads(/[\w/-]*)?(\?[^\s"<>]*)?$#', $back) ? $back : '/ads';
+    $back   = preg_match('#^/ads(/[\w/.-]*)?(\?[^\s"<>]*)?$#', $back) && !str_contains($back, '..') ? $back : '/ads';
     $admin  = !empty($user['is_admin']);
     $target = $admin ? 0 : (int) $user['id'];
     if ($dom === '' || !preg_match('/^AR\d{5,30}$/', $adv) || !in_array($kind, ['own', 'third', 'clear'], true)
