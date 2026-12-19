@@ -258,7 +258,7 @@ function page_ads(): void
         $h .= '<p class="ads-lead">Nhiều quảng cáo nhất: <b>' . e($lead[0]['domain']) . '</b> với ' . lc_n($lead[0]['n']) . ' mẫu, ' . lc_n($lead[0]['acc']) . ' tài khoản'
             . ($lead[0]['countries'] ? ', ở ' . lc_n($lead[0]['countries']) . ' nước' : '') . '. Ít nhất: <b>' . e($lead[count($lead) - 1]['domain']) . '</b> với ' . lc_n($lead[count($lead) - 1]['n']) . ' mẫu.</p>';
     }
-    $h .= ads_compare_table($stats);
+    $h .= ads_compare_table($stats, $user);
     if (count($stats) > 1) {
         $h .= ads_compare_chart($stats);
     }
@@ -277,6 +277,7 @@ function page_ads(): void
         . '<p class="hint ads-pad">Bấm tiêu đề cột để sắp xếp, bấm tên dự án để xem chi tiết dự án đó. "Xem" mở mọi quảng cáo của tài khoản trên Transparency Center. Nút Chủ dự án / Đối thủ ghi nhận loại tài khoản cho các lần xuất Excel sau.</p>'
         . ads_table($slice, $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
+    $h .= ads_hidden_section($sl, $back, $user);
     $h .= '<details class="panel ads-notes"><summary>Cách đọc số liệu</summary><p>Nguồn là Google Ads Transparency Center, vùng "Anywhere", mọi thời gian. Mỗi dự án lấy lần quét mới nhất' . ($admin ? ' (trong phạm vi người quét đang chọn)' : ' của bạn') . ', ngày quét ở cột Ngày quét. "Còn chạy" là có mẫu hiển thị trong 7 ngày trước ngày quét. Số mẫu là số đếm thật khi tool cuộn hết danh sách. Số theo quốc gia: tool liệt kê lại danh sách mẫu với bộ lọc vùng của từng nước, là số mẫu từng hiển thị ở nước đó (chưa tách mẫu còn chạy theo nước). Một mẫu chạy ở nhiều nước được đếm ở mỗi nước. "Loại" do tool đoán theo tên tài khoản, cộng các tài khoản đã xác nhận là chủ dự án hoặc đối thủ.</p></details>';
     ads_render('Quét dự án', $h, [], '', $acts, 'domains.js');
 }
@@ -327,7 +328,30 @@ function ads_type_cell(array $r, string $back, array $user): string
     } elseif (!$m) {
         $btns = ($r['type'] !== ADS_TYPE_OWN ? $form('own', 'Chủ dự án') : '') . ($r['type'] !== ADS_TYPE_THIRD ? $form('third', 'Đối thủ') : '');
     }
+    $btns .= '<form method="post" action="' . e(url('/ads/mark')) . '" class="inline" data-confirm="' . e('Loại ' . $r['name'] . ' khỏi dự án ' . $r['domain'] . '? Tài khoản này sẽ không còn tính trong bảng, số liệu và Excel; khôi phục được ở mục "Đối thủ đã loại".') . '">' . csrf_field()
+        . '<input type="hidden" name="scan" value="' . (int) $r['scan_id'] . '"><input type="hidden" name="domain" value="' . e($r['domain']) . '"><input type="hidden" name="adv" value="' . e($r['adv']) . '"><input type="hidden" name="kind" value="hide"><input type="hidden" name="back" value="' . e($back) . '">'
+        . '<button class="textbtn danger" title="' . e('Loại khỏi dự án: ' . $r['name']) . '">Loại</button></form>'; // v0.47.0
     return lc_badge($label, $kind) . '<span class="ads-markbtns">' . $btns . aw_follow_btn($r, $back, $user) . '</span>';
+}
+
+/** v0.47.0: danh sách tài khoản đã loại khỏi các dự án đang xem, kèm nút Khôi phục. */
+function ads_hidden_section(array $slices, string $back, array $user): string
+{
+    $rows = array_merge([], ...array_map(fn($x) => $x['hidden'] ?? [], $slices));
+    if (!$rows) {
+        return '';
+    }
+    $multi = count(array_unique(array_column($rows, 'domain'))) > 1 || count($slices) > 1;
+    $h = '<details class="panel flush ads-more" id="da-loai"><summary class="pad">Đối thủ đã loại (' . count($rows) . ')</summary><p class="hint ads-pad">Các tài khoản này không tính trong bảng, số liệu, quốc gia và Excel của dự án. Bấm Khôi phục để tính lại.</p>'
+        . '<div class="ads-tablewrap"><table class="lc-table"><thead><tr><th>Tài khoản</th>' . ($multi ? '<th>Dự án</th>' : '') . '<th class="num">Số mẫu</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $can = !$r['shared'] || !empty($user['is_admin']);
+        $h  .= '<tr><td><b>' . e($r['name']) . '</b><small class="cellnote">' . e(($r['legal'] !== '' ? $r['legal'] . ' · ' : '') . $r['adv']) . ($r['shared'] ? ' · loại cho mọi người' : '') . '</small></td>'
+            . ($multi ? '<td>' . e($r['domain']) . '</td>' : '') . '<td class="num">' . lc_n($r['n']) . '</td><td class="nowrap">'
+            . ($can ? '<form method="post" action="' . e(url('/ads/mark')) . '" class="inline">' . csrf_field() . '<input type="hidden" name="scan" value="' . (int) $r['scan_id'] . '"><input type="hidden" name="domain" value="' . e($r['domain']) . '"><input type="hidden" name="adv" value="' . e($r['adv']) . '"><input type="hidden" name="kind" value="clear"><input type="hidden" name="back" value="' . e($back) . '"><button class="textbtn">Khôi phục</button></form>'
+                : '<span class="muted">Quản trị viên đã loại</span>') . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></details>';
 }
 
 /* ---------------- biểu đồ (HTML/CSS, không thư viện ngoài) ---------------- */
@@ -623,6 +647,7 @@ function page_ads_scan(int $id): void
             . '<p class="hint ads-pad">' . ($rows ? lc_n($total) . ' tài khoản, ' . lc_n($nThird) . ' đối thủ, ' . lc_n($nRun) . ' còn chạy, ' . lc_n(array_sum(array_column($rows, 'n'))) . ' mẫu. ' : '') . 'Bấm tiêu đề cột để sắp xếp, bấm lần nữa để đổi chiều.</p>' : '')
         . ads_table(array_slice($rows, ($page - 1) * ADS_PER_PAGE, ADS_PER_PAGE), $f, $link, $back, $user, true) . '</section>'
         . lc_pager($total, $page, ADS_PER_PAGE, fn(int $p) => $link(['p' => $p]) . '#bang');
+    $h .= ads_hidden_section($sl, $back, $user);
     $h .= ads_geo_section($sl);
     $crs = [];
     foreach ($sl as $s) {
@@ -695,13 +720,14 @@ function do_ads_mark(): void
     $back   = preg_match('#^/ads(/[\w/.-]*)?(\?[^\s"<>]*)?$#', $back) && !str_contains($back, '..') ? $back : '/ads';
     $admin  = !empty($user['is_admin']);
     $target = $admin ? 0 : (int) $user['id'];
-    if ($dom === '' || !preg_match('/^AR\d{5,30}$/', $adv) || !in_array($kind, ['own', 'third', 'clear'], true)
+    if ($dom === '' || !preg_match('/^AR\d{5,30}$/', $adv) || !in_array($kind, ['own', 'third', 'hide', 'clear'], true)
         || !val('SELECT id FROM ads_accounts WHERE scan_id = ? AND domain = ? AND adv_id = ?', [$scan['id'], $dom, $adv])) {
         flash('Không tìm thấy tài khoản này.', 'err');
         header('Location: ' . url('/') . ltrim($back, '/'));
         exit;
     }
     $name = (string) (val('SELECT name FROM ads_advertisers WHERE scan_id = ? AND adv_id = ?', [$scan['id'], $adv]) ?: val('SELECT name FROM ads_accounts WHERE scan_id = ? AND adv_id = ?', [$scan['id'], $adv]));
+    $wasHidden = (string) val("SELECT kind FROM ads_own WHERE user_id IN (0, ?) AND domain = ? AND adv_id = ? ORDER BY user_id DESC", [(int) $user['id'], $dom, $adv]) === 'hide';
     if ($kind === 'clear') {
         $mine = (int) val('SELECT COUNT(*) FROM ads_own WHERE user_id = ? AND domain = ? AND adv_id = ?', [(int) $user['id'], $dom, $adv]);
         if ($mine && !$admin) {
@@ -713,11 +739,13 @@ function do_ads_mark(): void
             header('Location: ' . url('/') . ltrim($back, '/'));
             exit;
         }
-        flash('Đã bỏ xác nhận ' . $name . ' (' . $dom . ').');
+        flash(($wasHidden ? 'Đã khôi phục ' : 'Đã bỏ xác nhận ') . $name . ' (' . $dom . ').');
     } else {
         q('DELETE FROM ads_own WHERE user_id = ? AND domain = ? AND adv_id = ?', [$target, $dom, $adv]);
         q('INSERT INTO ads_own (user_id, domain, adv_id, kind, note, created_at) VALUES (?,?,?,?,?,?)', [$target, $dom, $adv, $kind, short('Xác nhận bởi ' . $user['email'], 300), now()]);
-        flash('Đã ghi ' . $name . ' (' . $dom . ') là ' . ($kind === 'own' ? 'chủ dự án' : 'đối thủ') . ($admin ? ', áp dụng cho mọi người.' : '.'));
+        flash($kind === 'hide'
+            ? 'Đã loại ' . $name . ' khỏi dự án ' . $dom . ': không còn tính trong bảng, số liệu và Excel' . ($admin ? ' (áp dụng cho mọi người)' : '') . '. Khôi phục ở mục "Đối thủ đã loại".'
+            : 'Đã ghi ' . $name . ' (' . $dom . ') là ' . ($kind === 'own' ? 'chủ dự án' : 'đối thủ') . ($admin ? ', áp dụng cho mọi người.' : '.'));
     }
     header('Location: ' . url('/') . ltrim($back, '/'));
     exit;

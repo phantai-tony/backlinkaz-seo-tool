@@ -137,6 +137,16 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.47.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.47.0:
+
+```bash
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5 (đổi app.css). Không đổi cơ sở dữ liệu (tài khoản đã loại lưu ở bảng `ads_own` với kind = `hide`).
+
 ## Nâng cấp lên v0.46.0
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.46.0:

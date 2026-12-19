@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.47.0 (19/12/2026)
+
+**Xóa dự án, loại đối thủ, bỏ theo dõi tài khoản.**
+
+- **Quét dự án, xóa dự án:**
+  - nút "Xóa dự án" ở trang dashboard của dự án, và nút "Xóa" ở từng dòng bảng So sánh dự án trên dashboard;
+  - xóa dữ liệu của dự án ở mọi lần quét của mình (quản trị viên: mọi lần quét). Lần quét chỉ có dự án đó thì xóa cả lần quét; lần quét nhiều dự án thì chỉ bỏ phần của dự án đó và tính lại số tổng;
+  - dự án được bỏ khỏi các nhóm dự án của mình. Có hộp xác nhận vì không hoàn tác được.
+- **Quét dự án, loại đối thủ:**
+  - nút "Loại" ở cột Loại của mọi bảng tài khoản: tài khoản đó không còn tính trong bảng, ô số liệu, biểu đồ, quốc gia và Excel của dự án;
+  - tài khoản đã loại vẫn không hiện ở các lần quét sau;
+  - mục "Đối thủ đã loại" (dashboard, trang dự án, trang lần quét) liệt kê các tài khoản đã loại, kèm nút **Khôi phục**;
+  - quản trị viên loại thì áp dụng cho mọi người, giống nút Chủ dự án / Đối thủ.
+- **Theo dõi tài khoản:** nút "Bỏ theo dõi" ở từng dòng của danh sách (trước chỉ có ở trang chi tiết), và chọn nhiều tài khoản để bỏ theo dõi cùng lúc. Bỏ theo dõi thì xóa các lần quét của tài khoản và dừng lần quét đang chờ.
+
 ## v0.46.0 (19/12/2026)
 
 **"Quét nhiều đối thủ" đổi tên thành "Quét dự án"**, kèm cách gọi thống nhất trong toàn bộ phần Google ADS, cho đúng cách làm affiliate: mỗi tên miền quét là một **dự án**, còn **đối thủ** là các tài khoản quảng cáo khác đang chạy cho dự án đó.
