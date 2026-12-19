@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.38.1';
-const APP_SCHEMA  = 41;
+const APP_VERSION = '0.39.0';
+const APP_SCHEMA  = 42;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -197,6 +197,11 @@ function db_migrate(PDO $pdo): void
     }
     // Columns added after the first release. On a database that already has one, the statement fails and is skipped.
     $columns = [
+        // Schema 42 (v0.39.0): quét quảng cáo trên máy ở nhà khi máy chủ bị Google giới hạn
+        "ALTER TABLE ads_jobs ADD COLUMN runner VARCHAR(10) NOT NULL DEFAULT 'server'",
+        'ALTER TABLE ads_jobs ADD COLUMN agent_id BIGINT NULL',
+        'ALTER TABLE ads_jobs ADD COLUMN parent_id BIGINT NULL',
+        'ALTER TABLE ads_jobs ADD COLUMN rstate TEXT NULL',
         // Schema 41 (v0.38.0): quét quảng cáo liệt kê đủ mẫu và quốc gia theo từng nước
         'ALTER TABLE ads_scans ADD COLUMN geo_mode TINYINT NOT NULL DEFAULT 0',
         'ALTER TABLE ads_domains ADD COLUMN list_end TINYINT NULL',

@@ -73,6 +73,7 @@ app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & 
 app/AdsScan.php    Google ADS → Quét nhiều đối thủ: lưu, phân loại, dashboard, Excel 4 trang, hàng đợi quét trên máy chủ
 app/ads-collector.js  bộ thu thập chạy trong trang Ads Transparency Center (nạp bằng Chrome không giao diện)
 app/views_ads.php  giao diện Quét nhiều đối thủ
+agent/             máy quét ở nhà (Node.js) và bộ cài Windows; tải về ở Google ADS → Máy ở nhà
 bin/ads-worker.php tiến trình nền quét quảng cáo (cron bật khi có lần quét chờ)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
 app/views.php      giao diện chung
@@ -133,6 +134,25 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.39.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.39.0 (đã gồm v0.38.0 và v0.38.1):
+
+```bash
+# VPS 116.118.2.13
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 42 (thêm 1 bảng, 4 cột).
+
+Cài máy ở nhà (Windows, làm một lần):
+1. Trên tool: Google ADS → Quét nhiều đối thủ → **Máy ở nhà** → nhập tên máy → **Tạo khóa**, sao chép khóa (chỉ hiện một lần).
+2. Tải bộ cài (zip) trên cùng trang, giải nén vào thư mục cố định, ví dụ `C:\BacklinkAZ-Agent`.
+3. Máy cần Node.js 22 trở lên (nodejs.org, bản LTS) và Chrome hoặc Edge. Kiểm tra: mở Command Prompt, gõ `node -v`.
+4. Nhấp đúp `cai-dat.cmd`, dán khóa, Enter. Thấy "Kết nối được tool" là xong; trang Máy ở nhà sẽ ghi "Đang kết nối".
+
+Gỡ: nhấp đúp `go-cai-dat.cmd`, rồi thu hồi khóa trên tool. Nhật ký trên máy: `%LOCALAPPDATA%\BacklinkAZ-Agent\agent.log`.
 
 ## Nâng cấp lên v0.38.0 và v0.38.1
 

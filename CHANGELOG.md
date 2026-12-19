@@ -2,6 +2,30 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.39.0 (19/12/2026)
+
+**Máy ở nhà quét tiếp khi máy chủ bị Google giới hạn.**
+
+- Mỗi lần quét vẫn chạy trên máy chủ trước. Có hai trường hợp chuyển sang máy ở nhà: Google báo 429 liên tục, hoặc trang Transparency Center không tải được trên máy chủ. Khi đó:
+  - Các tên miền đã quét xong được lưu như trước.
+  - Các tên miền còn lại thành một lần quét mới, gắn nhãn "Máy ở nhà", chờ máy ở nhà nhận.
+  - Chưa có máy ở nhà nào thì giữ như cũ: báo "Google giới hạn".
+- Trang mới **Google ADS → Quét nhiều đối thủ → Máy ở nhà**, chỉ quản trị viên mở được:
+  - tạo khóa máy (chỉ hiện một lần; tool chỉ lưu bản băm);
+  - thu hồi khóa;
+  - xem lần cuối máy hỏi việc;
+  - tải bộ cài `backlinkaz-agent-v1.0.0.zip`.
+- Bộ cài cho Windows gồm `bz-agent.mjs` (Node.js 22 trở lên, không cần gói nào), `cai-dat.cmd`, `go-cai-dat.cmd`, `chay-an.vbs`, `HUONG-DAN.txt`.
+  - Chương trình hỏi tool mỗi 30 giây.
+  - Có việc thì mở Chrome hoặc Edge chạy ngầm bằng hồ sơ riêng, nạp đúng bộ thu thập mà máy chủ dùng, gửi tiến độ và kết quả lên tool.
+  - `cai-dat.cmd` đặt chương trình tự chạy ngầm mỗi khi đăng nhập Windows.
+- Ô "Quét trên máy chủ" ghi máy ở nhà đang kết nối hay không.
+  - Lần quét trên máy ở nhà dừng được như lần quét trên máy chủ.
+  - Máy ở nhà 5 phút không báo gì thì lần quét được xếp lại hàng một lần.
+- API mới `/api/agent/...`, xác thực bằng khóa máy. Các `/api/...` khác vẫn trả 410.
+- Logic theo dõi một lần quét (lưu kết quả, dừng, xin phần đã xong, không tiến triển, quá giờ) dùng chung cho máy chủ và máy ở nhà.
+- Cơ sở dữ liệu: schema 42, thêm bảng `ads_agents` và các cột `ads_jobs.runner`, `agent_id`, `parent_id`, `rstate`.
+
 ## v0.38.1 (19/12/2026)
 
 **Quét nhanh hơn nhiều, số liệu vẫn chính xác như v0.38.0.**

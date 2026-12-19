@@ -1,0 +1,21 @@
+MÁY QUÉT Ở NHÀ — BacklinkAZ Google ADS (tool.backlinkaz.com)
+
+Dùng khi nào: máy chủ quét quảng cáo bị Google giới hạn (báo 429) thì tool tự chuyển các tên miền còn lại sang máy này.
+Máy này cần bật và đăng nhập Windows; Chrome chạy ngầm bằng hồ sơ riêng, không đụng Chrome và tài khoản Google của bạn.
+
+CÀI (một lần)
+1. Cài Node.js bản LTS (22 trở lên) tại https://nodejs.org nếu máy chưa có. Mở "Command Prompt", gõ: node -v  để kiểm tra.
+2. Máy cần có Google Chrome (hoặc Microsoft Edge).
+3. Giải nén file zip vào một thư mục cố định, ví dụ C:\BacklinkAZ-Agent. Đừng để ở thư mục Tải xuống rồi xóa.
+4. Trên tool: Google ADS → Quét nhiều đối thủ → Máy ở nhà → Tạo khóa. Sao chép khóa (bắt đầu bằng bza_), khóa chỉ hiện một lần.
+5. Nhấp đúp cai-dat.cmd, dán khóa, Enter. Thấy "Kết nối được tool" và "Xong" là được.
+   Từ đó máy quét tự chạy ngầm mỗi khi đăng nhập Windows.
+
+KIỂM TRA
+- Trên tool, trang Máy ở nhà ghi "Đang kết nối" kèm thời điểm hỏi việc gần nhất.
+- Nhật ký trên máy: %LOCALAPPDATA%\BacklinkAZ-Agent\agent.log
+
+GỠ
+- Nhấp đúp go-cai-dat.cmd, rồi thu hồi khóa trên tool.
+
+Lưu ý: khóa máy chỉ dùng để nhận việc quét và gửi kết quả. Không gửi khóa qua chat hay email.

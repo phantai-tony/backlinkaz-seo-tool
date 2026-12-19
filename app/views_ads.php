@@ -110,14 +110,14 @@ function ads_jobs_panel(array $user, bool $open = true): string
     $h .= '<form method="post" action="' . e(url('/ads/jobs')) . '" class="ads-jobform">' . csrf_field()
         . '<label>Tên miền sàn, mỗi dòng một tên miền (tối đa ' . ADS_MAX_DOMAINS . ')<textarea name="domains" rows="3" required spellcheck="false" placeholder="deriv.com&#10;exness.com"></textarea></label>'
         . '<div class="ads-jobopts"><button class="btn"' . ($ready ? '' : ' disabled') . '>Quét</button></div>'
-        . '<p class="hint">Máy chủ tự quét bằng Chrome chạy ngầm, bạn đóng trang này cũng được; xong thì kết quả hiện ở bảng bên dưới và trang Các lần quét. Mỗi lúc máy chủ quét một lần, các lần khác xếp hàng. Với mỗi tên miền, tool liệt kê hết mẫu, đọc trang từng tài khoản, rồi xét lần lượt ' . count(ads_geo_list()) . ' nước để biết số mẫu thật ở mỗi nước: khoảng 3 đến 4 phút một tên miền nhỏ, 5 đến 8 phút với sàn có nhiều quảng cáo. Google giới hạn liên tục thì máy chủ dừng và lưu các tên miền đã quét xong.</p></form>';
+        . '<p class="hint">Máy chủ tự quét bằng Chrome chạy ngầm, bạn đóng trang này cũng được; xong thì kết quả hiện ở bảng bên dưới và trang Các lần quét. Mỗi lúc máy chủ quét một lần, các lần khác xếp hàng. Với mỗi tên miền, tool liệt kê hết mẫu, đọc trang từng tài khoản, rồi xét lần lượt ' . count(ads_geo_list()) . ' nước để biết số mẫu thật ở mỗi nước: khoảng 3 đến 4 phút một tên miền nhỏ, 5 đến 8 phút với sàn có nhiều quảng cáo. Google giới hạn liên tục thì máy chủ dừng và lưu các tên miền đã quét xong.</p></form>' . ads_agent_line() . ($admin ? '<p class="hint"><a href="' . e(url('/ads/agents')) . '">Máy ở nhà</a>: quét tiếp khi máy chủ bị Google giới hạn.</p>' : '');
     if ($jobs) {
         $h .= '<div class="ads-tablewrap"><table class="lc-table ads-jobs"><thead><tr><th>Tạo lúc</th><th>Tên miền</th><th>Tình trạng</th>' . ($admin ? '<th>Người tạo</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
         $badge = ['queued' => ['Đang chờ', 'muted'], 'running' => ['Đang quét', 'info'], 'done' => ['Xong', 'good'], 'stopped' => ['Đã dừng', 'muted'], 'blocked' => ['Google giới hạn', 'serious'], 'error' => ['Lỗi', 'critical']];
         foreach ($jobs as $j) {
             [$lab, $kind] = $badge[$j['status']] ?? [$j['status'], 'muted'];
             $mine = (int) $j['user_id'] === (int) $user['id'] || $admin;
-            $h   .= '<tr><td class="nowrap">' . e(lc_dt($j['created_at'], 'd/m H:i')) . '</td><td class="ads-doms">' . e($j['domains']) . ((int) $j['per_adv'] ? '<small class="cellnote">' . (int) $j['per_adv'] . ' mẫu mỗi tài khoản</small>' : '') . '</td>'
+            $h   .= '<tr><td class="nowrap">' . e(lc_dt($j['created_at'], 'd/m H:i')) . '</td><td class="ads-doms">' . e($j['domains']) . (($j['runner'] ?? 'server') === 'pc' ? ' ' . lc_badge('Máy ở nhà', 'info') : '') . ((int) $j['per_adv'] ? '<small class="cellnote">' . (int) $j['per_adv'] . ' mẫu mỗi tài khoản</small>' : '') . '</td>'
                 . '<td>' . lc_badge($lab, $kind) . '<small class="cellnote ads-jobline">' . e(ads_job_line($j)) . '</small></td>' . ($admin ? '<td>' . e((string) $j['email']) . '</td>' : '')
                 . '<td class="nowrap"><div class="ads-rowacts">' . ($j['scan_id'] ? '<a href="' . e(url('/ads/scans/' . $j['scan_id'])) . '">Xem kết quả</a>' : '')
                 . ($mine && in_array($j['status'], ADS_JOB_ACTIVE, true) && !(int) $j['stop_req'] ? '<form method="post" action="' . e(url('/ads/jobs/' . $j['id'] . '/stop')) . '" class="inline" data-confirm="Dừng lần quét ' . e($j['domains']) . '? Các tên miền đã quét xong vẫn được lưu.">' . csrf_field() . '<button class="textbtn danger">Dừng</button></form>' : '')
@@ -579,5 +579,112 @@ function api_route(string $path): void
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
     echo json_encode(['ok' => false, 'error' => ADS_EXT_GONE], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+/* ---------------- máy ở nhà (v0.39.0, chỉ quản trị viên) ---------------- */
+
+function ads_require_admin(): array
+{
+    $user = require_login();
+    if (empty($user['is_admin'])) {
+        http_response_code(404);
+        exit('Không tìm thấy trang này.');
+    }
+    return $user;
+}
+
+/** Dòng trạng thái máy ở nhà, hiện trong ô Quét trên máy chủ. */
+function ads_agent_line(): string
+{
+    if (!ads_agent_count()) {
+        return '';
+    }
+    $on = ads_agent_online();
+    return '<p class="hint">Máy ở nhà: ' . ($on ? lc_badge('Đang kết nối', 'good') . ' ' . e($on['name']) . ', hỏi việc lúc ' . e(lc_dt($on['last_seen_at'], 'H:i')) : lc_badge('Chưa kết nối', 'warning') . ' (máy tắt, mất mạng hoặc chưa cài)')
+        . '. Máy chủ bị Google giới hạn thì các tên miền còn lại tự chuyển sang máy ở nhà.</p>';
+}
+
+function page_ads_agents(): void
+{
+    $user   = ads_require_admin();
+    $newKey = null;
+    if (!empty($_SESSION['ads_agent_key'])) { // khóa chỉ hiện một lần: mở lại phiên (đã nhả sớm) để xóa
+        session_boot();
+        $newKey = $_SESSION['ads_agent_key'] ?? null;
+        unset($_SESSION['ads_agent_key']);
+        session_release();
+    }
+    $h = '<section class="panel"><h2>Máy ở nhà là gì</h2><p>Khi máy chủ quét quảng cáo bị Google giới hạn (báo 429 liên tục), các tên miền chưa quét xong tự chuyển thành một lần quét mới cho máy ở nhà. '
+        . 'Máy ở nhà chạy một chương trình nhỏ (Node.js), hỏi tool mỗi 30 giây; có việc thì mở Chrome chạy ngầm bằng hồ sơ riêng, quét bằng mạng ở nhà rồi gửi kết quả lên tool. Mỗi lần quét vẫn thử máy chủ trước.</p>'
+        . '<ol class="ads-steps"><li>Tạo khóa bên dưới, sao chép khóa (chỉ hiện một lần).</li><li><a href="' . e(url('/ads/agents/download')) . '">Tải bộ cài máy ở nhà (zip)</a>, giải nén vào một thư mục cố định trên máy, ví dụ <code>C:\\BacklinkAZ-Agent</code>.</li>'
+        . '<li>Máy cần Node.js 22 trở lên (<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, bản LTS) và Chrome hoặc Edge.</li><li>Nhấp đúp <code>cai-dat.cmd</code>, dán khóa, Enter. Từ đó máy quét tự chạy ngầm mỗi khi đăng nhập Windows.</li></ol></section>';
+    if ($newKey) {
+        $h .= '<section class="panel ads-newkey"><h2>Khóa vừa tạo</h2><p>Sao chép ngay, tool không hiện lại khóa này. Dán vào <code>cai-dat.cmd</code> trên máy ở nhà; đừng gửi qua chat hay email.</p>'
+            . '<label>Khóa máy<input type="text" readonly value="' . e($newKey) . '" onfocus="this.select()"></label></section>';
+    }
+    $rows = rows('SELECT * FROM ads_agents ORDER BY id DESC');
+    $h   .= '<section class="panel flush"><div class="panelhead pad"><h2>Các máy</h2></div>'
+        . '<form method="post" action="' . e(url('/ads/agents')) . '" class="ads-keyform pad">' . csrf_field() . '<label>Tên máy<input name="name" maxlength="100" placeholder="PC ở nhà" required></label><button class="btn">Tạo khóa</button></form>';
+    if ($rows) {
+        $h .= '<div class="ads-tablewrap"><table class="lc-table"><thead><tr><th>Tên</th><th>Khóa</th><th>Tạo lúc</th><th>Lần cuối hỏi việc</th><th>Máy, phiên bản</th><th>Tình trạng</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+        foreach ($rows as $a) {
+            $on  = !$a['revoked_at'] && $a['last_seen_at'] && strtotime($a['last_seen_at'] . ' UTC') > time() - ADS_AGENT_ONLINE;
+            $h  .= '<tr><td>' . e($a['name']) . '</td><td><code>' . e($a['prefix']) . '…</code></td><td class="nowrap">' . e(lc_dt($a['created_at'], 'd/m/Y H:i')) . '</td>'
+                . '<td class="nowrap">' . ($a['last_seen_at'] ? e(lc_dt($a['last_seen_at'], 'd/m H:i')) : '<span class="muted">Chưa</span>') . '</td>'
+                . '<td>' . e(trim($a['host'] . ($a['version'] !== '' ? ' · ' . $a['version'] : ''))) . '</td>'
+                . '<td>' . ($a['revoked_at'] ? lc_badge('Đã thu hồi', 'muted') : ($on ? lc_badge('Đang kết nối', 'good') : lc_badge('Chưa kết nối', 'warning'))) . '</td>'
+                . '<td>' . ($a['revoked_at'] ? '' : '<form method="post" action="' . e(url('/ads/agents/' . $a['id'] . '/revoke')) . '" class="inline" data-confirm="Thu hồi khóa ' . e($a['name']) . '? Máy này sẽ không nhận việc quét nữa.">' . csrf_field() . '<button class="textbtn danger">Thu hồi</button></form>') . '</td></tr>';
+        }
+        $h .= '</tbody></table></div>';
+    } else {
+        $h .= '<p class="muted pad">Chưa có máy nào.</p>';
+    }
+    $h .= '</section>';
+    ads_render('Máy ở nhà', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">Quét tiếp khi máy chủ bị Google giới hạn.</p>');
+}
+
+function do_ads_agent_create(): void
+{
+    $user = ads_require_admin();
+    $_SESSION['ads_agent_key'] = ads_agent_create((string) ($_POST['name'] ?? ''), (int) $user['id']);
+    flash('Đã tạo khóa máy ở nhà. Sao chép khóa ngay, tool không hiện lại.');
+    redirect('/ads/agents');
+}
+
+function do_ads_agent_revoke(int $id): void
+{
+    ads_require_admin();
+    q('UPDATE ads_agents SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', [now(), $id]);
+    // lần quét đang chạy trên máy này: trả lại hàng đợi cho máy khác
+    q("UPDATE ads_jobs SET status = 'queued', agent_id = NULL, rstate = NULL WHERE runner = 'pc' AND status = 'running' AND agent_id = ?", [$id]);
+    flash('Đã thu hồi khóa.');
+    redirect('/ads/agents');
+}
+
+function do_ads_agent_zip(): void
+{
+    ads_require_admin();
+    if (!class_exists('ZipArchive')) {
+        http_response_code(500);
+        exit('Máy chủ thiếu ZipArchive.');
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'bza');
+    $z   = new ZipArchive();
+    $z->open($tmp, ZipArchive::OVERWRITE);
+    $dir = APP_ROOT . '/agent';
+    foreach (['bz-agent.mjs', 'cai-dat.cmd', 'go-cai-dat.cmd', 'chay-an.vbs', 'HUONG-DAN.txt'] as $f) {
+        $src = (string) file_get_contents($dir . '/' . $f);
+        if ($f === 'bz-agent.mjs') {
+            $src = str_replace('__TOOL_ORIGIN__', base_url(), $src);
+        }
+        $z->addFromString('BacklinkAZ-Agent/' . $f, $src);
+    }
+    $z->close();
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="backlinkaz-agent-v' . ADS_AGENT_VERSION . '.zip"');
+    header('Content-Length: ' . filesize($tmp));
+    readfile($tmp);
+    @unlink($tmp);
     exit;
 }

@@ -56,6 +56,10 @@ function ads_schema(string $pk, string $tail): array
             n INT NOT NULL DEFAULT 0, bound_lo VARCHAR(20) NOT NULL DEFAULT '', bound_hi VARCHAR(20) NOT NULL DEFAULT '', list_end TINYINT NOT NULL DEFAULT 0)$tail",
         "CREATE TABLE IF NOT EXISTS ads_geo (id $pk, scan_id BIGINT NOT NULL, domain VARCHAR(190) NOT NULL, country CHAR(2) NOT NULL,
             adv_id VARCHAR(40) NOT NULL, n INT NOT NULL DEFAULT 0)$tail",
+        // v0.39.0: máy ở nhà nhận phần quét khi máy chủ bị Google giới hạn. Khóa chỉ lưu bản băm SHA-256; khóa thật hiện một lần lúc tạo.
+        "CREATE TABLE IF NOT EXISTS ads_agents (id $pk, name VARCHAR(100) NOT NULL DEFAULT '', prefix VARCHAR(16) NOT NULL DEFAULT '', key_hash CHAR(64) NOT NULL,
+            created_by BIGINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, last_seen_at DATETIME NULL, last_ip VARCHAR(64) NOT NULL DEFAULT '',
+            version VARCHAR(20) NOT NULL DEFAULT '', host VARCHAR(100) NOT NULL DEFAULT '', revoked_at DATETIME NULL)$tail",
         // v0.37.0: hàng đợi quét trên máy chủ (Chrome không giao diện). status: queued | running | done | stopped | blocked | error
         "CREATE TABLE IF NOT EXISTS ads_jobs (id $pk, user_id BIGINT NOT NULL, domains VARCHAR(2000) NOT NULL, per_adv INT NOT NULL DEFAULT 3,
             status VARCHAR(12) NOT NULL DEFAULT 'queued', stop_req TINYINT NOT NULL DEFAULT 0, progress TEXT NULL, msg VARCHAR(500) NOT NULL DEFAULT '',
@@ -75,6 +79,7 @@ function ads_indexes(): array
         'ads_own_key' => 'CREATE UNIQUE INDEX ads_own_key ON ads_own (user_id, domain, adv_id)',
         'ads_countries_scan' => 'CREATE INDEX ads_countries_scan ON ads_countries (scan_id, domain)',
         'ads_geo_scan' => 'CREATE INDEX ads_geo_scan ON ads_geo (scan_id, domain, adv_id)',
+        'ads_agents_hash' => 'CREATE UNIQUE INDEX ads_agents_hash ON ads_agents (key_hash)',
         'ads_jobs_status' => 'CREATE INDEX ads_jobs_status ON ads_jobs (status, id)',
         'ads_jobs_user' => 'CREATE INDEX ads_jobs_user ON ads_jobs (user_id, id)',
     ];
@@ -796,12 +801,12 @@ function ads_worker_kick(): void
 {
     // lần quét "đang chạy" mà tiến trình đã chết (máy chủ khởi động lại…) thì trả về hàng đợi một lần, lần sau báo lỗi
     foreach (rows("SELECT * FROM ads_jobs WHERE status = 'running' AND beat_at < ?", [gmdate('Y-m-d H:i:s', time() - 300)]) as $j) {
-        if (!ads_worker_alive()) {
+        if (($j['runner'] ?? 'server') === 'pc' || !ads_worker_alive()) { // máy ở nhà: 5 phút không báo gì là đã ngắt
             $again = !str_contains((string) $j['msg'], 'chạy lại');
             q('UPDATE ads_jobs SET status = ?, msg = ?, finished_at = ? WHERE id = ?', $again ? ['queued', 'Tiến trình quét bị ngắt, chạy lại từ đầu', null, $j['id']] : ['error', 'Tiến trình quét bị ngắt hai lần, đã dừng', now(), $j['id']]);
         }
     }
-    if (!val("SELECT id FROM ads_jobs WHERE status = 'queued' LIMIT 1") || ads_worker_alive() || !Chrome::canSpawn()) {
+    if (!val("SELECT id FROM ads_jobs WHERE status = 'queued' AND runner = 'server' LIMIT 1") || ads_worker_alive() || !Chrome::canSpawn()) {
         return;
     }
     $php = PHP_BINARY !== '' && !str_contains(PHP_BINARY, 'fpm') ? PHP_BINARY : 'php';
@@ -834,7 +839,7 @@ function ads_worker_run(): void
         return;
     }
     Chrome::sweep();
-    while ($job = row("SELECT * FROM ads_jobs WHERE status = 'queued' ORDER BY id LIMIT 1")) {
+    while ($job = row("SELECT * FROM ads_jobs WHERE status = 'queued' AND runner = 'server' ORDER BY id LIMIT 1")) {
         $free = Render::freeMb();
         if ($free !== null && $free < (int) cfg('ads_min_free_mb', 600)) {
             q('UPDATE ads_jobs SET msg = ? WHERE id = ?', ['Đang chờ máy chủ còn đủ RAM (còn ' . $free . ' MB)', $job['id']]);
@@ -864,27 +869,114 @@ function ads_page_script(): string
         . " else if (ev.data.kind === 'result') window.__bzSrv.result = ev.data.payload; }); })();\n" . $src . "\n}";
 }
 
-function ads_job_run(array $job): void
+function ads_job_set(int $id, array $f): void
+{
+    $f['beat_at'] = now();
+    q('UPDATE ads_jobs SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $id]);
+}
+
+/**
+ * Kết thúc một lần quét. v0.39.0: lần quét trên máy chủ bị Google giới hạn ($handoff) mà đã có máy ở nhà
+ * thì các tên miền chưa quét xong thành một lần quét mới, xếp hàng cho máy ở nhà.
+ */
+function ads_job_end(array $job, string $status, string $msg, ?int $scan = null, array $doneDoms = [], bool $handoff = false): void
+{
+    $child = null;
+    if ($handoff && ($job['runner'] ?? 'server') === 'server' && ads_agent_count() > 0) {
+        $left = array_values(array_diff(array_filter(array_map('trim', explode(',', (string) $job['domains']))), $doneDoms));
+        if ($left) {
+            q('INSERT INTO ads_jobs (user_id, domains, per_adv, status, created_at, runner, parent_id, msg) VALUES (?,?,?,?,?,?,?,?)', [
+                (int) $job['user_id'], implode(', ', $left), 0, 'queued', now(), 'pc', (int) $job['id'], 'Chuyển từ máy chủ vì Google giới hạn; chờ máy ở nhà nhận',
+            ]);
+            $child = (int) db()->lastInsertId();
+            $msg  .= ' Phần còn lại (' . implode(', ', $left) . ') đã chuyển sang máy ở nhà.';
+        }
+    }
+    ads_job_set((int) $job['id'], ['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan, 'finished_at' => now(), 'rstate' => null]);
+}
+
+/**
+ * Một nhịp theo dõi lần quét, dùng chung cho máy chủ (ads_job_run) và máy ở nhà (API /api/agent/jobs/{id}/tick).
+ * $srv: window.__bzSrv của trang quét ({status, result}) hoặc null nếu không đọc được. $st: trạng thái giữ giữa các nhịp.
+ * Trả về ['cmd' => lệnh gửi cho bộ thu thập hoặc null, 'end' => true khi lần quét đã kết thúc].
+ */
+function ads_job_tick(array $job, array &$st, ?array $srv, string $who): array
 {
     $id  = (int) $job['id'];
-    $set = function (array $f) use ($id): void {
-        $f['beat_at'] = now();
-        q('UPDATE ads_jobs SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $id]);
-    };
-    $end = function (string $status, string $msg, ?int $scan = null) use ($set): void {
-        $set(['status' => $status, 'msg' => short($msg, 500), 'scan_id' => $scan, 'finished_at' => now()]);
-    };
-    $set(['status' => 'running', 'started_at' => now(), 'msg' => (string) $job['msg'], 'progress' => null]);
+    $st += ['t0' => time(), 'sig' => '', 'at' => time(), 'askedP' => false, 'stopped' => false];
+    $cur = (array) ($srv['status'] ?? []);
+    if ($cur) {
+        unset($cur['log']);
+        ads_job_set($id, ['progress' => json_encode($cur, JSON_UNESCAPED_UNICODE)]);
+    } else {
+        ads_job_set($id, []);
+    }
+    if (!empty($srv['result']) && is_array($srv['result'])) {
+        $res = $srv['result'];
+        [$scan, $err] = ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => $who . ' ' . ADS_COLLECTOR_VERSION]));
+        $phase = (string) ($cur['phase'] ?? '');
+        $done  = (array) ($res['domains'] ?? []);
+        if (!$scan) {
+            ads_job_end($job, 'error', 'Không lưu được kết quả: ' . $err);
+        } elseif (($res['status'] ?? '') === 'partial') {
+            ads_job_end($job, $phase === 'blocked' ? 'blocked' : 'stopped', ($phase === 'blocked' ? 'Google giới hạn giữa chừng; đã lưu các tên miền quét xong: ' : 'Đã dừng; đã lưu các tên miền quét xong: ') . implode(', ', $done), $scan, $done, $phase === 'blocked');
+        } else {
+            ads_job_end($job, 'done', 'Xong', $scan);
+        }
+        return ['cmd' => 'sent', 'end' => true];
+    }
+    $phase = (string) ($cur['phase'] ?? '');
+    if (!$st['stopped'] && (int) val('SELECT stop_req FROM ads_jobs WHERE id = ?', [$id])) {
+        $st['stopped'] = true;
+        return ['cmd' => 'stop', 'end' => false];
+    }
+    if (in_array($phase, ['stopped', 'blocked', 'error'], true) && !($cur['chay'] ?? false)) {
+        if (!empty($cur['done']) && !$st['askedP']) {
+            $st['askedP'] = true;
+            return ['cmd' => 'partial', 'end' => false];
+        }
+        if (!$st['askedP']) {
+            ads_job_end($job, $phase === 'stopped' ? 'stopped' : $phase, $phase === 'stopped' ? 'Đã dừng trước khi quét xong tên miền nào.' : (string) ($cur['msg'] ?? 'Có lỗi.'), null, [], $phase === 'blocked');
+            return ['cmd' => null, 'end' => true];
+        }
+    }
+    $sig = json_encode([$cur['phase'] ?? '', $cur['cur'] ?? '', $cur['mau'] ?? [], $cur['done'] ?? [], $cur['prog'] ?? null, $cur['loi429'] ?? 0, $cur['tk'] ?? 0]);
+    if ($sig !== $st['sig']) {
+        $st['sig'] = $sig;
+        $st['at']  = time();
+    }
+    if (time() - $st['at'] > ADS_JOB_IDLE_MIN * 60 || time() - $st['t0'] > ADS_JOB_MAX_HRS * 3600) {
+        if (!empty($cur['done']) && !$st['stopped']) { // dừng bộ thu thập; nhịp sau xin phần đã quét xong
+            $st['stopped'] = true;
+            $st['at']      = time();
+            return ['cmd' => 'stop', 'end' => false];
+        }
+        ads_job_end($job, 'error', time() - $st['t0'] > ADS_JOB_MAX_HRS * 3600 ? 'Quét quá ' . ADS_JOB_MAX_HRS . ' giờ, đã dừng.' : 'Không có tiến triển trong ' . ADS_JOB_IDLE_MIN . ' phút, đã dừng.');
+        return ['cmd' => null, 'end' => true];
+    }
+    return ['cmd' => null, 'end' => false];
+}
+
+/** Lệnh gửi cho bộ thu thập trong trang (JavaScript). */
+function ads_cmd_js(string $cmd): string
+{
+    return 'window.postMessage({__bz: "cmd", cmd: ' . json_encode($cmd) . '}, location.origin), true';
+}
+
+function ads_job_run(array $job): void
+{
+    $id = (int) $job['id'];
+    ads_job_set($id, ['status' => 'running', 'started_at' => now(), 'msg' => (string) $job['msg'], 'progress' => null]);
     $c = Chrome::launch(ADS_JOB_MAX_HRS * 3600 + 600);
     if (!$c) {
-        $end('error', 'Không mở được Chrome trên máy chủ: ' . Chrome::$lastError);
+        ads_job_end($job, 'error', 'Không mở được Chrome trên máy chủ: ' . Chrome::$lastError);
         return;
     }
     try {
         $tid = (string) (($c->call('Target.createTarget', ['url' => 'about:blank']) ?? [])['targetId'] ?? '');
         $sid = $tid !== '' ? (string) (($c->call('Target.attachToTarget', ['targetId' => $tid, 'flatten' => true]) ?? [])['sessionId'] ?? '') : '';
         if ($sid === '') {
-            $end('error', 'Không mở được tab trong Chrome');
+            ads_job_end($job, 'error', 'Không mở được tab trong Chrome');
             return;
         }
         $c->call('Page.enable', [], $sid);
@@ -897,78 +989,122 @@ function ads_job_run(array $job): void
         $doms = array_values(array_filter(array_map('trim', explode(',', (string) $job['domains']))));
         $ok   = ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "start", domains: ' . json_encode($doms) . '}, location.origin), !!window.__bzAtc');
         if ($ok !== true) {
-            $end('error', 'Trang Transparency Center không tải được trên máy chủ (có thể Google chặn địa chỉ IP của máy chủ).');
+            ads_job_end($job, 'blocked', 'Trang Transparency Center không tải được trên máy chủ (có thể Google chặn địa chỉ IP của máy chủ).', null, [], true);
             return;
         }
-        $t0      = time();
-        $lastSig = '';
-        $lastAt  = time();
-        $askedP  = false;
-        $stopped = false;
+        $st = [];
         while (true) {
             usleep(5000000);
             $c->touchDir();
             $raw = ads_eval($c, $sid, 'JSON.stringify(window.__bzSrv || null)');
             if (!is_string($raw)) {
-                $end('error', 'Chrome trên máy chủ không còn trả lời.');
+                ads_job_end($job, 'error', 'Chrome trên máy chủ không còn trả lời.');
                 return;
             }
-            $srv = (array) json_decode($raw, true);
-            $st  = (array) ($srv['status'] ?? []);
-            if ($st) {
-                unset($st['log']);
-                $set(['progress' => json_encode($st, JSON_UNESCAPED_UNICODE)]);
+            $r = ads_job_tick($job, $st, (array) json_decode($raw, true), 'máy chủ');
+            if ($r['cmd'] !== null) {
+                ads_eval($c, $sid, ads_cmd_js($r['cmd']));
             }
-            // kết quả
-            if (!empty($srv['result']) && is_array($srv['result'])) {
-                $res = $srv['result'];
-                [$scan, $err] = ads_store((int) $job['user_id'], array_merge($res, ['ext_version' => 'máy chủ ' . ADS_COLLECTOR_VERSION]));
-                ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "sent", runId: ' . json_encode((string) ($res['runId'] ?? '')) . '}, location.origin), true');
-                $phase = (string) ($st['phase'] ?? '');
-                if (!$scan) {
-                    $end('error', 'Không lưu được kết quả: ' . $err);
-                } elseif (($res['status'] ?? '') === 'partial') {
-                    $end($phase === 'blocked' ? 'blocked' : 'stopped', ($phase === 'blocked' ? 'Google giới hạn giữa chừng; đã lưu các tên miền quét xong: ' : 'Đã dừng; đã lưu các tên miền quét xong: ') . implode(', ', (array) ($res['domains'] ?? [])), $scan);
-                } else {
-                    $end('done', 'Xong', $scan);
-                }
-                return;
-            }
-            $phase = (string) ($st['phase'] ?? '');
-            // dừng theo yêu cầu
-            if (!$stopped && (int) val('SELECT stop_req FROM ads_jobs WHERE id = ?', [$id])) {
-                $stopped = true;
-                ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "stop"}, location.origin), true');
-            }
-            if (in_array($phase, ['stopped', 'blocked', 'error'], true) && !($st['chay'] ?? false)) {
-                if (!empty($st['done']) && !$askedP) {
-                    $askedP = true;
-                    ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "partial"}, location.origin), true');
-                    continue;
-                }
-                if (!$askedP) {
-                    $end($phase === 'stopped' ? 'stopped' : $phase, $phase === 'stopped' ? 'Đã dừng trước khi quét xong tên miền nào.' : (string) ($st['msg'] ?? 'Có lỗi.'));
-                    return;
-                }
-            }
-            // không tiến triển, quá giờ
-            $sig = json_encode([$st['phase'] ?? '', $st['cur'] ?? '', $st['mau'] ?? [], $st['done'] ?? [], $st['prog'] ?? null, $st['loi429'] ?? 0, $st['tk'] ?? 0]);
-            if ($sig !== $lastSig) {
-                $lastSig = $sig;
-                $lastAt  = time();
-            }
-            if (time() - $lastAt > ADS_JOB_IDLE_MIN * 60 || time() - $t0 > ADS_JOB_MAX_HRS * 3600) {
-                if (!empty($st['done']) && !$stopped) { // dừng bộ thu thập; vòng sau xin phần đã quét xong
-                    $stopped = true;
-                    $lastAt  = time();
-                    ads_eval($c, $sid, 'window.postMessage({__bz: "cmd", cmd: "stop"}, location.origin), true');
-                    continue;
-                }
-                $end('error', time() - $t0 > ADS_JOB_MAX_HRS * 3600 ? 'Quét quá ' . ADS_JOB_MAX_HRS . ' giờ, đã dừng.' : 'Không có tiến triển trong ' . ADS_JOB_IDLE_MIN . ' phút, đã dừng.');
+            if ($r['end']) {
                 return;
             }
         }
     } finally {
         $c->close();
     }
+}
+
+/* ---------------- máy ở nhà (v0.39.0) ---------------- */
+
+const ADS_AGENT_VERSION = '1.0.0';
+const ADS_AGENT_ONLINE  = 180; // máy ở nhà hỏi việc mỗi 30 giây; 3 phút không thấy là coi như tắt
+
+function ads_agent_count(): int
+{
+    return (int) val('SELECT COUNT(*) FROM ads_agents WHERE revoked_at IS NULL');
+}
+
+/** Tạo khóa cho một máy ở nhà. Trả về khóa thật (chỉ hiện một lần). */
+function ads_agent_create(string $name, int $by): string
+{
+    $key = 'bza_' . bin2hex(random_bytes(20));
+    q('INSERT INTO ads_agents (name, prefix, key_hash, created_by, created_at) VALUES (?,?,?,?,?)', [short(trim($name) !== '' ? trim($name) : 'Máy ở nhà', 100), substr($key, 0, 10), hash('sha256', $key), $by, now()]);
+    return $key;
+}
+
+/** Máy ở nhà theo khóa trong tiêu đề Authorization; ghi lần cuối thấy. */
+function ads_agent_auth(): ?array
+{
+    $h = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+    if (!preg_match('/^Bearer\s+(bza_[0-9a-f]{40})$/', trim($h), $m)) {
+        return null;
+    }
+    $a = row('SELECT * FROM ads_agents WHERE key_hash = ? AND revoked_at IS NULL', [hash('sha256', $m[1])]);
+    if ($a) {
+        q('UPDATE ads_agents SET last_seen_at = ?, last_ip = ? WHERE id = ?', [now(), short((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 64), $a['id']]);
+    }
+    return $a ?: null;
+}
+
+/** Máy ở nhà còn hỏi việc gần đây không (để báo trên giao diện). */
+function ads_agent_online(): ?array
+{
+    return row('SELECT * FROM ads_agents WHERE revoked_at IS NULL AND last_seen_at > ? ORDER BY last_seen_at DESC LIMIT 1', [gmdate('Y-m-d H:i:s', time() - ADS_AGENT_ONLINE)]) ?: null;
+}
+
+/** API cho máy ở nhà: POST /api/agent/ping | /api/agent/next | /api/agent/jobs/{id}/tick. Trả JSON, không mở phiên đăng nhập. */
+function ads_agent_api(string $path): void
+{
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    $out = function (int $code, array $data): void {
+        http_response_code($code);
+        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    };
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        $out(405, ['ok' => false, 'error' => 'Chỉ nhận POST']);
+    }
+    $agent = ads_agent_auth();
+    if (!$agent) {
+        $out(401, ['ok' => false, 'error' => 'Khóa máy ở nhà sai hoặc đã thu hồi. Tạo khóa mới ở Google ADS → Máy ở nhà.']);
+    }
+    $raw = (string) file_get_contents('php://input', false, null, 0, 20 * 1024 * 1024);
+    $in  = json_decode($raw, true);
+    $in  = is_array($in) ? $in : [];
+    q('UPDATE ads_agents SET version = ?, host = ? WHERE id = ?', [short((string) ($in['version'] ?? ''), 20), short((string) ($in['host'] ?? ''), 100), $agent['id']]);
+    if ($path === '/api/agent/ping') {
+        $out(200, ['ok' => true, 'name' => $agent['name'], 'version' => ADS_AGENT_VERSION]);
+    }
+    if ($path === '/api/agent/next') {
+        // việc đang chạy dở của chính máy này (máy khởi động lại giữa chừng) thì trả lại hàng đợi trước
+        q("UPDATE ads_jobs SET status = 'queued', rstate = NULL WHERE runner = 'pc' AND status = 'running' AND agent_id = ?", [$agent['id']]);
+        foreach (rows("SELECT * FROM ads_jobs WHERE runner = 'pc' AND status = 'queued' ORDER BY id LIMIT 3") as $j) {
+            $st = q("UPDATE ads_jobs SET status = 'running', agent_id = ?, started_at = ?, beat_at = ?, msg = ?, progress = NULL, rstate = NULL WHERE id = ? AND status = 'queued'",
+                [$agent['id'], now(), now(), 'Máy ở nhà đang quét', $j['id']]);
+            if ($st->rowCount() === 1) {
+                $doms = array_values(array_filter(array_map('trim', explode(',', (string) $j['domains']))));
+                $out(200, ['ok' => true, 'job' => ['id' => (int) $j['id'], 'domains' => $doms, 'atc' => ads_atc_origin(), 'script' => ads_page_script()], 'poll' => 30]);
+            }
+        }
+        $out(200, ['ok' => true, 'job' => null, 'poll' => 30, 'agent_version' => ADS_AGENT_VERSION]);
+    }
+    if (preg_match('#^/api/agent/jobs/(\d+)/tick$#', $path, $m)) {
+        $job = row("SELECT * FROM ads_jobs WHERE id = ? AND runner = 'pc' AND agent_id = ?", [(int) $m[1], $agent['id']]);
+        if (!$job || $job['status'] !== 'running') {
+            $out(200, ['ok' => true, 'cmd' => 'stop', 'end' => true]); // việc đã kết thúc hoặc đã giao lại: máy ở nhà đóng Chrome
+        }
+        if (!empty($in['error'])) {
+            ads_job_end($job, 'error', 'Máy ở nhà: ' . short((string) $in['error'], 300));
+            $out(200, ['ok' => true, 'cmd' => null, 'end' => true]);
+        }
+        $st = (array) json_decode((string) ($job['rstate'] ?? ''), true);
+        $r  = ads_job_tick($job, $st, isset($in['srv']) && is_array($in['srv']) ? $in['srv'] : null, 'máy ở nhà');
+        if (!$r['end']) {
+            q('UPDATE ads_jobs SET rstate = ? WHERE id = ?', [json_encode($st), $job['id']]);
+        }
+        $out(200, ['ok' => true] + $r);
+    }
+    $out(404, ['ok' => false, 'error' => 'Không có đường dẫn này']);
 }

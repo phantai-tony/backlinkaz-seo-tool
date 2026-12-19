@@ -1222,3 +1222,11 @@ details.pj-editbox>summary{cursor:pointer}
 .ads-jobline{max-width:560px;white-space:normal}
 .ads-jobform label{display:flex;flex-direction:column;gap:4px;font-weight:500}
 .ads-jobopts label{flex:0 0 auto}
+/* v0.39.0: máy ở nhà */
+.ads-keyform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.ads-keyform label{flex:1 1 240px;max-width:360px;margin:0}
+.ads-newkey{border-color:#b5dcc3;background:var(--ok-bg)}
+.ads-newkey input{font-family:ui-monospace,Menlo,Consolas,monospace}
+.ads-steps{margin:8px 0 0 1.2em;padding:0}
+.ads-steps li{margin:4px 0}
+.ads-keyform.pad{padding:0 20px}
