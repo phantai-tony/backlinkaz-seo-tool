@@ -2,6 +2,18 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.36.2 (19/12/2026)
+
+Sửa lỗi quét chậm và thiếu dữ liệu khi tab Transparency Center bị ẩn (gặp ở lần quét thật đầu tiên: deriv.com chỉ liệt kê được 40 trên 1.000–2.000 mẫu, 9 phút mới mở được 7 mẫu). Tab bị ẩn thì Chrome gần như dừng trang: hẹn giờ chỉ chạy khoảng 1 lần mỗi phút, trang không vẽ nên cuộn không tải thêm mẫu. Cần **tải lại extension bản 1.0.1**.
+
+- **Extension 1.0.1:** bấm Quét thì Transparency Center mở trong **cửa sổ riêng** (tab đã mở sẵn thì được tách ra cửa sổ riêng). Cửa sổ bị ẩn, thu nhỏ hoặc bị che kín thì extension **tạm dừng**, báo trong popup ("Tạm dừng: cửa sổ Transparency Center đang bị ẩn…", nút "Mở cửa sổ quét"), hiện lại thì quét tiếp. Mẫu đang mở dở lúc bị ẩn được mở lại, không tính là một lần thử. Bấm Dừng khi đang tạm dừng thì dừng ngay.
+- Liệt kê mẫu: cuộn thẳng tới cuối danh sách (trang tự tải thêm khoảng 40 mẫu mỗi lần), nghỉ 2,5 giây giữa hai lần; 10 lần liền không thêm mẫu thì coi là hết. Nhật ký ghi rõ khi lấy được ít hơn số Google báo.
+- Tiến độ hiện theo từng mẫu ("tài khoản 1/16, mẫu 3/48, còn khoảng 7 phút cho sàn này").
+- Hai tab Transparency Center không chạy chồng khi tab đang quét bị ẩn (khóa giữ chỗ 150 giây thay vì 20 giây).
+- Popup báo khi tool có bản extension mới hơn (tool trả số bản extension sau mỗi lần gửi kết quả).
+- Trang một lần quét: tên miền lấy được ít mẫu hơn số Google báo có nhãn **Thiếu mẫu** và lời nhắc quét lại.
+- Trang Cài extension: hướng dẫn để cửa sổ quét hiện trên màn hình.
+
 ## v0.36.1 (19/12/2026)
 
 - Menu có nhóm mới **Google ADS** (sau nhóm Tên miền). Công cụ quét quảng cáo của bản 0.36.0 chuyển vào nhóm này và đổi tên thành **Quét nhiều đối thủ**: menu bên trái, trang Tất cả công cụ, ô tìm kiếm, tiêu đề và đường dẫn vị trí của các trang `/ads`. Đường dẫn, dữ liệu và extension giữ nguyên, không cần cài lại extension.

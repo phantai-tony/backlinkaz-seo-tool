@@ -23,7 +23,7 @@ const ADS_FMT          = [1 => 'Văn bản', 2 => 'Hình ảnh', 3 => 'Video'];
 const ADS_MAX_BYTES    = 8000000;
 const ADS_MAX_LINES    = 200000;
 const ADS_MAX_DOMAINS  = 30;
-const ADS_EXT_VERSION  = '1.0.0';
+const ADS_EXT_VERSION  = '1.0.1';
 const ADS_TYPE_OWN     = 'Chính sàn (đã xác nhận)';
 const ADS_TYPE_MAYBE   = 'Có thể là chính sàn';
 const ADS_TYPE_THIRD   = 'Bên thứ ba';

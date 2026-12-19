@@ -15,9 +15,11 @@
   if (!TAB) { TAB = Math.random().toString(36).slice(2); sessionStorage.setItem('bzAtcTab', TAB); }
   const w = ms => new Promise(r => setTimeout(r, ms / SPEED));
   const fresh = () => ({ runId: '', req: [], queue: [], perAdv: 3, done: [], phase: 'idle', cur: null, C: {}, Cbound: {}, A: {}, D: {}, tries: {},
-    log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '' });
+    log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '', paused: false });
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
-  let running = false, last429 = 0;
+  let running = false, last429 = 0, hides = 0, wake = null;
+  const LOCK_STALE = 150000; // tab đang quét bị ẩn thì nhịp giữ chỗ chậm (Chrome hãm hẹn giờ), nên chờ lâu trước khi coi là đã đóng
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hides++; post(); });
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; }
     if (running) localStorage.setItem(LOCK, JSON.stringify({ id: TAB, t: Date.now() }));
@@ -32,7 +34,8 @@
   function status() {
     return { version: VERSION, runId: S.runId, phase: S.phase, cur: S.cur, req: S.req, queue: S.queue, done: S.done, perAdv: S.perAdv,
       mau: Object.fromEntries(Object.entries(S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.Cbound, tk: Object.keys(S.A).length,
-      daMo: Object.keys(S.D).length, loi429: S.err429, chay: running, prog: S.prog, msg: S.msg, log: S.log.slice(-6), started: S.started, sent: S.sent };
+      daMo: Object.keys(S.D).length, loi429: S.err429, chay: running, prog: S.prog, msg: S.msg, log: S.log.slice(-6), started: S.started, sent: S.sent,
+      hidden: document.hidden, paused: !!S.paused };
   }
   const post = () => window.postMessage({ __bz: 'evt', kind: 'status', status: status() }, location.origin);
   function sendResult(mode) {
@@ -45,7 +48,7 @@
     const m = ev.data;
     if (m.cmd === 'start') start(m.domains || [], m.perAdv);
     else if (m.cmd === 'resume') { S.stopReq = false; S.auto = true; S.msg = ''; save(); run(); }
-    else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); } else { S.auto = false; save(); } post(); }
+    else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); if (wake) wake(); } else { S.auto = false; save(); } post(); }
     else if (m.cmd === 'partial') { if (S.done.length) sendResult('partial'); else { S.msg = 'Chưa quét xong tên miền nào để gửi.'; save(); post(); } }
     else if (m.cmd === 'sent') { if (m.runId === S.runId) { S.sent = S.runId; save(); } post(); }
     else if (m.cmd === 'status') post();
@@ -103,6 +106,23 @@
     clearInterval(iv);
     return f;
   }
+  // Tab bị ẩn: Chrome gần như dừng trang (hẹn giờ 1 lần mỗi phút, không vẽ, không tải thêm khi cuộn), dữ liệu sẽ thiếu.
+  // Nên tạm dừng cho tới khi tab hiện lại. Trả về true nếu đã phải chờ.
+  async function awake() {
+    if (!document.hidden) return false;
+    S.paused = true; S.msg = 'Tạm dừng vì tab Transparency Center đang bị ẩn. Mở lại tab (hoặc cửa sổ) đó để quét tiếp.'; save(); post();
+    log('tạm dừng: tab bị ẩn');
+    while (document.hidden) {
+      await new Promise(r => { const f = () => { document.removeEventListener('visibilitychange', f); wake = null; r(); }; wake = f; document.addEventListener('visibilitychange', f); setTimeout(f, 60000); });
+      if (S.stopReq) break;
+      save(); // giữ chỗ để tab khác không chạy chồng
+    }
+    S.paused = false; S.msg = ''; save();
+    log('tiếp tục: tab đã hiện lại');
+    check();
+    return true;
+  }
+
   async function cool() {
     if (Date.now() - last429 >= COOL) return;
     S.coolStreak = (S.coolStreak || 0) + 1; save();
@@ -119,18 +139,23 @@
       const f = await openFrame('/?region=anywhere&domain=' + encodeURIComponent(dom), 6000);
       const doc = f.contentDocument, win = f.contentWindow;
       let stable = 0, prev = -1, tick = 0;
-      if (Date.now() - last429 < COOL) { hit = true; await cool(); stable = 20; } // trang báo 429 ngay khi mở: bỏ qua cuộn, xét lại bên dưới
-      const btn = stable < 20 && [...doc.querySelectorAll('material-button,button,[role=button]')].find(b => /See all ads|Xem tất cả quảng cáo/i.test(b.innerText));
+      const STABLE = 10; // 10 lần cuộn liền (khoảng 25 giây) không thêm mẫu nào thì coi là hết
+      if (Date.now() - last429 < COOL) { hit = true; await cool(); stable = STABLE; } // trang báo 429 ngay khi mở: bỏ qua cuộn, xét lại bên dưới
+      const btn = stable < STABLE && [...doc.querySelectorAll('material-button,button,[role=button]')].find(b => /See all ads|Xem tất cả quảng cáo/i.test(b.innerText));
       if (btn) { btn.click(); await w(3000); }
-      while (stable < 20) {
+      while (stable < STABLE) {
         check();
-        win.scrollBy(0, 350); await w(1200);
+        if (await awake()) { stable = 0; continue; }
+        // cuộn tới cuối danh sách: trang tự tải thêm một trang mẫu (khoảng 40 mẫu) mỗi lần chạm cuối
+        try { win.scrollTo(0, win.document.scrollingElement.scrollHeight); } catch (e) { win.scrollBy(0, 1500); }
+        await w(2500);
+        if (document.hidden) continue; // bị ẩn giữa chừng: không tính lần này
         if (Date.now() - last429 < COOL) { hit = true; await cool(); stable = 0; continue; }
         const n = Object.keys(S.C[dom] || {}).length;
         if (n === prev) stable++; else { stable = 0; prev = n; }
         const b = S.Cbound[dom];
         if (b && b[0] && b[0] === b[1] && n >= +b[0]) break;
-        if (++tick % 3 === 0) post();
+        S.prog = { list: n }; if (++tick % 2 === 0) post();
       }
       const n = Object.keys(S.C[dom] || {}).length, b = S.Cbound[dom];
       if (!hit || (b && b[0] && n >= +b[0])) break;
@@ -139,7 +164,8 @@
         log(dom + ': Google giới hạn khi liệt kê, chỉ lấy được ' + n + ' mẫu');
       } else log(dom + ': gặp 429 khi liệt kê, liệt kê lại (lần ' + (attempt + 1) + ')');
     }
-    log(dom + ': ' + Object.keys(S.C[dom] || {}).length + ' mẫu (Google báo ' + (S.Cbound[dom] || []).filter(Boolean).join('–') + ')');
+    const got = Object.keys(S.C[dom] || {}).length, bnd = S.Cbound[dom] || [];
+    log(dom + ': ' + got + ' mẫu (Google báo ' + bnd.filter(Boolean).join('–') + ')' + (bnd[0] && got < +bnd[0] ? '. Thiếu so với số Google báo' : ''));
   }
 
   async function detailDomain(dom) {
@@ -148,9 +174,10 @@
     const byAdv = {};
     for (const [cr, r] of Object.entries(S.C[dom] || {})) (byAdv[r[0]] = byAdv[r[0]] || []).push([cr, r]);
     const advs = Object.entries(byAdv).sort((a, b) => b[1].length - a[1].length);
-    let i = 0;
+    const plan = advs.reduce((t, [, l]) => t + Math.min(S.perAdv, l.length), 0);
+    let i = 0, did = 0;
     for (const [adv, list] of advs) {
-      i++; S.prog = { i, n: advs.length }; post();
+      i++; S.prog = { i, n: advs.length, plan, did }; post();
       // mẫu mới nhất, rồi mẫu còn chạy, rồi mẫu chạy lâu nhất
       const newest = list.slice().sort((a, b) => b[1][2] - a[1][2])[0];
       const rest = list.slice().sort((a, b) => (recent(b[1]) - recent(a[1])) || (b[1][4] - a[1][4]) || (b[1][3] - a[1][3]));
@@ -160,20 +187,23 @@
         // mỗi mẫu tối đa 3 lần; mở lại chỉ khi lần trước gặp 429 (sau khi đã nghỉ 30 giây)
         while (!S.D[cr] && (S.tries[cr] || 0) < 3) {
           check();
+          await awake();
           S.tries[cr] = (S.tries[cr] || 0) + 1; save();
           await cool();
-          const t = Date.now();
+          const t = Date.now(), h0 = hides;
           await openFrame('/advertiser/' + adv + '/creative/' + cr + '?region=anywhere', 7000);
           if (!S.D[cr]) await w(3000);
+          if (hides !== h0 && !S.D[cr]) { S.tries[cr]--; continue; } // bị ẩn giữa chừng: mở lại, không tính lần thử
           if (S.D[cr] || last429 < t) break;
         }
+        did++; S.prog = { i, n: advs.length, plan, did }; post();
       }
       log(dom + ' [' + i + '/' + advs.length + '] ' + ((S.A[adv] || {}).name || adv) + ': đã mở ' + chosen.filter(c => S.D[c]).length + '/' + chosen.length);
     }
   }
 
   function lockedElsewhere() {
-    try { const l = JSON.parse(localStorage.getItem(LOCK) || 'null'); return l && l.id !== TAB && Date.now() - l.t < 20000; } catch (e) { return false; }
+    try { const l = JSON.parse(localStorage.getItem(LOCK) || 'null'); return l && l.id !== TAB && Date.now() - l.t < LOCK_STALE; } catch (e) { return false; }
   }
 
   async function run() {

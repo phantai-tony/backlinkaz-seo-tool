@@ -382,17 +382,23 @@ function page_ads_scan(int $id): void
     if ($scan['status'] === 'partial') {
         $h .= '<div class="flash warn">Lần quét này dừng giữa chừng: chỉ có các tên miền đã quét xong.</div>';
     }
+    $miss = 0;
     $h .= '<section class="panel flush"><div class="panelhead pad"><h2>Tổng quan theo tên miền</h2></div><div class="ads-tablewrap"><table class="lc-table"><thead><tr><th>Tên miền</th><th class="num">Số mẫu</th><th class="num">Tài khoản</th><th class="num">Có thể là chính sàn</th><th class="num">Bên thứ ba</th><th class="num">Còn chạy</th><th>Google báo</th><th><span class="sr-only">Xem</span></th></tr></thead><tbody>';
     foreach ($doms as $i => $d) {
         $accs  = $sl[$i]['accounts'];
         $own   = count(array_filter($accs, fn($x) => $x['type'] !== ADS_TYPE_THIRD));
         $bound = $d['bound_lo'] !== '' ? ($d['bound_lo'] === $d['bound_hi'] || $d['bound_hi'] === '' ? $d['bound_lo'] : $d['bound_lo'] . '–' . $d['bound_hi']) . ' mẫu' : '';
+        $short = ctype_digit($d['bound_lo']) && (int) $d['creatives'] < (int) $d['bound_lo']; // v0.36.2: lấy được ít hơn số Google báo
+        $miss += $short ? 1 : 0;
         $h    .= '<tr><td><b>' . e($d['domain']) . '</b></td>' . ($accs
             ? '<td class="num">' . lc_n((int) $d['creatives']) . '</td><td class="num">' . lc_n(count($accs)) . '</td><td class="num">' . lc_n($own) . '</td><td class="num">' . lc_n(count($accs) - $own) . '</td><td class="num">' . lc_n(count(array_filter($accs, fn($x) => $x['act'] > 0))) . '</td>'
             : '<td colspan="5" class="muted">Không thấy quảng cáo nào trỏ về tên miền này.</td>')
-            . '<td class="nowrap">' . e($bound) . '</td><td class="nowrap"><a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></td></tr>';
+            . '<td class="nowrap">' . e($bound) . ($short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td class="nowrap"><a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></td></tr>';
     }
     $h .= '</tbody></table></div></section>';
+    if ($miss) {
+        $h .= '<div class="flash warn">' . $miss . ' tên miền lấy được ít mẫu hơn số Google báo, nên danh sách tài khoản có thể thiếu. Thường gặp nhất khi cửa sổ Transparency Center bị ẩn hoặc thu nhỏ lúc quét (extension từ bản 1.0.1 tự tạm dừng khi bị ẩn). Quét lại tên miền đó và để cửa sổ quét hiện trên màn hình.</div>';
+    }
     $f  = ads_filters([]);
     $h .= '<section class="panel flush" id="bang"><div class="panelhead pad"><h2>Tài khoản nhà quảng cáo <span class="muted">(' . lc_n(count($flat)) . ')</span></h2></div>'
         . ads_table(ads_sort($flat, 'so_mau', 'desc'), $f, fn() => '', '/ads/scans/' . $id, $user, false) . '</section>';
@@ -527,8 +533,8 @@ function page_ads_extension(?string $newKey = null): void
         . '<p class="hint">Extension chỉ có quyền trên adstransparency.google.com và ' . e(parse_url(ads_tool_origin(), PHP_URL_HOST) ?: '') . '. Bản extension: ' . ADS_EXT_VERSION . '. Khi tool có bản extension mới, tải lại zip, giải nén đè lên thư mục cũ rồi bấm nút tải lại ở chrome://extensions.</p></div></li>'
         . '<li class="step"><span class="n">3</span><div><h2>Quét</h2><ol class="plain-ol">'
         . '<li>Mở extension, dán khóa vào ô <b>Khóa</b>, bấm Lưu (chỉ làm một lần).</li>'
-        . '<li>Gõ tên miền sàn, mỗi dòng một tên miền (ví dụ <code>deriv.com</code>), chọn số mẫu mở mỗi tài khoản (mặc định 3), bấm <b>Quét</b>. Extension tự mở tab Transparency Center.</li>'
-        . '<li>Giữ tab Transparency Center mở cho tới khi xong. Extension mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi Google báo 429; Google báo 429 liên tiếp nhiều lần thì extension dừng và báo quét lại sau.</li>'
+        . '<li>Gõ tên miền sàn, mỗi dòng một tên miền (ví dụ <code>deriv.com</code>), chọn số mẫu mở mỗi tài khoản (mặc định 3), bấm <b>Quét</b>. Extension tự mở Transparency Center trong một cửa sổ riêng.</li>'
+        . '<li><b>Để cửa sổ đó hiện trên màn hình</b> (không thu nhỏ, không bị cửa sổ khác che kín) cho tới khi xong; bạn làm việc ở cửa sổ khác. Cửa sổ bị ẩn thì Chrome gần như dừng trang, nên extension tạm dừng và quét tiếp khi cửa sổ hiện lại. Extension mở khoảng 1 mẫu mỗi 7 đến 10 giây và nghỉ 30 giây khi Google báo 429; Google báo 429 liên tiếp nhiều lần thì extension dừng và báo quét lại sau.</li>'
         . '<li>Xong, kết quả tự gửi về trang <a href="' . e(url('/ads')) . '">Quét nhiều đối thủ</a>. Bấm Dừng giữa chừng thì có thể gửi phần đã quét xong.</li></ol>'
         . '<p class="hint">Extension chỉ đọc dữ liệu mà trang Transparency Center tự tải về trong Chrome của bạn, không tự gửi yêu cầu tới Google và không đọc token đăng nhập. Máy chủ của tool không gọi Transparency Center.</p></div></li></ol>';
     ads_render('Cài extension', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">Quét chạy trong Chrome của bạn; tool chỉ nhận kết quả.</p>');
@@ -636,7 +642,7 @@ function api_route(string $path): void
             api_json(422, ['ok' => false, 'error' => $err]);
         }
         $s = row('SELECT * FROM ads_scans WHERE id = ?', [$sid]);
-        api_json(201, ['ok' => true, 'scan_id' => $sid, 'url' => ads_abs('/ads/scans/' . $sid), 'accounts' => (int) $s['n_accounts'], 'creatives' => (int) $s['n_creatives'], 'opened' => (int) $s['n_opened']]);
+        api_json(201, ['ok' => true, 'scan_id' => $sid, 'url' => ads_abs('/ads/scans/' . $sid), 'extension' => ADS_EXT_VERSION, 'accounts' => (int) $s['n_accounts'], 'creatives' => (int) $s['n_creatives'], 'opened' => (int) $s['n_opened']]);
     }
     api_json(404, ['ok' => false, 'error' => 'Không có đường dẫn này.']);
 }
