@@ -107,6 +107,18 @@
     });
   });
 
+  // v0.37.0: trang có việc đang chạy trên máy chủ tự tải lại sau N giây, trừ khi người dùng đang gõ hoặc đang chọn chữ.
+  var auto = document.querySelector('[data-autoreload]');
+  if (auto) {
+    var secs = Math.max(5, parseInt(auto.getAttribute('data-autoreload'), 10) || 15);
+    setInterval(function () {
+      var a = document.activeElement;
+      var busy = a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.tagName === 'SELECT') && a.value !== '' && a.type !== 'hidden';
+      if (busy || String(window.getSelection ? window.getSelection() : '') !== '' || document.hidden) { return; }
+      window.location.reload();
+    }, secs * 1000);
+  }
+
   // Tick or untick every row of the table a "select all" box sits in.
   document.querySelectorAll('[data-checkall]').forEach(function (box) {
     box.addEventListener('change', function () {

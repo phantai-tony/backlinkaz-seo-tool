@@ -427,6 +427,12 @@ final class Chrome
         return (int) round($kb / 1024);
     }
 
+    /** v0.37.0: giữ thư mục tạm "mới" để sweep() không xóa khi Chrome chạy lâu hơn 1 giờ (quét quảng cáo đối thủ). */
+    public function touchDir(): void
+    {
+        @touch($this->dir);
+    }
+
     public function close(): void
     {
         $this->handler = null;

@@ -72,6 +72,8 @@ function route(): void
         $path === '/ads/export' => do_ads_export(),
         $path === '/ads/scans' => page_ads_scans(),
         $path === '/ads/mark' && $post => do_ads_mark(),
+        $path === '/ads/jobs' && $post => do_ads_job_create(),
+        (bool) preg_match('#^/ads/jobs/(\d+)/stop$#', $path, $m) && $post => do_ads_job_stop((int) $m[1]),
         $path === '/ads/extension' => page_ads_extension(),
         $path === '/ads/extension.zip' => do_ads_extension_zip(),
         $path === '/ads/extension/key' && $post => do_ads_key_create(),

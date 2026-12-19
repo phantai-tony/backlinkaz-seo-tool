@@ -130,6 +130,27 @@ cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
 
+## Nâng cấp lên v0.37.0
+
+1. Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.37.0: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 39 (thêm bảng `ads_jobs`).
+2. Cài Chrome, chạy trên **VPS 116.118.2.13** bằng root (một lần):
+
+   ```bash
+   # VPS 116.118.2.13
+   wget -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && apt install -y /tmp/chrome.deb && rm /tmp/chrome.deb
+   ```
+
+3. Kiểm tra, chạy trên **VPS 116.118.2.13**:
+
+   ```bash
+   # VPS 116.118.2.13
+   cd /www/wwwroot/tool.backlinkaz.com && php bin/render-check.php
+   ```
+
+   Đúng thì có dòng "Phiên bản …, chạy dưới tài khoản nobody". Sau tối đa 1 phút, ô **Quét trên máy chủ** ở trang Google ADS → Quét nhiều đối thủ hết báo "Máy chủ chưa quét được".
+
+Nhật ký của tiến trình quét: `storage/ads-worker.log`. Mỗi lần quét, Chrome chiếm khoảng 300–500 MB RAM và tự đóng khi xong.
+
 ## Nâng cấp lên v0.36.2
 
 Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.36.2: `bash /root/deploy-tool.sh`, rồi Ctrl + F5. Không đổi cơ sở dữ liệu.

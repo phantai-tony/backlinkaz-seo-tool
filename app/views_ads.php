@@ -16,7 +16,7 @@ const ADS_SORTS = [
 function ads_render(string $title, string $body, array $crumbs = [], string $sub = '', string $actions = ''): void
 {
     render($title, $body, ['nav' => 'adsrivals', 'tool' => 'adsrivals', 'crumbs' => array_merge([['Google ADS', '/tools']], $crumbs), 'actions' => $actions,
-        'sub' => $sub !== '' ? $sub : '<p class="sub">Tài khoản Google Ads đang chạy quảng cáo trỏ về tên miền các sàn, lấy từ Google Ads Transparency Center qua extension Chrome.</p>']);
+        'sub' => $sub !== '' ? $sub : '<p class="sub">Tài khoản Google Ads đang chạy quảng cáo trỏ về tên miền các sàn, lấy từ Google Ads Transparency Center. Máy chủ tự quét, không cần cài gì.</p>']);
 }
 
 /** Ngày dạng 2026-12-19 từ DateTimeImmutable (hoặc chuỗi rỗng). */
@@ -92,6 +92,77 @@ function ads_select(string $name, string $label, string $all, array $counts, str
     return '<label>' . e($label) . '<select name="' . e($name) . '">' . $o . '</select></label>';
 }
 
+/* ---------------- quét trên máy chủ (v0.37.0) ---------------- */
+
+/** Ô tạo lần quét và các lần quét đang chờ / đang chạy / vừa xong của người dùng (quản trị viên: của mọi người). */
+function ads_jobs_panel(array $user, bool $open = true): string
+{
+    [$ready, $why] = ads_server_ready();
+    $admin = !empty($user['is_admin']);
+    $where = $admin ? '' : ' AND j.user_id = ' . (int) $user['id'];
+    $jobs  = rows("SELECT j.*, u.email FROM ads_jobs j LEFT JOIN users u ON u.id = j.user_id WHERE (j.status IN ('queued','running') OR j.finished_at > ?)" . $where . ' ORDER BY j.id DESC LIMIT 20', [gmdate('Y-m-d H:i:s', time() - 86400)]);
+    $live  = (bool) array_filter($jobs, fn($j) => in_array($j['status'], ADS_JOB_ACTIVE, true));
+    $h     = '<section class="panel" id="quet"' . ($live ? ' data-autoreload="15"' : '') . '><h2>Quét trên máy chủ</h2>';
+    if (!$ready) {
+        $h .= '<div class="flash warn">Máy chủ chưa quét được: ' . e($why) . ($admin ? ' Cài Chrome trên VPS theo README (mục Nâng cấp lên v0.37.0), cron tự kiểm tra lại trong 1 phút.' : ' Báo quản trị viên cài Chrome trên máy chủ.') . ' Trong lúc chờ, dùng <a href="' . e(url('/ads/extension')) . '">extension Chrome</a>.</div>';
+    }
+    $h .= '<form method="post" action="' . e(url('/ads/jobs')) . '" class="ads-jobform">' . csrf_field()
+        . '<label>Tên miền sàn, mỗi dòng một tên miền (tối đa ' . ADS_MAX_DOMAINS . ')<textarea name="domains" rows="3" required spellcheck="false" placeholder="deriv.com&#10;exness.com"></textarea></label>'
+        . '<div class="ads-jobopts"><label>Số mẫu mở mỗi tài khoản<input type="number" name="per_adv" min="1" max="10" value="3"></label><button class="btn"' . ($ready ? '' : ' disabled') . '>Quét</button></div>'
+        . '<p class="hint">Máy chủ tự quét bằng Chrome chạy ngầm, bạn đóng trang này cũng được; xong thì kết quả hiện ở bảng bên dưới và trang Các lần quét. Mỗi lúc máy chủ quét một lần, các lần khác xếp hàng. Mở khoảng 1 mẫu mỗi 7 đến 10 giây: sàn có 16 tài khoản, 3 mẫu mỗi tài khoản mất khoảng 7 phút sau khi liệt kê xong. Google giới hạn liên tục thì máy chủ dừng và lưu phần đã quét.</p></form>';
+    if ($jobs) {
+        $h .= '<div class="ads-tablewrap"><table class="lc-table ads-jobs"><thead><tr><th>Tạo lúc</th><th>Tên miền</th><th>Tình trạng</th>' . ($admin ? '<th>Người tạo</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
+        $badge = ['queued' => ['Đang chờ', 'muted'], 'running' => ['Đang quét', 'info'], 'done' => ['Xong', 'good'], 'stopped' => ['Đã dừng', 'muted'], 'blocked' => ['Google giới hạn', 'serious'], 'error' => ['Lỗi', 'critical']];
+        foreach ($jobs as $j) {
+            [$lab, $kind] = $badge[$j['status']] ?? [$j['status'], 'muted'];
+            $mine = (int) $j['user_id'] === (int) $user['id'] || $admin;
+            $h   .= '<tr><td class="nowrap">' . e(lc_dt($j['created_at'], 'd/m H:i')) . '</td><td class="ads-doms">' . e($j['domains']) . '<small class="cellnote">' . (int) $j['per_adv'] . ' mẫu mỗi tài khoản</small></td>'
+                . '<td>' . lc_badge($lab, $kind) . '<small class="cellnote ads-jobline">' . e(ads_job_line($j)) . '</small></td>' . ($admin ? '<td>' . e((string) $j['email']) . '</td>' : '')
+                . '<td class="nowrap"><div class="ads-rowacts">' . ($j['scan_id'] ? '<a href="' . e(url('/ads/scans/' . $j['scan_id'])) . '">Xem kết quả</a>' : '')
+                . ($mine && in_array($j['status'], ADS_JOB_ACTIVE, true) && !(int) $j['stop_req'] ? '<form method="post" action="' . e(url('/ads/jobs/' . $j['id'] . '/stop')) . '" class="inline" data-confirm="Dừng lần quét ' . e($j['domains']) . '? Các tên miền đã quét xong vẫn được lưu.">' . csrf_field() . '<button class="textbtn danger">Dừng</button></form>' : '')
+                . ((int) $j['stop_req'] && in_array($j['status'], ADS_JOB_ACTIVE, true) ? '<span class="muted">Đang dừng…</span>' : '') . '</div></td></tr>';
+        }
+        $h .= '</tbody></table></div>';
+    }
+    return $h . '<p class="hint">Cách khác: <a href="' . e(url('/ads/extension')) . '">extension Chrome</a> quét bằng trình duyệt của bạn (cần để cửa sổ quét hiện trên màn hình).</p></section>';
+}
+
+function do_ads_job_create(): void
+{
+    $user = require_login();
+    [$ready, $why] = ads_server_ready();
+    if (!$ready) {
+        flash('Máy chủ chưa quét được: ' . $why, 'err');
+        redirect('/ads');
+    }
+    [$id, $err] = ads_job_create((int) $user['id'], preg_split('/[\s,;]+/', (string) ($_POST['domains'] ?? '')) ?: [], (int) ($_POST['per_adv'] ?? 3));
+    if (!$id) {
+        flash((string) $err, 'err');
+        redirect('/ads');
+    }
+    flash('Đã thêm vào hàng đợi. Máy chủ bắt đầu quét trong khoảng 1 phút; trang này tự cập nhật tiến độ.');
+    header('Location: ' . url('/ads') . '#quet');
+    exit;
+}
+
+function do_ads_job_stop(int $id): void
+{
+    $user = require_login();
+    $j    = row('SELECT * FROM ads_jobs WHERE id = ?', [$id]);
+    if (!$j || ((int) $j['user_id'] !== (int) $user['id'] && empty($user['is_admin']))) {
+        http_response_code(404);
+        exit('Không tìm thấy lần quét này.');
+    }
+    if ($j['status'] === 'queued') {
+        q("UPDATE ads_jobs SET status = 'stopped', msg = 'Đã hủy trước khi bắt đầu', finished_at = ? WHERE id = ? AND status = 'queued'", [now(), $id]);
+    } else {
+        q('UPDATE ads_jobs SET stop_req = 1 WHERE id = ?', [$id]);
+    }
+    flash('Đã yêu cầu dừng. Các tên miền đã quét xong sẽ được lưu.');
+    header('Location: ' . url('/ads') . '#quet');
+    exit;
+}
+
 /* ---------------- dashboard ---------------- */
 
 function page_ads(): void
@@ -104,13 +175,10 @@ function page_ads(): void
     $rows  = ads_apply($all, $f);
     $link  = fn(array $over = []): string => url('/ads', ads_query($f, $over));
 
-    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a><a class="btn quiet" href="' . e(url('/ads/extension')) . '">Cài extension</a>'
+    $acts = '<a class="btn quiet" href="' . e(url('/ads/scans')) . '">Các lần quét</a><a class="btn quiet" href="' . e(url('/ads/extension')) . '">Extension</a>'
         . ($rows ? '<a class="btn" href="' . e(url('/ads/export', ads_query($f))) . '">Tải Excel</a>' : '');
     if (!$pairs) {
-        $h = '<section class="panel ads-empty"><h2>Chưa có lần quét nào</h2><p>Quét chạy trong Chrome của bạn bằng extension của tool, không chạy trên máy chủ. Các bước:</p><ol class="plain-ol">'
-            . '<li>Tạo khóa và tải extension ở trang <a href="' . e(url('/ads/extension')) . '">Cài extension</a>.</li><li>Mở extension, dán khóa, gõ tên miền sàn (ví dụ deriv.com) rồi bấm Quét.</li>'
-            . '<li>Quét xong, kết quả tự gửi về đây: dashboard, bảng tài khoản và file Excel 4 trang.</li></ol><p><a class="btn" href="' . e(url('/ads/extension')) . '">Cài extension</a></p></section>';
-        ads_render('Quét nhiều đối thủ', $h, [], '', $acts);
+        ads_render('Quét nhiều đối thủ', ads_jobs_panel($user) . '<p class="muted">Chưa có kết quả nào. Gõ tên miền sàn ở ô phía trên rồi bấm Quét; xong thì dashboard, bảng tài khoản và file Excel 4 trang hiện ở đây.</p>', [], '', $acts);
         return;
     }
 
@@ -133,7 +201,7 @@ function page_ads(): void
         }
         $who = '<label>Người quét' . $opt('u', $uo, (string) $f['u']) . '</label>';
     }
-    $h = '<form class="ads-filters panel" method="get" action="' . e(url('/ads')) . '" aria-label="Bộ lọc">'
+    $h = ads_jobs_panel($user) . '<form class="ads-filters panel" method="get" action="' . e(url('/ads')) . '" aria-label="Bộ lọc">'
         . ads_select('san', 'Sàn (tên miền)', 'Tất cả sàn', $cnt['san'], $f['san'])
         . ads_select('nuoc', 'Quốc gia đang chạy', 'Tất cả quốc gia', $cnt['nuoc'], $f['nuoc'])
         . ads_select('dk', 'Nước đăng ký tài khoản', 'Tất cả nước', $cnt['dk'], $f['dk'])
@@ -354,19 +422,19 @@ function page_ads_scans(): void
     $h     = '<section class="panel flush"><div class="panelhead pad"><h2>Các lần quét <span class="muted">(' . lc_n($total) . ')</span></h2></div><div class="ads-tablewrap"><table class="lc-table lc-list"><thead><tr><th>Ngày quét</th><th>Tên miền</th><th class="num">Tài khoản</th><th class="num">Mẫu quảng cáo</th><th class="num">Mẫu đã mở</th><th>Tình trạng</th>'
         . ($admin ? '<th>Người quét</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
     foreach ($list as $s) {
-        $st = $s['status'] === 'partial' ? lc_badge('Dừng giữa chừng', 'warning') : lc_badge('Xong', 'good');
+        $st = ($s['status'] === 'partial' ? lc_badge('Dừng giữa chừng', 'warning') : lc_badge('Xong', 'good')) . '<small class="cellnote">' . (str_starts_with((string) $s['ext_version'], 'máy chủ') ? 'Quét trên máy chủ' : 'Quét bằng extension') . '</small>';
         $h .= '<tr><td class="nowrap">' . e(lc_dt($s['scanned_at'], 'd/m/Y H:i')) . '</td><td class="ads-doms"><a href="' . e(url('/ads/scans/' . $s['id'])) . '"><b>' . e($s['domains']) . '</b></a></td>'
             . '<td class="num">' . lc_n((int) $s['n_accounts']) . '</td><td class="num">' . lc_n((int) $s['n_creatives']) . '</td><td class="num">' . lc_n((int) $s['n_opened']) . '</td><td class="nowrap">' . $st . '</td>'
             . ($admin ? '<td>' . e((string) $s['email']) . '</td>' : '')
-            . '<td class="nowrap ads-rowacts"><a href="' . e(url('/ads/scans/' . $s['id'])) . '">Xem</a><a href="' . e(url('/ads/scans/' . $s['id'] . '/export')) . '">Excel</a>'
-            . (ads_can_delete($s, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $s['id'] . '/delete')) . '" class="inline" data-confirm="Xóa lần quét ' . e($s['domains']) . ' ngày ' . e(lc_dt($s['scanned_at'], 'd/m/Y')) . '? Không hoàn tác được.">' . csrf_field() . '<button class="textbtn danger">Xóa</button></form>' : '') . '</td></tr>';
+            . '<td class="nowrap"><div class="ads-rowacts"><a href="' . e(url('/ads/scans/' . $s['id'])) . '">Xem</a><a href="' . e(url('/ads/scans/' . $s['id'] . '/export')) . '">Excel</a>'
+            . (ads_can_delete($s, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $s['id'] . '/delete')) . '" class="inline" data-confirm="Xóa lần quét ' . e($s['domains']) . ' ngày ' . e(lc_dt($s['scanned_at'], 'd/m/Y')) . '? Không hoàn tác được.">' . csrf_field() . '<button class="textbtn danger">Xóa</button></form>' : '') . '</div></td></tr>';
     }
     if (!$list) {
-        $h .= '<tr><td colspan="' . ($admin ? 8 : 7) . '" class="muted">Chưa có lần quét nào. Cài extension ở trang <a href="' . e(url('/ads/extension')) . '">Cài extension</a> rồi bấm Quét.</td></tr>';
+        $h .= '<tr><td colspan="' . ($admin ? 8 : 7) . '" class="muted">Chưa có lần quét nào. Gõ tên miền ở trang <a href="' . e(url('/ads')) . '#quet">Quét nhiều đối thủ</a> rồi bấm Quét.</td></tr>';
     }
     $h .= '</tbody></table></div></section>' . lc_pager($total, $page, $per, fn(int $p) => url('/ads/scans', $p > 1 ? ['p' => $p] : []));
     ads_render('Các lần quét', $h, [['Quét nhiều đối thủ', '/ads']], '<p class="sub">' . ($admin ? 'Lần quét của mọi người (bạn là quản trị viên).' : 'Lần quét của bạn. Mỗi lần quét do extension gửi về.') . '</p>',
-        '<a class="btn quiet" href="' . e(url('/ads/extension')) . '">Cài extension</a>');
+        '<a class="btn" href="' . e(url('/ads')) . '#quet">Quét mới</a>');
 }
 
 function page_ads_scan(int $id): void
@@ -493,13 +561,6 @@ function ads_abs(string $path): string
 {
     $u = url($path);
     return preg_match('#^https?://#', $u) ? $u : ads_tool_origin() . $u;
-}
-
-/** Gốc của Transparency Center; chỉ đổi được trong config.php để chạy thử với trang giả lập. */
-function ads_atc_origin(): string
-{
-    $o = rtrim((string) cfg('ads_atc_origin', ADS_ATC), '/');
-    return preg_match('#^https?://[A-Za-z0-9.\-]+(:\d+)?$#', $o) ? $o : ADS_ATC;
 }
 
 function page_ads_extension(?string $newKey = null): void
