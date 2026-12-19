@@ -2,6 +2,21 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.36.0 (19/12/2026)
+
+Công cụ mới **Quảng cáo đối thủ** (nhóm Tên miền, đường dẫn `/ads`): gõ tên miền sàn, liệt kê mọi tài khoản Google Ads đang chạy quảng cáo trỏ về tên miền đó, lấy từ Google Ads Transparency Center. Miễn phí.
+
+- **Extension Chrome (Manifest V3)**, tải ở trang Cài extension (`/ads/extension`): ô nhập tên miền (tối đa 30 mỗi lần), số mẫu mở mỗi tài khoản (mặc định 3), nút Quét / Dừng / Tiếp tục / Gửi phần đã quét, thanh tiến độ và nhật ký. Phần quét chạy trong Chrome của người dùng, dùng lại cách của `atc-collector.js` v5: tải trang Transparency Center trong khung cùng tên miền, vá XMLHttpRequest của khung trước khi tải, chỉ đọc phản hồi trang tự tải về (SearchCreatives, GetAdvertiserById, GetCreativeById). Không tự gửi yêu cầu tới Google, không đọc token; máy chủ tool không gọi Transparency Center.
+- **Tốc độ:** khoảng 1 mẫu mỗi 7 đến 10 giây, nghỉ 30 giây khi Google báo 429. Mới so với `atc-collector.js`: mẫu gặp 429 được mở lại sau khi nghỉ (tối đa 3 lần); gặp 429 lúc liệt kê mẫu của tên miền thì liệt kê lại (tối đa 3 lần) thay vì coi là "không có quảng cáo"; Google báo 429 liên tiếp 5 lần thì dừng, báo quét lại sau (dữ liệu đã quét giữ lại, bấm Tiếp tục). Tab tải lại giữa chừng thì quét tiếp; hai tab không quét cùng lúc.
+- **Khóa extension:** mỗi người tạo khóa ở trang Cài extension (tối đa 10 khóa đang dùng), khóa chỉ hiện một lần, tool chỉ lưu bản băm SHA-256, thu hồi được. Khóa chỉ dùng để gửi kết quả quét.
+- **API:** `POST /api/ads/scans` (Authorization: Bearer khóa) nhận các dòng T/G/O/A/D như `atc-collector.js`, thêm dòng B (số mẫu Google báo); `GET /api/ads/ping` kiểm tra khóa. Không dùng phiên đăng nhập, giới hạn 8 MB và 30 tên miền mỗi lần, dòng hỏng bị bỏ qua.
+- **Excel đúng mẫu 4 trang** (Tổng quan, Tài khoản nhà quảng cáo, Mẫu quảng cáo đã mở, Ghi chú) như `tao-bao-cao.py`: cùng cột, cùng cách tính (còn chạy 7 ngày, thời gian chạy = gần nhất − bắt đầu + 1, quốc gia từ mẫu đã mở, mã vùng Google = 2000 + mã số ISO, tên nước tiếng Việt), tiêu đề nền xanh, ngày dạng yyyy-mm-dd, link "Mở", cố định dòng đầu, bộ lọc. Tải cho từng lần quét, hoặc theo bộ lọc đang xem trên dashboard.
+- **Dashboard:** lọc theo sàn, quốc gia chạy, nước đăng ký, loại (chính sàn / bên thứ ba), còn chạy hay đã ngừng, thời gian chạy tối thiểu; 4 ô số và câu tóm tắt; biểu đồ so sánh sàn (còn chạy / đã ngừng), 15 quốc gia nhiều nhất, dòng thời gian 40 tài khoản nhiều mẫu nhất; bảng tài khoản sắp xếp theo cột, 100 dòng mỗi trang. Mỗi sàn lấy lần quét mới nhất. Biểu đồ vẽ bằng HTML/CSS, không thư viện ngoài.
+- **Xác nhận loại tài khoản ngay trên web:** nút Chính sàn / Bên thứ ba / Bỏ xác nhận ở mỗi dòng, được ưu tiên hơn cách đoán theo tên. Người thường ghi vào danh sách của mình; quản trị viên ghi vào danh sách dùng chung cho mọi người. Có sẵn dòng của `chinh-san.csv` (foreximf.com) trong danh sách dùng chung.
+- **Quyền:** mỗi người chỉ xem lần quét của mình; quản trị viên xem mọi lần quét (lọc theo người quét) và xóa được tất cả; người quét xóa được lần quét của mình.
+- Bộ ghi Excel có thêm `Xlsx::buildRich()` (màu tiêu đề, ngày, link, cố định dòng, bộ lọc).
+- Cơ sở dữ liệu: schema 38, thêm 7 bảng (`ads_scans`, `ads_domains`, `ads_accounts`, `ads_advertisers`, `ads_creatives`, `ads_own`, `api_keys`), không sửa bảng cũ.
+
 ## v0.35.2 (18/12/2026)
 
 - **Phân tích tên miền: xóa lô ngay ở danh sách.** Tick nhiều lô rồi bấm "Xóa lô đã chọn", hoặc bấm "Xóa" trên từng dòng (có hỏi xác nhận). Chỉ xóa lô của chính tài khoản; kết quả từng tên miền vẫn giữ để dùng lại, credit đã dùng không được trả lại.

@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.35.2';
-const APP_SCHEMA  = 37;
+const APP_VERSION = '0.36.0';
+const APP_SCHEMA  = 38;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'Ai', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'Ai', 'AdsScan', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -173,6 +173,8 @@ function db_migrate(PDO $pdo): void
     $tables = array_merge($tables, pj4_schema($pk, $tail));
     // Schema 37: Trợ lý AI
     $tables = array_merge($tables, ai_schema($pk, $tail));
+    // Schema 38 (v0.36.0): Quét quảng cáo đối thủ, khóa extension (app/AdsScan.php)
+    $tables = array_merge($tables, ads_schema($pk, $tail));
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
@@ -281,13 +283,17 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
-    ] + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+    ] + ads_indexes() + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);
         } catch (PDOException $e) {
             // The index is already there.
         }
+    }
+    // Schema 38 (v0.36.0): danh sách chính sàn dùng chung có sẵn (chinh-san.csv)
+    if ($have < 38) {
+        ads_seed($pdo);
     }
     $pdo->prepare('DELETE FROM meta WHERE k = ?')->execute(['schema']);
     $pdo->prepare('INSERT INTO meta (k, v) VALUES (?, ?)')->execute(['schema', (string) APP_SCHEMA]);

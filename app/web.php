@@ -20,15 +20,21 @@ require_once __DIR__ . '/views_seranking.php';
 require_once __DIR__ . '/views_projects.php';
 require_once __DIR__ . '/views_projects2.php';
 require_once __DIR__ . '/views_projects3.php';
+require_once __DIR__ . '/views_ads.php';
 
 function route(): void
 {
-    session_boot();
     $path   = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
     $base   = (string) parse_url(base_url(), PHP_URL_PATH);
     if ($base !== '' && $base !== '/' && str_starts_with($path, $base)) {
         $path = '/' . ltrim(substr($path, strlen($base)), '/');
     }
+    // v0.36.0: API cho extension Chrome: xác thực bằng khóa, không mở phiên đăng nhập, không CSRF
+    if (str_starts_with($path, '/api/')) {
+        api_route($path);
+        return;
+    }
+    session_boot();
     $post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
     if ($post) {
         csrf_check();
@@ -62,6 +68,17 @@ function route(): void
         (bool) preg_match('#^/projects/(\d+)/keywords$#', $path, $m) => $post ? do_pj_keywords((int) $m[1]) : page_pj_keywords((int) $m[1]),
         (bool) preg_match('#^/projects/(\d+)/keywords/(\d+)$#', $path, $m) => $post ? do_pj_keyword((int) $m[1], (int) $m[2]) : page_pj_keyword((int) $m[1], (int) $m[2]),
         (bool) preg_match('#^/projects/(\d+)/edit$#', $path, $m) => $post ? do_pj_edit((int) $m[1]) : page_pj_edit((int) $m[1]),
+        $path === '/ads' => page_ads(),
+        $path === '/ads/export' => do_ads_export(),
+        $path === '/ads/scans' => page_ads_scans(),
+        $path === '/ads/mark' && $post => do_ads_mark(),
+        $path === '/ads/extension' => page_ads_extension(),
+        $path === '/ads/extension.zip' => do_ads_extension_zip(),
+        $path === '/ads/extension/key' && $post => do_ads_key_create(),
+        (bool) preg_match('#^/ads/extension/key/(\d+)/revoke$#', $path, $m) && $post => do_ads_key_revoke((int) $m[1]),
+        (bool) preg_match('#^/ads/scans/(\d+)$#', $path, $m) => page_ads_scan((int) $m[1]),
+        (bool) preg_match('#^/ads/scans/(\d+)/export$#', $path, $m) => do_ads_scan_export((int) $m[1]),
+        (bool) preg_match('#^/ads/scans/(\d+)/delete$#', $path, $m) && $post => do_ads_scan_delete((int) $m[1]),
         $path === '/domain-check/delete' && $post => do_dc_delete_many(),
         $path === '/domain-check' => $post ? do_dc_create() : page_dc_list(),
         (bool) preg_match('#^/domains/(\d+)$#', $path, $m) => page_dc_batch((int) $m[1]),

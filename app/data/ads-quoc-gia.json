@@ -1,0 +1,1507 @@
+{
+"countries": {
+"AW": {
+"num": 533,
+"en": "Aruba",
+"vi": "Aruba"
+},
+"AF": {
+"num": 4,
+"en": "Afghanistan",
+"vi": "Afghanistan"
+},
+"AO": {
+"num": 24,
+"en": "Angola",
+"vi": "Angola"
+},
+"AI": {
+"num": 660,
+"en": "Anguilla",
+"vi": "Anguilla"
+},
+"AX": {
+"num": 248,
+"en": "Åland Islands",
+"vi": "Åland Islands"
+},
+"AL": {
+"num": 8,
+"en": "Albania",
+"vi": "Albania"
+},
+"AD": {
+"num": 20,
+"en": "Andorra",
+"vi": "Andorra"
+},
+"AE": {
+"num": 784,
+"en": "United Arab Emirates",
+"vi": "UAE"
+},
+"AR": {
+"num": 32,
+"en": "Argentina",
+"vi": "Argentina"
+},
+"AM": {
+"num": 51,
+"en": "Armenia",
+"vi": "Armenia"
+},
+"AS": {
+"num": 16,
+"en": "American Samoa",
+"vi": "American Samoa"
+},
+"AQ": {
+"num": 10,
+"en": "Antarctica",
+"vi": "Antarctica"
+},
+"TF": {
+"num": 260,
+"en": "French Southern Territories",
+"vi": "French Southern Territories"
+},
+"AG": {
+"num": 28,
+"en": "Antigua and Barbuda",
+"vi": "Antigua và Barbuda"
+},
+"AU": {
+"num": 36,
+"en": "Australia",
+"vi": "Úc"
+},
+"AT": {
+"num": 40,
+"en": "Austria",
+"vi": "Áo"
+},
+"AZ": {
+"num": 31,
+"en": "Azerbaijan",
+"vi": "Azerbaijan"
+},
+"BI": {
+"num": 108,
+"en": "Burundi",
+"vi": "Burundi"
+},
+"BE": {
+"num": 56,
+"en": "Belgium",
+"vi": "Bỉ"
+},
+"BJ": {
+"num": 204,
+"en": "Benin",
+"vi": "Benin"
+},
+"BQ": {
+"num": 535,
+"en": "Bonaire, Sint Eustatius and Saba",
+"vi": "Bonaire, Sint Eustatius and Saba"
+},
+"BF": {
+"num": 854,
+"en": "Burkina Faso",
+"vi": "Burkina Faso"
+},
+"BD": {
+"num": 50,
+"en": "Bangladesh",
+"vi": "Bangladesh"
+},
+"BG": {
+"num": 100,
+"en": "Bulgaria",
+"vi": "Bulgaria"
+},
+"BH": {
+"num": 48,
+"en": "Bahrain",
+"vi": "Bahrain"
+},
+"BS": {
+"num": 44,
+"en": "Bahamas",
+"vi": "Bahamas"
+},
+"BA": {
+"num": 70,
+"en": "Bosnia and Herzegovina",
+"vi": "Bosnia và Herzegovina"
+},
+"BL": {
+"num": 652,
+"en": "Saint Barthélemy",
+"vi": "Saint Barthélemy"
+},
+"BY": {
+"num": 112,
+"en": "Belarus",
+"vi": "Belarus"
+},
+"BZ": {
+"num": 84,
+"en": "Belize",
+"vi": "Belize"
+},
+"BM": {
+"num": 60,
+"en": "Bermuda",
+"vi": "Bermuda"
+},
+"BO": {
+"num": 68,
+"en": "Bolivia",
+"vi": "Bolivia"
+},
+"BR": {
+"num": 76,
+"en": "Brazil",
+"vi": "Brazil"
+},
+"BB": {
+"num": 52,
+"en": "Barbados",
+"vi": "Barbados"
+},
+"BN": {
+"num": 96,
+"en": "Brunei Darussalam",
+"vi": "Brunei"
+},
+"BT": {
+"num": 64,
+"en": "Bhutan",
+"vi": "Bhutan"
+},
+"BV": {
+"num": 74,
+"en": "Bouvet Island",
+"vi": "Bouvet Island"
+},
+"BW": {
+"num": 72,
+"en": "Botswana",
+"vi": "Botswana"
+},
+"CF": {
+"num": 140,
+"en": "Central African Republic",
+"vi": "Central African Republic"
+},
+"CA": {
+"num": 124,
+"en": "Canada",
+"vi": "Canada"
+},
+"CC": {
+"num": 166,
+"en": "Cocos (Keeling) Islands",
+"vi": "Cocos (Keeling) Islands"
+},
+"CH": {
+"num": 756,
+"en": "Switzerland",
+"vi": "Thụy Sĩ"
+},
+"CL": {
+"num": 152,
+"en": "Chile",
+"vi": "Chile"
+},
+"CN": {
+"num": 156,
+"en": "China",
+"vi": "Trung Quốc"
+},
+"CI": {
+"num": 384,
+"en": "Côte d'Ivoire",
+"vi": "Bờ Biển Ngà"
+},
+"CM": {
+"num": 120,
+"en": "Cameroon",
+"vi": "Cameroon"
+},
+"CD": {
+"num": 180,
+"en": "Congo, The Democratic Republic of the",
+"vi": "CHDC Congo"
+},
+"CG": {
+"num": 178,
+"en": "Congo",
+"vi": "Congo"
+},
+"CK": {
+"num": 184,
+"en": "Cook Islands",
+"vi": "Cook Islands"
+},
+"CO": {
+"num": 170,
+"en": "Colombia",
+"vi": "Colombia"
+},
+"KM": {
+"num": 174,
+"en": "Comoros",
+"vi": "Comoros"
+},
+"CV": {
+"num": 132,
+"en": "Cabo Verde",
+"vi": "Cabo Verde"
+},
+"CR": {
+"num": 188,
+"en": "Costa Rica",
+"vi": "Costa Rica"
+},
+"CU": {
+"num": 192,
+"en": "Cuba",
+"vi": "Cuba"
+},
+"CW": {
+"num": 531,
+"en": "Curaçao",
+"vi": "Curaçao"
+},
+"CX": {
+"num": 162,
+"en": "Christmas Island",
+"vi": "Christmas Island"
+},
+"KY": {
+"num": 136,
+"en": "Cayman Islands",
+"vi": "Quần đảo Cayman"
+},
+"CY": {
+"num": 196,
+"en": "Cyprus",
+"vi": "Síp"
+},
+"CZ": {
+"num": 203,
+"en": "Czechia",
+"vi": "Séc"
+},
+"DE": {
+"num": 276,
+"en": "Germany",
+"vi": "Đức"
+},
+"DJ": {
+"num": 262,
+"en": "Djibouti",
+"vi": "Djibouti"
+},
+"DM": {
+"num": 212,
+"en": "Dominica",
+"vi": "Dominica"
+},
+"DK": {
+"num": 208,
+"en": "Denmark",
+"vi": "Đan Mạch"
+},
+"DO": {
+"num": 214,
+"en": "Dominican Republic",
+"vi": "Cộng hòa Dominica"
+},
+"DZ": {
+"num": 12,
+"en": "Algeria",
+"vi": "Algeria"
+},
+"EC": {
+"num": 218,
+"en": "Ecuador",
+"vi": "Ecuador"
+},
+"EG": {
+"num": 818,
+"en": "Egypt",
+"vi": "Ai Cập"
+},
+"ER": {
+"num": 232,
+"en": "Eritrea",
+"vi": "Eritrea"
+},
+"EH": {
+"num": 732,
+"en": "Western Sahara",
+"vi": "Western Sahara"
+},
+"ES": {
+"num": 724,
+"en": "Spain",
+"vi": "Tây Ban Nha"
+},
+"EE": {
+"num": 233,
+"en": "Estonia",
+"vi": "Estonia"
+},
+"ET": {
+"num": 231,
+"en": "Ethiopia",
+"vi": "Ethiopia"
+},
+"FI": {
+"num": 246,
+"en": "Finland",
+"vi": "Phần Lan"
+},
+"FJ": {
+"num": 242,
+"en": "Fiji",
+"vi": "Fiji"
+},
+"FK": {
+"num": 238,
+"en": "Falkland Islands (Malvinas)",
+"vi": "Falkland Islands (Malvinas)"
+},
+"FR": {
+"num": 250,
+"en": "France",
+"vi": "Pháp"
+},
+"FO": {
+"num": 234,
+"en": "Faroe Islands",
+"vi": "Faroe Islands"
+},
+"FM": {
+"num": 583,
+"en": "Micronesia, Federated States of",
+"vi": "Micronesia, Federated States of"
+},
+"GA": {
+"num": 266,
+"en": "Gabon",
+"vi": "Gabon"
+},
+"GB": {
+"num": 826,
+"en": "United Kingdom",
+"vi": "Anh"
+},
+"GE": {
+"num": 268,
+"en": "Georgia",
+"vi": "Gruzia"
+},
+"GG": {
+"num": 831,
+"en": "Guernsey",
+"vi": "Guernsey"
+},
+"GH": {
+"num": 288,
+"en": "Ghana",
+"vi": "Ghana"
+},
+"GI": {
+"num": 292,
+"en": "Gibraltar",
+"vi": "Gibraltar"
+},
+"GN": {
+"num": 324,
+"en": "Guinea",
+"vi": "Guinea"
+},
+"GP": {
+"num": 312,
+"en": "Guadeloupe",
+"vi": "Guadeloupe"
+},
+"GM": {
+"num": 270,
+"en": "Gambia",
+"vi": "Gambia"
+},
+"GW": {
+"num": 624,
+"en": "Guinea-Bissau",
+"vi": "Guinea-Bissau"
+},
+"GQ": {
+"num": 226,
+"en": "Equatorial Guinea",
+"vi": "Equatorial Guinea"
+},
+"GR": {
+"num": 300,
+"en": "Greece",
+"vi": "Hy Lạp"
+},
+"GD": {
+"num": 308,
+"en": "Grenada",
+"vi": "Grenada"
+},
+"GL": {
+"num": 304,
+"en": "Greenland",
+"vi": "Greenland"
+},
+"GT": {
+"num": 320,
+"en": "Guatemala",
+"vi": "Guatemala"
+},
+"GF": {
+"num": 254,
+"en": "French Guiana",
+"vi": "Guiana thuộc Pháp"
+},
+"GU": {
+"num": 316,
+"en": "Guam",
+"vi": "Guam"
+},
+"GY": {
+"num": 328,
+"en": "Guyana",
+"vi": "Guyana"
+},
+"HK": {
+"num": 344,
+"en": "Hong Kong",
+"vi": "Hồng Kông"
+},
+"HM": {
+"num": 334,
+"en": "Heard Island and McDonald Islands",
+"vi": "Heard Island and McDonald Islands"
+},
+"HN": {
+"num": 340,
+"en": "Honduras",
+"vi": "Honduras"
+},
+"HR": {
+"num": 191,
+"en": "Croatia",
+"vi": "Croatia"
+},
+"HT": {
+"num": 332,
+"en": "Haiti",
+"vi": "Haiti"
+},
+"HU": {
+"num": 348,
+"en": "Hungary",
+"vi": "Hungary"
+},
+"ID": {
+"num": 360,
+"en": "Indonesia",
+"vi": "Indonesia"
+},
+"IM": {
+"num": 833,
+"en": "Isle of Man",
+"vi": "Isle of Man"
+},
+"IN": {
+"num": 356,
+"en": "India",
+"vi": "Ấn Độ"
+},
+"IO": {
+"num": 86,
+"en": "British Indian Ocean Territory",
+"vi": "British Indian Ocean Territory"
+},
+"IE": {
+"num": 372,
+"en": "Ireland",
+"vi": "Ireland"
+},
+"IR": {
+"num": 364,
+"en": "Iran",
+"vi": "Iran"
+},
+"IQ": {
+"num": 368,
+"en": "Iraq",
+"vi": "Iraq"
+},
+"IS": {
+"num": 352,
+"en": "Iceland",
+"vi": "Iceland"
+},
+"IL": {
+"num": 376,
+"en": "Israel",
+"vi": "Israel"
+},
+"IT": {
+"num": 380,
+"en": "Italy",
+"vi": "Ý"
+},
+"JM": {
+"num": 388,
+"en": "Jamaica",
+"vi": "Jamaica"
+},
+"JE": {
+"num": 832,
+"en": "Jersey",
+"vi": "Jersey"
+},
+"JO": {
+"num": 400,
+"en": "Jordan",
+"vi": "Jordan"
+},
+"JP": {
+"num": 392,
+"en": "Japan",
+"vi": "Nhật Bản"
+},
+"KZ": {
+"num": 398,
+"en": "Kazakhstan",
+"vi": "Kazakhstan"
+},
+"KE": {
+"num": 404,
+"en": "Kenya",
+"vi": "Kenya"
+},
+"KG": {
+"num": 417,
+"en": "Kyrgyzstan",
+"vi": "Kyrgyzstan"
+},
+"KH": {
+"num": 116,
+"en": "Cambodia",
+"vi": "Campuchia"
+},
+"KI": {
+"num": 296,
+"en": "Kiribati",
+"vi": "Kiribati"
+},
+"KN": {
+"num": 659,
+"en": "Saint Kitts and Nevis",
+"vi": "Saint Kitts và Nevis"
+},
+"KR": {
+"num": 410,
+"en": "South Korea",
+"vi": "Hàn Quốc"
+},
+"KW": {
+"num": 414,
+"en": "Kuwait",
+"vi": "Kuwait"
+},
+"LA": {
+"num": 418,
+"en": "Laos",
+"vi": "Lào"
+},
+"LB": {
+"num": 422,
+"en": "Lebanon",
+"vi": "Liban"
+},
+"LR": {
+"num": 430,
+"en": "Liberia",
+"vi": "Liberia"
+},
+"LY": {
+"num": 434,
+"en": "Libya",
+"vi": "Libya"
+},
+"LC": {
+"num": 662,
+"en": "Saint Lucia",
+"vi": "Saint Lucia"
+},
+"LI": {
+"num": 438,
+"en": "Liechtenstein",
+"vi": "Liechtenstein"
+},
+"LK": {
+"num": 144,
+"en": "Sri Lanka",
+"vi": "Sri Lanka"
+},
+"LS": {
+"num": 426,
+"en": "Lesotho",
+"vi": "Lesotho"
+},
+"LT": {
+"num": 440,
+"en": "Lithuania",
+"vi": "Litva"
+},
+"LU": {
+"num": 442,
+"en": "Luxembourg",
+"vi": "Luxembourg"
+},
+"LV": {
+"num": 428,
+"en": "Latvia",
+"vi": "Latvia"
+},
+"MO": {
+"num": 446,
+"en": "Macao",
+"vi": "Macao"
+},
+"MF": {
+"num": 663,
+"en": "Saint Martin (French part)",
+"vi": "Saint Martin (French part)"
+},
+"MA": {
+"num": 504,
+"en": "Morocco",
+"vi": "Maroc"
+},
+"MC": {
+"num": 492,
+"en": "Monaco",
+"vi": "Monaco"
+},
+"MD": {
+"num": 498,
+"en": "Moldova",
+"vi": "Moldova"
+},
+"MG": {
+"num": 450,
+"en": "Madagascar",
+"vi": "Madagascar"
+},
+"MV": {
+"num": 462,
+"en": "Maldives",
+"vi": "Maldives"
+},
+"MX": {
+"num": 484,
+"en": "Mexico",
+"vi": "Mexico"
+},
+"MH": {
+"num": 584,
+"en": "Marshall Islands",
+"vi": "Quần đảo Marshall"
+},
+"MK": {
+"num": 807,
+"en": "North Macedonia",
+"vi": "Bắc Macedonia"
+},
+"ML": {
+"num": 466,
+"en": "Mali",
+"vi": "Mali"
+},
+"MT": {
+"num": 470,
+"en": "Malta",
+"vi": "Malta"
+},
+"MM": {
+"num": 104,
+"en": "Myanmar",
+"vi": "Myanmar"
+},
+"ME": {
+"num": 499,
+"en": "Montenegro",
+"vi": "Montenegro"
+},
+"MN": {
+"num": 496,
+"en": "Mongolia",
+"vi": "Mông Cổ"
+},
+"MP": {
+"num": 580,
+"en": "Northern Mariana Islands",
+"vi": "Northern Mariana Islands"
+},
+"MZ": {
+"num": 508,
+"en": "Mozambique",
+"vi": "Mozambique"
+},
+"MR": {
+"num": 478,
+"en": "Mauritania",
+"vi": "Mauritania"
+},
+"MS": {
+"num": 500,
+"en": "Montserrat",
+"vi": "Montserrat"
+},
+"MQ": {
+"num": 474,
+"en": "Martinique",
+"vi": "Martinique"
+},
+"MU": {
+"num": 480,
+"en": "Mauritius",
+"vi": "Mauritius"
+},
+"MW": {
+"num": 454,
+"en": "Malawi",
+"vi": "Malawi"
+},
+"MY": {
+"num": 458,
+"en": "Malaysia",
+"vi": "Malaysia"
+},
+"YT": {
+"num": 175,
+"en": "Mayotte",
+"vi": "Mayotte"
+},
+"NA": {
+"num": 516,
+"en": "Namibia",
+"vi": "Namibia"
+},
+"NC": {
+"num": 540,
+"en": "New Caledonia",
+"vi": "New Caledonia"
+},
+"NE": {
+"num": 562,
+"en": "Niger",
+"vi": "Niger"
+},
+"NF": {
+"num": 574,
+"en": "Norfolk Island",
+"vi": "Norfolk Island"
+},
+"NG": {
+"num": 566,
+"en": "Nigeria",
+"vi": "Nigeria"
+},
+"NI": {
+"num": 558,
+"en": "Nicaragua",
+"vi": "Nicaragua"
+},
+"NU": {
+"num": 570,
+"en": "Niue",
+"vi": "Niue"
+},
+"NL": {
+"num": 528,
+"en": "Netherlands",
+"vi": "Hà Lan"
+},
+"NO": {
+"num": 578,
+"en": "Norway",
+"vi": "Na Uy"
+},
+"NP": {
+"num": 524,
+"en": "Nepal",
+"vi": "Nepal"
+},
+"NR": {
+"num": 520,
+"en": "Nauru",
+"vi": "Nauru"
+},
+"NZ": {
+"num": 554,
+"en": "New Zealand",
+"vi": "New Zealand"
+},
+"OM": {
+"num": 512,
+"en": "Oman",
+"vi": "Oman"
+},
+"PK": {
+"num": 586,
+"en": "Pakistan",
+"vi": "Pakistan"
+},
+"PA": {
+"num": 591,
+"en": "Panama",
+"vi": "Panama"
+},
+"PN": {
+"num": 612,
+"en": "Pitcairn",
+"vi": "Pitcairn"
+},
+"PE": {
+"num": 604,
+"en": "Peru",
+"vi": "Peru"
+},
+"PH": {
+"num": 608,
+"en": "Philippines",
+"vi": "Philippines"
+},
+"PW": {
+"num": 585,
+"en": "Palau",
+"vi": "Palau"
+},
+"PG": {
+"num": 598,
+"en": "Papua New Guinea",
+"vi": "Papua New Guinea"
+},
+"PL": {
+"num": 616,
+"en": "Poland",
+"vi": "Ba Lan"
+},
+"PR": {
+"num": 630,
+"en": "Puerto Rico",
+"vi": "Puerto Rico"
+},
+"KP": {
+"num": 408,
+"en": "North Korea",
+"vi": "Triều Tiên"
+},
+"PT": {
+"num": 620,
+"en": "Portugal",
+"vi": "Bồ Đào Nha"
+},
+"PY": {
+"num": 600,
+"en": "Paraguay",
+"vi": "Paraguay"
+},
+"PS": {
+"num": 275,
+"en": "Palestine, State of",
+"vi": "Palestine"
+},
+"PF": {
+"num": 258,
+"en": "French Polynesia",
+"vi": "Polynesia thuộc Pháp"
+},
+"QA": {
+"num": 634,
+"en": "Qatar",
+"vi": "Qatar"
+},
+"RE": {
+"num": 638,
+"en": "Réunion",
+"vi": "Réunion"
+},
+"RO": {
+"num": 642,
+"en": "Romania",
+"vi": "Romania"
+},
+"RU": {
+"num": 643,
+"en": "Russian Federation",
+"vi": "Nga"
+},
+"RW": {
+"num": 646,
+"en": "Rwanda",
+"vi": "Rwanda"
+},
+"SA": {
+"num": 682,
+"en": "Saudi Arabia",
+"vi": "Ả Rập Xê Út"
+},
+"SD": {
+"num": 729,
+"en": "Sudan",
+"vi": "Sudan"
+},
+"SN": {
+"num": 686,
+"en": "Senegal",
+"vi": "Senegal"
+},
+"SG": {
+"num": 702,
+"en": "Singapore",
+"vi": "Singapore"
+},
+"GS": {
+"num": 239,
+"en": "South Georgia and the South Sandwich Islands",
+"vi": "South Georgia and the South Sandwich Islands"
+},
+"SH": {
+"num": 654,
+"en": "Saint Helena, Ascension and Tristan da Cunha",
+"vi": "Saint Helena, Ascension and Tristan da Cunha"
+},
+"SJ": {
+"num": 744,
+"en": "Svalbard and Jan Mayen",
+"vi": "Svalbard and Jan Mayen"
+},
+"SB": {
+"num": 90,
+"en": "Solomon Islands",
+"vi": "Quần đảo Solomon"
+},
+"SL": {
+"num": 694,
+"en": "Sierra Leone",
+"vi": "Sierra Leone"
+},
+"SV": {
+"num": 222,
+"en": "El Salvador",
+"vi": "El Salvador"
+},
+"SM": {
+"num": 674,
+"en": "San Marino",
+"vi": "San Marino"
+},
+"SO": {
+"num": 706,
+"en": "Somalia",
+"vi": "Somalia"
+},
+"PM": {
+"num": 666,
+"en": "Saint Pierre and Miquelon",
+"vi": "Saint Pierre and Miquelon"
+},
+"RS": {
+"num": 688,
+"en": "Serbia",
+"vi": "Serbia"
+},
+"SS": {
+"num": 728,
+"en": "South Sudan",
+"vi": "Nam Sudan"
+},
+"ST": {
+"num": 678,
+"en": "Sao Tome and Principe",
+"vi": "Sao Tome and Principe"
+},
+"SR": {
+"num": 740,
+"en": "Suriname",
+"vi": "Suriname"
+},
+"SK": {
+"num": 703,
+"en": "Slovakia",
+"vi": "Slovakia"
+},
+"SI": {
+"num": 705,
+"en": "Slovenia",
+"vi": "Slovenia"
+},
+"SE": {
+"num": 752,
+"en": "Sweden",
+"vi": "Thụy Điển"
+},
+"SZ": {
+"num": 748,
+"en": "Eswatini",
+"vi": "Eswatini"
+},
+"SX": {
+"num": 534,
+"en": "Sint Maarten (Dutch part)",
+"vi": "Sint Maarten (Dutch part)"
+},
+"SC": {
+"num": 690,
+"en": "Seychelles",
+"vi": "Seychelles"
+},
+"SY": {
+"num": 760,
+"en": "Syria",
+"vi": "Syria"
+},
+"TC": {
+"num": 796,
+"en": "Turks and Caicos Islands",
+"vi": "Turks and Caicos Islands"
+},
+"TD": {
+"num": 148,
+"en": "Chad",
+"vi": "Chad"
+},
+"TG": {
+"num": 768,
+"en": "Togo",
+"vi": "Togo"
+},
+"TH": {
+"num": 764,
+"en": "Thailand",
+"vi": "Thái Lan"
+},
+"TJ": {
+"num": 762,
+"en": "Tajikistan",
+"vi": "Tajikistan"
+},
+"TK": {
+"num": 772,
+"en": "Tokelau",
+"vi": "Tokelau"
+},
+"TM": {
+"num": 795,
+"en": "Turkmenistan",
+"vi": "Turkmenistan"
+},
+"TL": {
+"num": 626,
+"en": "Timor-Leste",
+"vi": "Đông Timor"
+},
+"TO": {
+"num": 776,
+"en": "Tonga",
+"vi": "Tonga"
+},
+"TT": {
+"num": 780,
+"en": "Trinidad and Tobago",
+"vi": "Trinidad và Tobago"
+},
+"TN": {
+"num": 788,
+"en": "Tunisia",
+"vi": "Tunisia"
+},
+"TR": {
+"num": 792,
+"en": "Türkiye",
+"vi": "Thổ Nhĩ Kỳ"
+},
+"TV": {
+"num": 798,
+"en": "Tuvalu",
+"vi": "Tuvalu"
+},
+"TW": {
+"num": 158,
+"en": "Taiwan",
+"vi": "Đài Loan"
+},
+"TZ": {
+"num": 834,
+"en": "Tanzania",
+"vi": "Tanzania"
+},
+"UG": {
+"num": 800,
+"en": "Uganda",
+"vi": "Uganda"
+},
+"UA": {
+"num": 804,
+"en": "Ukraine",
+"vi": "Ukraine"
+},
+"UM": {
+"num": 581,
+"en": "United States Minor Outlying Islands",
+"vi": "United States Minor Outlying Islands"
+},
+"UY": {
+"num": 858,
+"en": "Uruguay",
+"vi": "Uruguay"
+},
+"US": {
+"num": 840,
+"en": "United States",
+"vi": "Mỹ"
+},
+"UZ": {
+"num": 860,
+"en": "Uzbekistan",
+"vi": "Uzbekistan"
+},
+"VA": {
+"num": 336,
+"en": "Holy See (Vatican City State)",
+"vi": "Holy See (Vatican City State)"
+},
+"VC": {
+"num": 670,
+"en": "Saint Vincent and the Grenadines",
+"vi": "Saint Vincent và Grenadines"
+},
+"VE": {
+"num": 862,
+"en": "Venezuela",
+"vi": "Venezuela"
+},
+"VG": {
+"num": 92,
+"en": "Virgin Islands, British",
+"vi": "Quần đảo Virgin thuộc Anh"
+},
+"VI": {
+"num": 850,
+"en": "Virgin Islands, U.S.",
+"vi": "Virgin Islands, U.S."
+},
+"VN": {
+"num": 704,
+"en": "Vietnam",
+"vi": "Việt Nam"
+},
+"VU": {
+"num": 548,
+"en": "Vanuatu",
+"vi": "Vanuatu"
+},
+"WF": {
+"num": 876,
+"en": "Wallis and Futuna",
+"vi": "Wallis and Futuna"
+},
+"WS": {
+"num": 882,
+"en": "Samoa",
+"vi": "Samoa"
+},
+"YE": {
+"num": 887,
+"en": "Yemen",
+"vi": "Yemen"
+},
+"ZA": {
+"num": 710,
+"en": "South Africa",
+"vi": "Nam Phi"
+},
+"ZM": {
+"num": 894,
+"en": "Zambia",
+"vi": "Zambia"
+},
+"ZW": {
+"num": 716,
+"en": "Zimbabwe",
+"vi": "Zimbabwe"
+},
+"XK": {
+"num": 0,
+"en": "Kosovo",
+"vi": "Kosovo"
+}
+},
+"geo": {
+"2533": "AW",
+"2004": "AF",
+"2024": "AO",
+"2660": "AI",
+"2248": "AX",
+"2008": "AL",
+"2020": "AD",
+"2784": "AE",
+"2032": "AR",
+"2051": "AM",
+"2016": "AS",
+"2010": "AQ",
+"2260": "TF",
+"2028": "AG",
+"2036": "AU",
+"2040": "AT",
+"2031": "AZ",
+"2108": "BI",
+"2056": "BE",
+"2204": "BJ",
+"2535": "BQ",
+"2854": "BF",
+"2050": "BD",
+"2100": "BG",
+"2048": "BH",
+"2044": "BS",
+"2070": "BA",
+"2652": "BL",
+"2112": "BY",
+"2084": "BZ",
+"2060": "BM",
+"2068": "BO",
+"2076": "BR",
+"2052": "BB",
+"2096": "BN",
+"2064": "BT",
+"2074": "BV",
+"2072": "BW",
+"2140": "CF",
+"2124": "CA",
+"2166": "CC",
+"2756": "CH",
+"2152": "CL",
+"2156": "CN",
+"2384": "CI",
+"2120": "CM",
+"2180": "CD",
+"2178": "CG",
+"2184": "CK",
+"2170": "CO",
+"2174": "KM",
+"2132": "CV",
+"2188": "CR",
+"2192": "CU",
+"2531": "CW",
+"2162": "CX",
+"2136": "KY",
+"2196": "CY",
+"2203": "CZ",
+"2276": "DE",
+"2262": "DJ",
+"2212": "DM",
+"2208": "DK",
+"2214": "DO",
+"2012": "DZ",
+"2218": "EC",
+"2818": "EG",
+"2232": "ER",
+"2732": "EH",
+"2724": "ES",
+"2233": "EE",
+"2231": "ET",
+"2246": "FI",
+"2242": "FJ",
+"2238": "FK",
+"2250": "FR",
+"2234": "FO",
+"2583": "FM",
+"2266": "GA",
+"2826": "GB",
+"2268": "GE",
+"2831": "GG",
+"2288": "GH",
+"2292": "GI",
+"2324": "GN",
+"2312": "GP",
+"2270": "GM",
+"2624": "GW",
+"2226": "GQ",
+"2300": "GR",
+"2308": "GD",
+"2304": "GL",
+"2320": "GT",
+"2254": "GF",
+"2316": "GU",
+"2328": "GY",
+"2344": "HK",
+"2334": "HM",
+"2340": "HN",
+"2191": "HR",
+"2332": "HT",
+"2348": "HU",
+"2360": "ID",
+"2833": "IM",
+"2356": "IN",
+"2086": "IO",
+"2372": "IE",
+"2364": "IR",
+"2368": "IQ",
+"2352": "IS",
+"2376": "IL",
+"2380": "IT",
+"2388": "JM",
+"2832": "JE",
+"2400": "JO",
+"2392": "JP",
+"2398": "KZ",
+"2404": "KE",
+"2417": "KG",
+"2116": "KH",
+"2296": "KI",
+"2659": "KN",
+"2410": "KR",
+"2414": "KW",
+"2418": "LA",
+"2422": "LB",
+"2430": "LR",
+"2434": "LY",
+"2662": "LC",
+"2438": "LI",
+"2144": "LK",
+"2426": "LS",
+"2440": "LT",
+"2442": "LU",
+"2428": "LV",
+"2446": "MO",
+"2663": "MF",
+"2504": "MA",
+"2492": "MC",
+"2498": "MD",
+"2450": "MG",
+"2462": "MV",
+"2484": "MX",
+"2584": "MH",
+"2807": "MK",
+"2466": "ML",
+"2470": "MT",
+"2104": "MM",
+"2499": "ME",
+"2496": "MN",
+"2580": "MP",
+"2508": "MZ",
+"2478": "MR",
+"2500": "MS",
+"2474": "MQ",
+"2480": "MU",
+"2454": "MW",
+"2458": "MY",
+"2175": "YT",
+"2516": "NA",
+"2540": "NC",
+"2562": "NE",
+"2574": "NF",
+"2566": "NG",
+"2558": "NI",
+"2570": "NU",
+"2528": "NL",
+"2578": "NO",
+"2524": "NP",
+"2520": "NR",
+"2554": "NZ",
+"2512": "OM",
+"2586": "PK",
+"2591": "PA",
+"2612": "PN",
+"2604": "PE",
+"2608": "PH",
+"2585": "PW",
+"2598": "PG",
+"2616": "PL",
+"2630": "PR",
+"2408": "KP",
+"2620": "PT",
+"2600": "PY",
+"2275": "PS",
+"2258": "PF",
+"2634": "QA",
+"2638": "RE",
+"2642": "RO",
+"2643": "RU",
+"2646": "RW",
+"2682": "SA",
+"2729": "SD",
+"2686": "SN",
+"2702": "SG",
+"2239": "GS",
+"2654": "SH",
+"2744": "SJ",
+"2090": "SB",
+"2694": "SL",
+"2222": "SV",
+"2674": "SM",
+"2706": "SO",
+"2666": "PM",
+"2688": "RS",
+"2728": "SS",
+"2678": "ST",
+"2740": "SR",
+"2703": "SK",
+"2705": "SI",
+"2752": "SE",
+"2748": "SZ",
+"2534": "SX",
+"2690": "SC",
+"2760": "SY",
+"2796": "TC",
+"2148": "TD",
+"2768": "TG",
+"2764": "TH",
+"2762": "TJ",
+"2772": "TK",
+"2795": "TM",
+"2626": "TL",
+"2776": "TO",
+"2780": "TT",
+"2788": "TN",
+"2792": "TR",
+"2798": "TV",
+"2158": "TW",
+"2834": "TZ",
+"2800": "UG",
+"2804": "UA",
+"2581": "UM",
+"2858": "UY",
+"2840": "US",
+"2860": "UZ",
+"2336": "VA",
+"2670": "VC",
+"2862": "VE",
+"2092": "VG",
+"2850": "VI",
+"2704": "VN",
+"2548": "VU",
+"2876": "WF",
+"2882": "WS",
+"2887": "YE",
+"2710": "ZA",
+"2894": "ZM",
+"2716": "ZW",
+"2736": "SD",
+"2900": "XK"
+}
+}
