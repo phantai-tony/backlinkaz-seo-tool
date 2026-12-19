@@ -11,6 +11,7 @@
 // v0.38.1: ATC là ứng dụng một trang. Sau lần tải đầu, bộ thu thập đổi trang (nước, tài khoản) ngay trong khung bằng history.pushState
 // và sự kiện popstate, như khi bấm chọn nước: mỗi lần đổi chỉ một yêu cầu SearchCreatives (khoảng 0,5 giây) thay vì tải lại cả trang.
 // Đổi không được (trang không phản hồi) thì tải lại cả trang như trước.
+// v0.40.0: chế độ theo dõi một tài khoản (lệnh start với advs: ["AR…"]): liệt kê hết mẫu trên trang tài khoản và số mẫu ở từng nước.
 (() => {
   if (window.__bzAtc) return;
   const VERSION = '__COLLECTOR_VERSION__';
@@ -24,12 +25,16 @@
   const SOFT_GAP = 500;            // tối thiểu 0,5 giây giữa hai lần đổi trang trong khung
   const STALE = 6;                 // 6 lần cuộn liền không có trang mẫu mới (khoảng 40 giây): coi như trang không tải thêm
   const w = ms => new Promise(r => setTimeout(r, ms / SPEED));
-  const fresh = () => ({ runId: '', req: [], queue: [], done: [], phase: 'idle', cur: null, C: {}, Cb: {}, A: {}, R: {}, Rb: {}, gi: {}, ai: {},
+  const fresh = () => ({ runId: '', mode: 'dom', req: [], queue: [], done: [], phase: 'idle', cur: null, C: {}, Cb: {}, A: {}, R: {}, Rb: {}, gi: {}, ai: {},
+    W: {}, Wb: {}, Wc: {},
     log: [], err429: 0, coolStreak: 0, started: null, auto: false, stopReq: false, sent: '', prog: null, msg: '' });
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
   let running = false, last429 = 0, lastOpen = 0, lastSoft = 0;
   const RC = {};                   // phản hồi SearchCreatives theo "tên miền|nước": số trang đã nhận, mã trang sau của trang cuối
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; } };
+  let lastSave = 0, saveT = null;
+  const saveNow = () => { lastSave = Date.now(); clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { S.msg = 'Bộ nhớ trình duyệt đầy'; } };
+  // tài khoản lớn có hàng chục nghìn mẫu: ghi bộ nhớ tối đa 3 giây một lần
+  const save = () => { if (Date.now() - lastSave > 3000) saveNow(); else if (!saveT) saveT = setTimeout(saveNow, 3000); };
   const log = m => { S.log.push(new Date().toLocaleTimeString('vi-VN', { hour12: false }) + ' ' + m); if (S.log.length > 60) S.log.shift(); save(); post(); };
   const clean = s => String(s == null ? '' : s).replace(/[|\n\r]/g, ' ').trim();
   class Stop extends Error {}
@@ -39,7 +44,7 @@
   // ---- báo trạng thái, kết quả cho tiến trình nền ----
   function status() {
     return { version: VERSION, runId: S.runId, phase: S.phase, cur: S.cur, req: S.req, queue: S.queue, done: S.done,
-      mau: Object.fromEntries(Object.entries(S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.Cb, tk: Object.keys(S.A).length,
+      mau: Object.fromEntries(Object.entries(S.mode === 'adv' ? S.W : S.C).map(([k, v]) => [k, Object.keys(v).length])), bound: S.mode === 'adv' ? S.Wb : S.Cb, tk: Object.keys(S.A).length, mode: S.mode,
       loi429: S.err429, chay: running, prog: S.prog, msg: S.msg, log: S.log.slice(-6), started: S.started, sent: S.sent };
   }
   const post = () => window.postMessage({ __bz: 'evt', kind: 'status', status: status() }, location.origin);
@@ -51,7 +56,7 @@
   window.addEventListener('message', ev => {
     if (ev.source !== window || !ev.data || ev.data.__bz !== 'cmd') return;
     const m = ev.data;
-    if (m.cmd === 'start') start(m.domains || []);
+    if (m.cmd === 'start') start(m.domains || [], m.advs || []);
     else if (m.cmd === 'stop') { if (running) { S.stopReq = true; S.msg = 'Đang dừng…'; save(); } post(); }
     else if (m.cmd === 'partial') { if (S.done.length) sendResult('partial'); }
     else if (m.cmd === 'status') post();
@@ -84,7 +89,19 @@
         RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now() };
         S.coolStreak = 0;
       } else if (adv) {
-        S.A[adv] = Object.assign(S.A[adv] || {}, { lo: j['4'] || '', hi: j['5'] || '' });
+        const geo = f['8'] && f['8'].length ? String(f['8'][0]) : '';
+        const iso = geo ? G2I[geo] : '*';
+        if (!iso) return;
+        if (iso === '*') S.A[adv] = Object.assign(S.A[adv] || {}, { lo: j['4'] || '', hi: j['5'] || '' });
+        if (S.mode === 'adv' && S.W[adv]) { // theo dõi tài khoản: giữ mẫu (Anywhere) hoặc số mẫu ở nước đang xét
+          const items = j['1'] || [];
+          if (iso === '*') for (const it of items) S.W[adv][it['2']] = [it['4'] || 0, +(it['6'] || {})['1'] || 0, +(it['7'] || {})['1'] || 0, it['13'] || 0];
+          else { const c = (S.Wc[adv] = S.Wc[adv] || {})[iso] = S.Wc[adv][iso] || [0, '', '', 0]; c[0] += items.length; c[1] = c[1] || j['4'] || ''; c[2] = c[2] || j['5'] || ''; }
+          if (iso === '*') S.Wb[adv] = [j['4'] || '', j['5'] || '', 0];
+          const k = 'adv:' + adv + '|' + iso, o = RC[k] || { n: 0 };
+          RC[k] = { n: o.n + 1, tok: String(j['2'] || ''), t: Date.now() };
+          S.coolStreak = 0;
+        }
       }
     } else if (name === 'GetAdvertiserById') {
       const a = j['1'] || {}; const v = a['9'] || null;
@@ -156,13 +173,15 @@
   /** Liệt kê hết mẫu của tên miền ở một vùng (iso '*' = Anywhere). Trả về true nếu chắc chắn đã đủ (trang cuối không còn mã trang sau). */
   async function listAll(dom, iso, tag) {
     const k = dom + '|' + iso;
-    const path = '/?region=' + (iso === '*' ? 'anywhere' : iso) + '&domain=' + encodeURIComponent(dom);
+    const adv = dom.startsWith('adv:') ? dom.slice(4) : '';
+    const path = adv ? '/advertiser/' + adv + '?region=' + (iso === '*' ? 'anywhere' : iso) : '/?region=' + (iso === '*' ? 'anywhere' : iso) + '&domain=' + encodeURIComponent(dom);
     // thử lại khi trang không phản hồi hoặc không tải hết (tối đa 3 lần); lần gặp 429 không tính, cool() tự dừng khi Google giới hạn liên tục
     let hard = false;
     for (let fails = 0; fails < 3;) {
       check();
       await cool();
-      if (iso === '*') S.C[dom] = {}; else { (S.R[dom] = S.R[dom] || {})[iso] = {}; }
+      if (adv) { if (iso === '*') S.W[adv] = {}; else (S.Wc[adv] = S.Wc[adv] || {})[iso] = [0, '', '', 0]; }
+      else if (iso === '*') S.C[dom] = {}; else { (S.R[dom] = S.R[dom] || {})[iso] = {}; }
       delete RC[k];
       const f = await go(path, hard);
       const r = await until(() => RC[k], hard ? 25000 : 10000);
@@ -187,7 +206,7 @@
         const r2 = await until(() => RC[k].n > seen, 6000);
         if (r2 === '429') { hit = true; await cool(); stale = 0; continue; }
         if (RC[k].n > seen) { seen = RC[k].n; stale = 0; } else stale++;
-        if (iso === '*') { S.prog = { phase: 'list', n: Object.keys(S.C[dom] || {}).length }; post(); }
+        if (iso === '*') { S.prog = { phase: 'list', n: Object.keys((adv ? S.W[adv] : S.C[dom]) || {}).length }; post(); }
       }
       if (!RC[k].tok) return true;
       fails++; hard = true;
@@ -241,6 +260,29 @@
     }
   }
 
+  // theo dõi một tài khoản: liệt kê hết mẫu, rồi số mẫu ở từng nước
+  async function advRun(adv) {
+    S.cur = adv;
+    if (S.phase !== 'geo') {
+      S.phase = 'list'; S.prog = { phase: 'list', n: 0 }; saveNow(); post();
+      const ok = await listAll('adv:' + adv, '*', adv);
+      S.Wb[adv] = (S.Wb[adv] || ['', '']).slice(0, 2).concat(ok ? 1 : 0);
+      const n = Object.keys(S.W[adv] || {}).length;
+      if (!ok && !n) throw new Blocked('list');
+      log(adv + ': ' + n + ' mẫu' + (ok ? ' (đủ)' : ' (chưa chắc đủ)'));
+      S.phase = 'geo'; saveNow();
+    }
+    if (!Object.keys(S.W[adv] || {}).length) { S.gi[adv] = GEO.length; return; }
+    for (let i = S.gi[adv] || 0; i < GEO.length; i++) {
+      const iso = GEO[i][0];
+      S.prog = { phase: 'geo', i: i + 1, n: GEO.length, iso, found: Object.values(S.Wc[adv] || {}).filter(c => c[0] > 0).length }; post();
+      const ok = await listAll('adv:' + adv, iso, adv + ' ' + iso);
+      const c = (S.Wc[adv] || {})[iso];
+      if (c && (c[0] > 0 || !ok)) c[3] = ok ? 1 : 0; else if (S.Wc[adv]) delete S.Wc[adv][iso];
+      S.gi[adv] = i + 1; save();
+    }
+  }
+
   async function run() {
     if (running) return;
     running = true; S.stopReq = false; S.msg = ''; save(); post();
@@ -248,6 +290,7 @@
     try {
       while (S.queue.length) {
         const dom = S.queue[0];
+        if (S.mode === 'adv') { await advRun(dom); S.done.push(dom); S.queue.shift(); S.phase = 'idle'; S.cur = null; S.prog = null; saveNow(); log('xong ' + dom); continue; }
         if (S.cur !== dom || S.phase === 'list' || S.phase === 'idle') await listDomain(dom);
         if (S.phase === 'list') S.phase = 'adv';
         if (S.phase === 'adv') { await advDomain(dom); S.phase = 'geo'; }
@@ -267,17 +310,22 @@
     post();
   }
 
-  function start(domains) {
+  function start(domains, advs) {
     if (running) { S.msg = 'Đang quét.'; post(); return; }
     S = fresh();
     S.runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     S.started = new Date().toISOString();
+    if (advs.length) { // theo dõi tài khoản: mỗi lần một tài khoản
+      S.mode = 'adv';
+      for (const a of advs) if (/^AR\d{10,30}$/.test(a) && !S.queue.includes(a) && S.queue.length < 1) S.queue.push(a);
+      domains = [];
+    }
     for (const d of domains.map(x => String(x).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, ''))) {
       if (/^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{2,63}$/.test(d) && !S.queue.includes(d) && S.queue.length < 30) S.queue.push(d);
     }
     S.req = S.queue.slice(); S.auto = true;
     save();
-    if (!S.queue.length) { S.phase = 'idle'; S.msg = 'Không có tên miền hợp lệ.'; post(); return; }
+    if (!S.queue.length) { S.phase = 'idle'; S.msg = S.mode === 'adv' ? 'Mã tài khoản không hợp lệ.' : 'Không có tên miền hợp lệ.'; post(); return; }
     log('bắt đầu: ' + S.queue.join(', '));
     run();
   }
@@ -287,7 +335,21 @@
   //   B|tên miền|Google báo từ|đến|đã liệt kê đủ (1/0)   A|mã TK|tên|pháp nhân|đã xác minh|nước|tổng QC từ|đến
   //   Q|tên miền|nước|Google báo từ|đến|đã liệt kê đủ (1/0)   R|tên miền|nước|mã TK|số mẫu ở nước đó
   //   (Q|tên miền|*|||1 = đã xét xong mọi nước)
+  //   Chế độ theo dõi tài khoản: V|mã TK|tên|pháp nhân|đã xác minh|nước|Google báo từ|đến|đã liệt kê đủ
+  //   W|mã mẫu|định dạng|bắt đầu|gần nhất|số ngày hiển thị   X|nước|số mẫu|Google báo từ|đến|đã liệt kê đủ (X|*|||| 1 = đã xét xong mọi nước)
+  function advLines(advs) {
+    const out = ['T|' + Math.floor(Date.now() / 1000)];
+    for (const adv of advs) {
+      const a = S.A[adv] || {}, b = S.Wb[adv] || ['', '', 0];
+      out.push(['V', adv, a.name || '', a.legal || '', a.verified || 0, a.country || '', b[0], b[1], b[2] ? 1 : 0].join('|'));
+      for (const [cr, r] of Object.entries(S.W[adv] || {})) out.push(['W', cr, ...r].join('|'));
+      for (const [iso, c] of Object.entries(S.Wc[adv] || {})) out.push(['X', iso, c[0], c[1], c[2], c[3] ? 1 : 0].join('|'));
+      if ((S.gi[adv] || 0) >= GEO.length) out.push('X|*||||1');
+    }
+    return out;
+  }
   function lines(doms) {
+    if (S.mode === 'adv') return advLines(doms);
     const now = Math.floor(Date.now() / 1000), out = ['T|' + now];
     const advs = new Set();
     for (const dom of doms) {

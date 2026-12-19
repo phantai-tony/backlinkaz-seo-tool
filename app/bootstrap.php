@@ -5,8 +5,8 @@
  */
 declare(strict_types=1);
 
-const APP_VERSION = '0.39.0';
-const APP_SCHEMA  = 42;
+const APP_VERSION = '0.40.0';
+const APP_SCHEMA  = 43;
 define('APP_ROOT', dirname(__DIR__));
 
 $configFile = APP_ROOT . '/config.php';
@@ -21,7 +21,7 @@ function cfg(string $key, mixed $default = null): mixed
     return $GLOBALS['cfg'][$key] ?? $default;
 }
 
-foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'Ai', 'AdsScan', 'catalog'] as $f) {
+foreach (['Http', 'Crawler', 'Checks', 'Marks', 'Scans', 'Xlsx', 'Gsc', 'Jobs', 'LinkCheck', 'DomainCheck', 'DomainHarvest', 'EmailFinder', 'RefDomains', 'WaybackRestore', 'DomainWatch', 'GscData', 'Insights', 'ExtLinks', 'Schema', 'PageSpeed', 'Analytics', 'Content', 'Spell', 'Scope', 'Extract', 'Render', 'Maps', 'SeRanking', 'Projects', 'Telegram', 'Ai', 'AdsScan', 'AdsWatch', 'catalog'] as $f) {
     require_once __DIR__ . '/' . $f . '.php';
 }
 
@@ -174,7 +174,7 @@ function db_migrate(PDO $pdo): void
     // Schema 37: Trợ lý AI
     $tables = array_merge($tables, ai_schema($pk, $tail));
     // Schema 38 (v0.36.0): Quét quảng cáo đối thủ (app/AdsScan.php); schema 39: hàng đợi quét trên máy chủ
-    $tables = array_merge($tables, ads_schema($pk, $tail));
+    $tables = array_merge($tables, ads_schema($pk, $tail), ads_watch_schema($pk, $tail));
     // Schema 25: kết quả dựng trang bằng Chrome (app/Render.php)
     $tables = array_merge($tables, Render::schema($pk, $tail, $mysql));
     // Schema 24: Tìm & trích dữ liệu (app/Extract.php), kiểm tra tệp CSS / JavaScript hỏng (Jobs::brokenResources)
@@ -197,6 +197,9 @@ function db_migrate(PDO $pdo): void
     }
     // Columns added after the first release. On a database that already has one, the statement fails and is skipped.
     $columns = [
+        // Schema 43 (v0.40.0): Theo dõi tài khoản quảng cáo
+        "ALTER TABLE ads_jobs ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'domain'",
+        'ALTER TABLE ads_jobs ADD COLUMN watch_id BIGINT NULL',
         // Schema 42 (v0.39.0): quét quảng cáo trên máy ở nhà khi máy chủ bị Google giới hạn
         "ALTER TABLE ads_jobs ADD COLUMN runner VARCHAR(10) NOT NULL DEFAULT 'server'",
         'ALTER TABLE ads_jobs ADD COLUMN agent_id BIGINT NULL',
@@ -292,7 +295,7 @@ function db_migrate(PDO $pdo): void
         'ga_pages_key' => 'CREATE INDEX ga_pages_key ON ga_pages (site_id, page_hash)',
         'co_runs_user' => 'CREATE INDEX co_runs_user ON co_runs (user_id, id)',
         'res_checks_key' => 'CREATE UNIQUE INDEX res_checks_key ON res_checks (site_id, res_hash)',
-    ] + ads_indexes() + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
+    ] + ads_indexes() + ads_watch_indexes() + pj_indexes() + pj2_indexes() + pj3_indexes() + pj4_indexes() + ai_indexes() + gm_indexes() + sr_indexes() + Render::indexes() + cx_indexes() + lc_indexes() + dc_indexes() + dh_indexes() + em_indexes() + cc_indexes() + wr_indexes() + dw_indexes() + gd_indexes() + el_indexes();
     foreach ($indexes as $sql) {
         try {
             $pdo->exec($sql);

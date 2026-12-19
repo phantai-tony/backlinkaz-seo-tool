@@ -101,7 +101,7 @@ function ads_jobs_panel(array $user, bool $open = true): string
     [$ready, $why] = ads_server_ready();
     $admin = !empty($user['is_admin']);
     $where = $admin ? '' : ' AND j.user_id = ' . (int) $user['id'];
-    $jobs  = rows("SELECT j.*, u.email FROM ads_jobs j LEFT JOIN users u ON u.id = j.user_id WHERE (j.status IN ('queued','running') OR j.finished_at > ?)" . $where . ' ORDER BY j.id DESC LIMIT 20', [gmdate('Y-m-d H:i:s', time() - 86400)]);
+    $jobs  = rows("SELECT j.*, u.email FROM ads_jobs j LEFT JOIN users u ON u.id = j.user_id WHERE j.kind = 'domain' AND (j.status IN ('queued','running') OR j.finished_at > ?)" . $where . ' ORDER BY j.id DESC LIMIT 20', [gmdate('Y-m-d H:i:s', time() - 86400)]);
     $live  = (bool) array_filter($jobs, fn($j) => in_array($j['status'], ADS_JOB_ACTIVE, true));
     $h     = '<section class="panel" id="quet"' . ($live ? ' data-autoreload="15"' : '') . '><h2>Quét trên máy chủ</h2>';
     if (!$ready) {
@@ -160,7 +160,7 @@ function do_ads_job_stop(int $id): void
         q('UPDATE ads_jobs SET stop_req = 1 WHERE id = ?', [$id]);
     }
     flash('Đã yêu cầu dừng. Các tên miền đã quét xong sẽ được lưu.');
-    header('Location: ' . url('/ads') . '#quet');
+    header('Location: ' . url(($_POST['back'] ?? '') === '/ads/watch' ? '/ads/watch' : '/ads') . '#quet');
     exit;
 }
 
@@ -286,7 +286,7 @@ function ads_type_cell(array $r, string $back, array $user): string
     } elseif (!$m) {
         $btns = ($r['type'] !== ADS_TYPE_OWN ? $form('own', 'Chính sàn') : '') . ($r['type'] !== ADS_TYPE_THIRD ? $form('third', 'Bên thứ ba') : '');
     }
-    return lc_badge($label, $kind) . ($btns !== '' ? '<span class="ads-markbtns">' . $btns . '</span>' : '');
+    return lc_badge($label, $kind) . '<span class="ads-markbtns">' . $btns . aw_follow_btn($r, $back, $user) . '</span>';
 }
 
 /* ---------------- biểu đồ (HTML/CSS, không thư viện ngoài) ---------------- */

@@ -73,6 +73,8 @@ app/views_projects2.php giao diện Dự án SEO giai đoạn 2 (giai đoạn & 
 app/AdsScan.php    Google ADS → Quét nhiều đối thủ: lưu, phân loại, dashboard, Excel 4 trang, hàng đợi quét trên máy chủ
 app/ads-collector.js  bộ thu thập chạy trong trang Ads Transparency Center (nạp bằng Chrome không giao diện)
 app/views_ads.php  giao diện Quét nhiều đối thủ
+app/AdsWatch.php   Google ADS → Theo dõi tài khoản: lưu lần quét, mẫu mới / ngừng, quét hằng ngày
+app/views_adswatch.php  giao diện Theo dõi tài khoản
 agent/             máy quét ở nhà (Node.js) và bộ cài Windows; tải về ở Google ADS → Máy ở nhà
 bin/ads-worker.php tiến trình nền quét quảng cáo (cron bật khi có lần quét chờ)
 app/Xlsx.php       ghi file Excel (cần extension zip; thiếu thì xuất CSV)
@@ -134,6 +136,19 @@ git -C /root/backlinkaz-seo-tool pull --quiet || git clone git@github-seotool:ph
 cp /root/backlinkaz-seo-tool/deploy/deploy-tool.sh /root/deploy-tool.sh
 chmod +x /root/deploy-tool.sh
 ```
+
+## Nâng cấp lên v0.40.0
+
+Chạy trên **VPS 116.118.2.13**, sau khi đã merge pull request của v0.40.0 (đã gồm v0.38.0, v0.38.1, v0.39.0):
+
+```bash
+# VPS 116.118.2.13
+bash /root/deploy-tool.sh
+```
+
+Sau đó Ctrl + F5. Cơ sở dữ liệu tự nâng lên schema 43 (thêm 4 bảng, 2 cột). Không cần thêm cron: tác vụ cron mỗi phút hiện có tự xếp lần quét theo dõi lúc 1 giờ sáng giờ Việt Nam.
+
+Mục mới: Google ADS → **Theo dõi tài khoản** (`/ads/watch`).
 
 ## Nâng cấp lên v0.39.0
 

@@ -2,6 +2,28 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.40.0 (19/12/2026)
+
+**Chức năng mới: Google ADS → Theo dõi tài khoản.** Theo dõi hằng ngày số lượng quảng cáo của từng tài khoản Google Ads (mã AR…).
+
+- **Thêm tài khoản** theo một trong hai cách:
+  - dán mã AR… hoặc link trang tài khoản trên Transparency Center, nhiều dòng một lúc;
+  - bấm nút **Theo dõi** ở bảng tài khoản của Quét nhiều đối thủ (tài khoản đã theo dõi thì nút ghi "Đang theo dõi").
+  Mỗi người theo dõi tối đa 50 tài khoản.
+- **Lịch quét:** tài khoản vừa thêm được quét ngay, sau đó mỗi ngày một lần từ 1 giờ sáng giờ Việt Nam. Bấm **Quét ngay** để quét thêm bất cứ lúc nào.
+- **Mỗi lần quét làm gì:**
+  - liệt kê hết mẫu trên trang tài khoản tới trang cuối, kể cả tài khoản hàng chục nghìn mẫu;
+  - xét 250 nước bằng bộ lọc vùng, ra số mẫu thật ở từng nước.
+- **Trang một tài khoản có:**
+  - tổng mẫu, số mẫu còn chạy 7 ngày và số nước, kèm chênh lệch so với lần trước;
+  - biểu đồ tổng mẫu và mẫu còn chạy qua các lần quét;
+  - **mẫu mới** so với lần trước, **mẫu ngừng chạy** (lần trước còn chạy, lần này 7 ngày không hiển thị), số mẫu biến mất khỏi Transparency Center;
+  - quốc gia chạy kèm chênh lệch theo nước, lịch sử các lần quét, và cho biết lần quét đã đủ hay chưa.
+- **Hàng đợi:** dùng chung với Quét nhiều đối thủ; lần quét tên miền luôn được chạy trước lần quét theo dõi. Máy chủ bị Google giới hạn thì lần quét theo dõi cũng chuyển sang máy ở nhà. Bảng lần quét ở trang Quét nhiều đối thủ chỉ hiện lần quét tên miền.
+- **Quyền:** mỗi người chỉ thấy tài khoản mình theo dõi, quản trị viên thấy hết. Bỏ theo dõi thì xóa luôn các lần quét của tài khoản đó.
+- **Bộ thu thập 2.2.0:** thêm chế độ tài khoản. Bộ nhớ trình duyệt được ghi tối đa 3 giây một lần, để chạy được tài khoản lớn.
+- **Cơ sở dữ liệu:** schema 43, thêm bảng `ads_watch`, `ads_watch_scans`, `ads_watch_geo`, `ads_watch_cr` và cột `ads_jobs.kind`, `ads_jobs.watch_id`.
+
 ## v0.39.0 (19/12/2026)
 
 **Máy ở nhà quét tiếp khi máy chủ bị Google giới hạn.**

@@ -111,7 +111,7 @@ async function runJob(job) {
     await b.call('Page.navigate', { url: job.atc + '/?region=anywhere' }, b.sid);
     for (let i = 0; i < 40 && (await b.eval('document.readyState').catch(() => '')) !== 'complete'; i++) await sleep(500);
     await sleep(2000);
-    const ok = await b.eval('window.postMessage({__bz: "cmd", cmd: "start", domains: ' + JSON.stringify(job.domains) + '}, location.origin), !!window.__bzAtc');
+    const ok = await b.eval(job.start || ('window.postMessage({__bz: "cmd", cmd: "start", domains: ' + JSON.stringify(job.domains) + '}, location.origin), !!window.__bzAtc'));
     if (ok !== true) throw new Error('Trang Transparency Center không tải được trên máy ở nhà');
     let fails = 0;
     while (true) {

@@ -1230,3 +1230,13 @@ details.pj-editbox>summary{cursor:pointer}
 .ads-steps{margin:8px 0 0 1.2em;padding:0}
 .ads-steps li{margin:4px 0}
 .ads-keyform.pad{padding:0 20px}
+/* v0.40.0: theo dõi tài khoản */
+.aw-delta{display:inline-block;margin-left:6px;font-size:12px;font-weight:600;color:var(--muted)}
+.aw-delta.up{color:#15803d}.aw-delta.dn{color:#b91c1c}
+.aw-chart{width:100%;height:auto;max-height:260px;display:block}
+.aw-chart text{font-size:11px;fill:var(--muted)}
+.aw-chart .ax{stroke:#cbd5e1}.aw-chart .grid{stroke:#e2e8f0;stroke-dasharray:3 3}
+.aw-chart polyline{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.aw-chart .l1{stroke:#1d4ed8}.aw-chart .l2{stroke:#c2410c}
+.ads-legend .sw.aw1{background:#1d4ed8}.ads-legend .sw.aw2{background:#c2410c}
+@media (max-width:600px){.aw-chart text{font-size:24px}.aw-chart polyline{stroke-width:4}}
