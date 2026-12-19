@@ -2,6 +2,14 @@
 
 Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài từng bản: xem mục "Nâng cấp lên …" trong README.md.
 
+## v0.41.1 (19/12/2026)
+
+- Nút **Quét lại** cho từng tên miền: bấm là xếp một lần quét mới trên máy chủ, theo cách quét đủ mẫu, đủ nước từ v0.38.0. Nút có ở ba chỗ:
+  - bảng lần quét ở trang Quét nhiều đối thủ, với các lần quét đã xong, đã dừng hoặc bị lỗi;
+  - trang Các lần quét;
+  - trang một lần quét, ở từng tên miền trong bảng Tổng quan theo tên miền.
+- Lần quét theo cách cũ (mở vài mẫu mỗi tài khoản) ghi rõ "Cách quét cũ, nên quét lại".
+
 ## v0.41.0 (19/12/2026)
 
 - **Thu gọn menu bên trái** để màn hình rộng hơn: nút ở góc trên của menu, cạnh chữ BacklinkAZ.

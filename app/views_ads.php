@@ -117,15 +117,27 @@ function ads_jobs_panel(array $user, bool $open = true): string
         foreach ($jobs as $j) {
             [$lab, $kind] = $badge[$j['status']] ?? [$j['status'], 'muted'];
             $mine = (int) $j['user_id'] === (int) $user['id'] || $admin;
-            $h   .= '<tr><td class="nowrap">' . e(lc_dt($j['created_at'], 'd/m H:i')) . '</td><td class="ads-doms">' . e($j['domains']) . (($j['runner'] ?? 'server') === 'pc' ? ' ' . lc_badge('Máy ở nhà', 'info') : '') . ((int) $j['per_adv'] ? '<small class="cellnote">' . (int) $j['per_adv'] . ' mẫu mỗi tài khoản</small>' : '') . '</td>'
+            $h   .= '<tr><td class="nowrap">' . e(lc_dt($j['created_at'], 'd/m H:i')) . '</td><td class="ads-doms">' . e($j['domains']) . (($j['runner'] ?? 'server') === 'pc' ? ' ' . lc_badge('Máy ở nhà', 'info') : '') . ((int) $j['per_adv'] ? '<small class="cellnote">Cách quét cũ (' . (int) $j['per_adv'] . ' mẫu mỗi tài khoản), nên quét lại</small>' : '') . '</td>'
                 . '<td>' . lc_badge($lab, $kind) . '<small class="cellnote ads-jobline">' . e(ads_job_line($j)) . '</small></td>' . ($admin ? '<td>' . e((string) $j['email']) . '</td>' : '')
                 . '<td class="nowrap"><div class="ads-rowacts">' . ($j['scan_id'] ? '<a href="' . e(url('/ads/scans/' . $j['scan_id'])) . '">Xem kết quả</a>' : '')
                 . ($mine && in_array($j['status'], ADS_JOB_ACTIVE, true) && !(int) $j['stop_req'] ? '<form method="post" action="' . e(url('/ads/jobs/' . $j['id'] . '/stop')) . '" class="inline" data-confirm="Dừng lần quét ' . e($j['domains']) . '? Các tên miền đã quét xong vẫn được lưu.">' . csrf_field() . '<button class="textbtn danger">Dừng</button></form>' : '')
-                . ((int) $j['stop_req'] && in_array($j['status'], ADS_JOB_ACTIVE, true) ? '<span class="muted">Đang dừng…</span>' : '') . '</div></td></tr>';
+                . ((int) $j['stop_req'] && in_array($j['status'], ADS_JOB_ACTIVE, true) ? '<span class="muted">Đang dừng…</span>' : '')
+                . (!in_array($j['status'], ADS_JOB_ACTIVE, true) ? ads_rescan_btn(explode(',', (string) $j['domains'])) : '') . '</div></td></tr>';
         }
         $h .= '</tbody></table></div>';
     }
     return $h . '</section>';
+}
+
+/** Nút Quét lại: xếp một lần quét mới (trên máy chủ) cho các tên miền này. */
+function ads_rescan_btn(array $domains, string $label = 'Quét lại'): string
+{
+    $doms = array_values(array_filter(array_map('trim', $domains)));
+    if (!$doms) {
+        return '';
+    }
+    return '<form method="post" action="' . e(url('/ads/jobs')) . '" class="inline">' . csrf_field() . '<input type="hidden" name="domains" value="' . e(implode("\n", $doms)) . '">'
+        . '<button class="textbtn" title="' . e('Quét lại ' . implode(', ', $doms) . ' bằng một lần quét mới') . '">' . e($label) . '</button></form>';
 }
 
 function do_ads_job_create(): void
@@ -427,7 +439,7 @@ function page_ads_scans(): void
         $h .= '<tr><td class="nowrap">' . e(lc_dt($s['scanned_at'], 'd/m/Y H:i')) . '</td><td class="ads-doms"><a href="' . e(url('/ads/scans/' . $s['id'])) . '"><b>' . e($s['domains']) . '</b></a></td>'
             . '<td class="num">' . lc_n((int) $s['n_accounts']) . '</td><td class="num">' . lc_n((int) $s['n_creatives']) . '</td><td class="num">' . lc_n((int) $s['n_opened']) . '</td><td class="nowrap">' . $st . '</td>'
             . ($admin ? '<td>' . e((string) $s['email']) . '</td>' : '')
-            . '<td class="nowrap"><div class="ads-rowacts"><a href="' . e(url('/ads/scans/' . $s['id'])) . '">Xem</a><a href="' . e(url('/ads/scans/' . $s['id'] . '/export')) . '">Excel</a>'
+            . '<td class="nowrap"><div class="ads-rowacts"><a href="' . e(url('/ads/scans/' . $s['id'])) . '">Xem</a><a href="' . e(url('/ads/scans/' . $s['id'] . '/export')) . '">Excel</a>' . ads_rescan_btn(explode(',', (string) $s['domains']))
             . (ads_can_delete($s, $user) ? '<form method="post" action="' . e(url('/ads/scans/' . $s['id'] . '/delete')) . '" class="inline" data-confirm="Xóa lần quét ' . e($s['domains']) . ' ngày ' . e(lc_dt($s['scanned_at'], 'd/m/Y')) . '? Không hoàn tác được.">' . csrf_field() . '<button class="textbtn danger">Xóa</button></form>' : '') . '</div></td></tr>';
     }
     if (!$list) {
@@ -465,7 +477,7 @@ function page_ads_scan(int $id): void
         $h    .= '<tr><td><b>' . e($d['domain']) . '</b></td>' . ($accs
             ? '<td class="num">' . lc_n((int) $d['creatives']) . '</td><td class="num">' . lc_n(count($accs)) . '</td><td class="num">' . lc_n($own) . '</td><td class="num">' . lc_n(count($accs) - $own) . '</td><td class="num">' . lc_n(count(array_filter($accs, fn($x) => $x['act'] > 0))) . '</td>'
             : '<td colspan="5" class="muted">Không thấy quảng cáo nào trỏ về tên miền này.</td>')
-            . '<td class="nowrap">' . e($bound) . (!$sl[$i]['geo_mode'] && $short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td>' . $done . '</td><td class="nowrap"><a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></td></tr>';
+            . '<td class="nowrap">' . e($bound) . (!$sl[$i]['geo_mode'] && $short ? ' ' . lc_badge('Thiếu mẫu', 'warning') : '') . '</td><td>' . $done . '</td><td class="nowrap"><div class="ads-rowacts">' . ads_rescan_btn([$d['domain']]) . '<a href="' . e(ADS_ATC . '/?region=anywhere&domain=' . $d['domain']) . '" target="_blank" rel="noopener">Transparency Center</a></div></td></tr>';
     }
     $h .= '</tbody></table></div></section>';
     if ($miss) {
