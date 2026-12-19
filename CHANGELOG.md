@@ -8,6 +8,7 @@ Mỗi phiên bản là một commit có tag `vX.Y.Z` trên GitHub. Cách cài t�
   - `cai-dat.cmd` không dùng Task Scheduler nữa, vì lệnh `schtasks /SC ONLOGON` cần quyền quản trị Windows nên báo "Access is denied".
   - Thay vào đó, bộ cài đặt file `BacklinkAZ-Agent.vbs` vào thư mục Startup của tài khoản Windows đang dùng, không cần quyền quản trị.
   - `go-cai-dat.cmd` xóa file này khi gỡ.
+- Dòng trạng thái máy ở nhà (trang Quét nhiều đối thủ và Theo dõi tài khoản) có link **Quản lý máy ở nhà (tạo, thu hồi khóa)** cho quản trị viên.
 - Tiến độ lần quét theo dõi tài khoản ghi "còn khoảng … phút cho tài khoản này" (trước ghi nhầm là tên miền).
 
 ## v0.40.1 (19/12/2026)

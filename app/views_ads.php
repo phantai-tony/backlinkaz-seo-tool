@@ -110,7 +110,7 @@ function ads_jobs_panel(array $user, bool $open = true): string
     $h .= '<form method="post" action="' . e(url('/ads/jobs')) . '" class="ads-jobform">' . csrf_field()
         . '<label>Tên miền sàn, mỗi dòng một tên miền (tối đa ' . ADS_MAX_DOMAINS . ')<textarea name="domains" rows="3" required spellcheck="false" placeholder="deriv.com&#10;exness.com"></textarea></label>'
         . '<div class="ads-jobopts"><button class="btn"' . ($ready ? '' : ' disabled') . '>Quét</button></div>'
-        . '<p class="hint">Máy chủ tự quét bằng Chrome chạy ngầm, bạn đóng trang này cũng được; xong thì kết quả hiện ở bảng bên dưới và trang Các lần quét. Mỗi lúc máy chủ quét một lần, các lần khác xếp hàng. Với mỗi tên miền, tool liệt kê hết mẫu, đọc trang từng tài khoản, rồi xét lần lượt ' . count(ads_geo_list()) . ' nước để biết số mẫu thật ở mỗi nước: khoảng 3 đến 4 phút một tên miền nhỏ, 5 đến 8 phút với sàn có nhiều quảng cáo. Google giới hạn liên tục thì máy chủ dừng và lưu các tên miền đã quét xong.</p></form>' . ads_agent_line() . ($admin ? '<p class="hint"><a href="' . e(url('/ads/agents')) . '">Máy ở nhà</a>: quét tiếp khi máy chủ bị Google giới hạn.</p>' : '');
+        . '<p class="hint">Máy chủ tự quét bằng Chrome chạy ngầm, bạn đóng trang này cũng được; xong thì kết quả hiện ở bảng bên dưới và trang Các lần quét. Mỗi lúc máy chủ quét một lần, các lần khác xếp hàng. Với mỗi tên miền, tool liệt kê hết mẫu, đọc trang từng tài khoản, rồi xét lần lượt ' . count(ads_geo_list()) . ' nước để biết số mẫu thật ở mỗi nước: khoảng 3 đến 4 phút một tên miền nhỏ, 5 đến 8 phút với sàn có nhiều quảng cáo. Google giới hạn liên tục thì máy chủ dừng và lưu các tên miền đã quét xong.</p></form>' . ads_agent_line() . ($admin && !ads_agent_count() ? '<p class="hint"><a href="' . e(url('/ads/agents')) . '">Máy ở nhà</a>: quét tiếp khi máy chủ bị Google giới hạn.</p>' : '');
     if ($jobs) {
         $h .= '<div class="ads-tablewrap"><table class="lc-table ads-jobs"><thead><tr><th>Tạo lúc</th><th>Tên miền</th><th>Tình trạng</th>' . ($admin ? '<th>Người tạo</th>' : '') . '<th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>';
         $badge = ['queued' => ['Đang chờ', 'muted'], 'running' => ['Đang quét', 'info'], 'done' => ['Xong', 'good'], 'stopped' => ['Đã dừng', 'muted'], 'blocked' => ['Google giới hạn', 'serious'], 'error' => ['Lỗi', 'critical']];
@@ -602,7 +602,8 @@ function ads_agent_line(): string
     }
     $on = ads_agent_online();
     return '<p class="hint">Máy ở nhà: ' . ($on ? lc_badge('Đang kết nối', 'good') . ' ' . e($on['name']) . ', hỏi việc lúc ' . e(lc_dt($on['last_seen_at'], 'H:i')) : lc_badge('Chưa kết nối', 'warning') . ' (máy tắt, mất mạng hoặc chưa cài)')
-        . '. Máy chủ bị Google giới hạn thì các tên miền còn lại tự chuyển sang máy ở nhà.</p>';
+        . '. Máy chủ bị Google giới hạn thì phần còn lại tự chuyển sang máy ở nhà.'
+        . (!empty(current_user()['is_admin']) ? ' <a href="' . e(url('/ads/agents')) . '">Quản lý máy ở nhà (tạo, thu hồi khóa)</a>' : '') . '</p>';
 }
 
 function page_ads_agents(): void
